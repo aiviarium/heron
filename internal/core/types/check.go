@@ -113,6 +113,8 @@ func (c *Checker) own(n *resolve.Node) {
 			c.checkError(n)
 		case c.metaIs(n, "types", "types.union"):
 			c.checkUnion(n)
+		case IsStd(c.KindOf(n), "core", "core.macro"):
+			c.checkMacro(n)
 		}
 	case resolve.ShapeAnon:
 		c.anon(n)
@@ -135,6 +137,20 @@ func (c *Checker) own(n *resolve.Node) {
 	c.bodyContent(n)
 	c.insteadStrength(n)
 	c.sites(n, true)
+}
+
+// checkMacro reports a macro without exactly one of the forms its source
+// is given in: a `source` file, an `=` template or a `do` body.
+func (c *Checker) checkMacro(n *resolve.Node) {
+	forms := 0
+	for _, has := range []bool{n.SourceSite.N != nil, n.Shape == resolve.ShapeValue && n.Value != nil, len(n.Code) > 0} {
+		if has {
+			forms++
+		}
+	}
+	if forms != 1 {
+		c.errorf(n.Decl.File, pathNode(n.Decl.N), "macro", "macro %s takes exactly one of a source, a template and a do body", n.Name)
+	}
 }
 
 // insteadStrength reports std/spec's `instead` outside a negative strength:

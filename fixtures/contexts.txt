@@ -21,6 +21,7 @@ language.schemas.extending_types.std_http_schema                 schemas
 language.schemas.extending_types.std_types_schema                schemas
 language.schemas.kinds.std_scenarios_schema                      schemas
 language.scripting.funcs_and_templates.scripting_example         scripting
+language.scripting.funcs_and_templates.source_example             scripting
 language.scripting.processes_and_files.scripting_processes       scripting
 language.scripting.tasks.scripting_tasks                         scripting
 language.specifications.layout.specifications_feature_layout     specifications

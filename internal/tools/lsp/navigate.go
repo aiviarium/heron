@@ -167,6 +167,9 @@ func (s *Session) targetAt(id resolve.FileID, off int) (target, *result) {
 		return target{}, r
 	}
 	res := r.completed()
+	if f.Template != nil {
+		return s.templateTarget(r, id, tok, anc), r
+	}
 	for _, a := range anc {
 		if a.Kind == syntax.StringLit {
 			for _, t := range r.trees() {
@@ -228,6 +231,58 @@ func (s *Session) targetAt(id resolve.FileID, off int) (target, *result) {
 		}
 	}
 	return target{tok: tok}, r
+}
+
+// templateTarget finds what an insert's name in a template file names:
+// the parameter, or another name, of the macro whose source the file is,
+// as `$author` names `author: Ref(actor)` of `kinds(author: Ref(actor)):
+// macro(source = "./kinds.macro.heron")`. The first macro that names the
+// file and has the name answers.
+func (s *Session) templateTarget(r *result, id resolve.FileID, tok *syntax.Token, anc []*syntax.Node) target {
+	if tok.Kind != syntax.Ident {
+		return target{tok: tok}
+	}
+	var p *syntax.Node
+	for i, a := range anc {
+		if a.Kind == syntax.Insert && i > 0 && anc[i-1].Kind == syntax.Path && childOf(a, syntax.Path) == anc[i-1] {
+			p = anc[i-1]
+			break
+		}
+	}
+	if p == nil {
+		return target{tok: tok}
+	}
+	ids := pathIdents(p)
+	if len(ids) == 0 || ids[0] != tok {
+		return target{tok: tok}
+	}
+	for _, m := range templateMacros(r, id) {
+		if m.Body == nil {
+			continue
+		}
+		b := m.Body.Lookup(tok.Text, nil, -1)
+		switch {
+		case b.Local != nil:
+			return target{local: b.Local, tok: tok}
+		case b.Node != nil:
+			return target{node: b.Node, tok: tok}
+		}
+	}
+	return target{tok: tok}
+}
+
+// templateMacros are the macros of a result's trees whose source is a
+// template file.
+func templateMacros(r *result, id resolve.FileID) []*resolve.Node {
+	var out []*resolve.Node
+	for _, t := range r.trees() {
+		t.Walk(func(n *resolve.Node) {
+			if n.Source != nil && n.Source.ID == id {
+				out = append(out, n)
+			}
+		})
+	}
+	return out
 }
 
 // localAt finds the local a name refers to from the innermost body scope

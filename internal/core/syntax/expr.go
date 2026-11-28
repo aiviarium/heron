@@ -204,7 +204,7 @@ func (p *parser) primary() bool {
 	case p.word("for"):
 		p.forExpr()
 		return false
-	case p.identLen() > 0:
+	case p.nameAhead():
 		p.path(false)
 		p.wrap(m, PathExpr)
 		return true
@@ -517,7 +517,7 @@ func (p *parser) typ() {
 
 func (p *parser) typPostfix() {
 	m := p.mark()
-	if p.identLen() == 0 {
+	if !p.nameAhead() {
 		p.err("expected a type")
 		p.wrap(m, ErrorNode)
 		return

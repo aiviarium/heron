@@ -2123,6 +2123,10 @@
           "named": true
         },
         {
+          "type": "insert",
+          "named": true
+        },
+        {
           "type": "string",
           "named": true
         }

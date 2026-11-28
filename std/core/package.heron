@@ -38,8 +38,10 @@ core: package(version = "1.0") {
     accept(code)
   }
 
-  /// Produces source from a template.
-  macro: kind {
+  /// Produces source from a template: an `=` template, a `do` body that
+  /// emits it, or the template file `source` names, relative to the
+  /// declaring file, the whole file its template.
+  macro(source?: String): kind {
     accept(code)
   }
 

@@ -66,6 +66,35 @@ func (p *parser) stringLit() {
 	p.wrap(m, StringLit)
 }
 
+// Template parses a template file's text as the body of a template: what
+// a multi-line string holds between its quotes, every quote in it text,
+// with its `$name` and `${expr}` inserts and its escapes. The root is a
+// StringLit without quotes; its offsets are the file's. The diagnostics
+// are the inserts' that don't parse.
+func Template(src string) (*Node, []Diagnostic) {
+	p := &parser{src: src}
+	m := p.mark()
+	for !p.eof() {
+		c := p.peek(0)
+		switch {
+		case c == '\\' && p.pos+1 < len(p.src):
+			_, w := p.runeAt(p.pos + 1)
+			p.tok(Escape, 1+w)
+		case c == '$' && p.insertAhead():
+			p.insert()
+		default:
+			n := 1
+			for p.pos+n < len(p.src) && p.src[p.pos+n] != '\\' && p.src[p.pos+n] != '$' {
+				n++
+			}
+			p.tok(StringText, n)
+		}
+	}
+	root := p.wrap(m, StringLit)
+	finish(root, nil, 0)
+	return root, p.diags
+}
+
 func (p *parser) runOf(c byte) int {
 	n := 0
 	for p.pos+n < len(p.src) && p.src[p.pos+n] == c {
@@ -116,7 +145,11 @@ func (p *parser) insertAhead() bool {
 
 // insert parses `$path(args)?` or `${expr}`. Arguments that don't parse
 // are left as text, so `get_$name(` in a template keeps its parenthesis.
-func (p *parser) insert() {
+func (p *parser) insert() { p.insertOf(true) }
+
+// insertOf parses an insert, with the arguments of a call when args is
+// set and they parse.
+func (p *parser) insertOf(args bool) {
 	m := p.mark()
 	if p.peek(1) == '{' {
 		p.tok(DollarBrace, 2)
@@ -133,7 +166,7 @@ func (p *parser) insert() {
 	}
 	p.tok(Dollar, 1)
 	p.path(false)
-	if p.peek(0) == '(' && !p.failedAt('(') {
+	if args && p.peek(0) == '(' && !p.failedAt('(') {
 		s := p.save()
 		if p.argList() || len(p.diags) > s.diags {
 			p.restore(s)

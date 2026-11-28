@@ -796,7 +796,7 @@ func (s *Site) homeNode() *resolve.Node {
 	}
 	var pkg *resolve.Node
 	for _, c := range r.Children {
-		if !own(c) || c.Shape == resolve.ShapeSet || c.Shape == resolve.ShapeValue || c == s.Config.Node {
+		if !own(c) || s.unrendered(c) || c == s.Config.Node {
 			continue
 		}
 		if !resolve.IsPackageNode(c) || pkg != nil {

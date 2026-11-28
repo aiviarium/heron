@@ -93,7 +93,7 @@ func (c *Ctx) otherChildren(n *resolve.Node, prefix string, skip ...string) erro
 		if strings.HasPrefix(k, prefix) || k == "" || !c.Site.shown(ch) || contains(skip, k) {
 			continue
 		}
-		if ch.Shape == resolve.ShapeSet || ch.Shape == resolve.ShapeValue {
+		if c.Site.unrendered(ch) {
 			continue
 		}
 		if p := c.Site.pageOf[ch]; p != nil && p != c.Page {
@@ -540,7 +540,7 @@ func renderRegion(c *Ctx) error {
 	c.W(`<div class="region" id="`, attr(Anchor(n)), `"><a class="anchor region-name" href="#`, attr(Anchor(n)), `">`, esc(displayName(c.Site, n)), `</a>`)
 	c.Prose(n)
 	for _, ch := range n.Children {
-		if !c.Site.shown(ch) || ch.Shape == resolve.ShapeSet || ch.Shape == resolve.ShapeValue {
+		if !c.Site.shown(ch) {
 			continue
 		}
 		if err := c.Render(ch); err != nil {

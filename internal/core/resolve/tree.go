@@ -95,6 +95,11 @@ type Node struct {
 	// ElementArgs are a kind element's attributes as the arguments of its
 	// kind, which the checker writes once it knows the kind's parameters.
 	ElementArgs ast.Args
+	// SourceSite is a macro's `source` argument, and Source the template
+	// file it names, read with the tree; Source is nil when it can't be
+	// read.
+	SourceSite Site
+	Source     *File
 }
 
 // Child returns the named child, looking through a mounted node to its
@@ -434,8 +439,9 @@ type Tree struct {
 	// Context is the outermost scope, if the tree was resolved against one.
 	Context *Scope
 	// Targets maps each string of an import or include directive to the
-	// file it names (a package's entry file, a folder's index.heron), for
-	// go-to-definition from the string.
+	// file it names (a package's entry file, a folder's index.heron), and
+	// each macro's source string to its template file, for go-to-definition
+	// from the string.
 	Targets map[*syntax.Node]FileID
 	// Elements maps each kind element that declares a node to the node.
 	Elements map[*syntax.Node]*Node
@@ -447,6 +453,10 @@ type Tree struct {
 	// call.
 	Invocations []*Node
 	expansions  map[FileID]*File
+	// Templates are the template files the tree's macros name as their
+	// source, once each, in reading order. They belong to their macros,
+	// not to the tree's files.
+	Templates []*File
 }
 
 // ElementNode returns the node a kind element declares, or nil when the

@@ -192,6 +192,20 @@ func (m *Machine) expand(ctx context.Context, macro *resolve.Node, args callArgs
 		}
 		return strings.Join(out, "\n"), nil
 	}
+	if macro.SourceSite.N != nil {
+		if macro.Source == nil || macro.Source.Template == nil {
+			return "", m.errorf(macro.SourceSite, nil, "macro %s: its source can't be read", macro.Name)
+		}
+		// The whole file is the template, filled as a multi-line string
+		// is, with what it reads named from the macro's scope.
+		f := m.frameOf(macro, vars)
+		f.file = macro.Source
+		v, err := m.strParts(ctx, f, macro.Source.Template.Children, true, nil)
+		if err != nil {
+			return "", err
+		}
+		return m.source(v), nil
+	}
 	if macro.Value == nil {
 		return "", m.errorf(macro.ValueSite, nil, "macro %s has no template", macro.Name)
 	}

@@ -190,7 +190,7 @@ func (s *Site) inOrder(children []*resolve.Node) []*resolve.Node {
 func (s *Site) onlyDiagnostics(n *resolve.Node) bool {
 	any := false
 	for _, ch := range n.Children {
-		if ch.Shape == resolve.ShapeSet || ch.Shape == resolve.ShapeValue || !s.placed(ch) {
+		if s.unrendered(ch) || !s.placed(ch) {
 			continue
 		}
 		if s.kindPath(ch) != "types.error" {
@@ -259,11 +259,18 @@ func (s *Site) shown(n *resolve.Node) bool {
 	if s.hidden(n) {
 		return false
 	}
+	return !s.unrendered(n)
+}
+
+// unrendered reports a node the docs never render as one of its own: a
+// value or a binding, and a macro in any of its forms, whose source renders
+// where it's invoked instead.
+func (s *Site) unrendered(n *resolve.Node) bool {
 	switch n.Shape {
 	case resolve.ShapeSet, resolve.ShapeValue:
-		return false
+		return true
 	}
-	return true
+	return s.kindPath(n) == "core.macro"
 }
 
 // Heading writes a heading with an anchor and adds it to the outline.

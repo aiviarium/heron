@@ -108,7 +108,7 @@ func (p *parser) member() {
 		p.letBinding()
 		p.wrap(m, Let)
 		return
-	case p.identLen() > 0 || c == '"':
+	case p.nameAhead() || c == '"':
 	default:
 		p.err("expected a member")
 		p.errorToLineEnd()
@@ -350,7 +350,8 @@ func (p *parser) path(strs bool) {
 	m := p.mark()
 	first := true
 	for {
-		if n := p.identLen(); n > 0 {
+		if p.tmpl && p.templateSeg(first) {
+		} else if n := p.identLen(); n > 0 {
 			p.tok(Ident, n)
 		} else if n := p.segLenAt(p.pos); !first && n > 0 {
 			p.tok(Ident, n)
@@ -360,7 +361,7 @@ func (p *parser) path(strs bool) {
 			p.err("expected a name")
 			break
 		}
-		if p.peek(0) == '.' && (p.segLenAt(p.pos+1) > 0 || (strs && p.peek(1) == '"')) {
+		if p.peek(0) == '.' && (p.segLenAt(p.pos+1) > 0 || (strs && p.peek(1) == '"') || (p.tmpl && p.peek(1) == '$')) {
 			p.tok(Dot, 1)
 			first = false
 			continue

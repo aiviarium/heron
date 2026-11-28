@@ -58,7 +58,8 @@ Doc = DocLine*
 DocLine = DocPrefix Inline*
 Annotation = At Path Flags? Args?
 
-Path = Ident* StringLit*
+// In a template file (.macro.heron) a segment may hold inserts.
+Path = Ident* StringLit* Insert*
 Flags = FlagOpen Ident* Comma* FlagClose
 Params = LParen Param* Comma* RParen
 Param = Doc? Annotation* Ident Flags? Question? Colon Type Eq? default:Expr?

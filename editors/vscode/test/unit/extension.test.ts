@@ -30,6 +30,14 @@ test("grammars: the extension's are the published ones, as the generator writes 
   assert.match(md, /"contentName": "meta\.embedded\.block\.heron"/);
 });
 
+test("a macro's template file, name.macro.heron, is heron, and its inserts where a value stands are scoped as inserts", () => {
+  const langs = manifest.contributes.languages.filter((l: any) => l.extensions.some((e: string) => "kinds.macro.heron".endsWith(e)));
+  assert.deepEqual(langs.map((l: any) => l.id), ["heron"]);
+  const g = JSON.parse(readFileSync(join(root, "syntaxes/heron.tmLanguage.json"), "utf8"));
+  const insert = g.repository.structure.patterns.find((p: any) => p.name === "variable.other.insert.heron");
+  assert.ok(insert && new RegExp(insert.match).test("rule($author)"));
+});
+
 test("language configuration: comments, brackets, auto-closing, folding and words", () => {
   const conf = JSON.parse(readFileSync(join(root, "language-configuration.json"), "utf8"));
   for (const l of manifest.contributes.languages) assert.equal(l.configuration, "./language-configuration.json");

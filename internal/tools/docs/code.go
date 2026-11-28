@@ -19,6 +19,10 @@ func (s *Site) codeBlock(lang, title, code string) string {
 		} else {
 			body = esc(code)
 		}
+	case "macro.heron":
+		// A macro's template file: Heron with inserts where names and
+		// values stand.
+		body = s.highlightFile("snippet.macro.heron", code)
 	default:
 		body = esc(code)
 	}
@@ -50,8 +54,11 @@ func (s *Site) highlightInline(code string) string {
 }
 
 // highlightSource highlights Heron source by its tokens.
-func (s *Site) highlightSource(code string) string {
-	t := syntax.Parse("snippet.heron", code)
+func (s *Site) highlightSource(code string) string { return s.highlightFile("snippet.heron", code) }
+
+// highlightFile highlights source read as a file of the given name is.
+func (s *Site) highlightFile(name, code string) string {
+	t := syntax.Parse(name, code)
 	if t == nil || t.Root == nil {
 		return esc(code)
 	}

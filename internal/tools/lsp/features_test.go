@@ -700,3 +700,75 @@ see: section {{ As [guide.one_behaviour] says. }}
 		t.Fatalf("renaming a produced node: %v", err)
 	}
 }
+
+// A macro's template file opens as Heron: its inserts at a value's place
+// are no errors, an edit to it reaches the invocation, its inserts lead
+// back to the macro's parameters, and the source string leads to it.
+func TestMacroTemplateFile(t *testing.T) {
+	src := `import = ["std/schema@1", "std/doc@1"]
+
+writer: actor {{ Writes the spec. }}
+
+/// The house rules.
+house_guide(author: Ref(actor)): macro(source = "./house_guide.macro.heron")
+
+guide: section {
+  house_guide(author = writer)
+}
+
+see: section {{ As [guide.one_behaviour] says. }}
+`
+	tmpl := `one_behaviour: rule($author) {
+  should {{ state one behaviour in a rule }}
+}
+`
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "index.heron"), src)
+	write(t, filepath.Join(dir, "house_guide.macro.heron"), tmpl)
+	c := start(t, dir)
+	uri := lsptest.FileURI(filepath.Join(dir, "index.heron"))
+	turi := lsptest.FileURI(filepath.Join(dir, "house_guide.macro.heron"))
+	c.Open(uri, src)
+	c.Open(turi, tmpl)
+	noDiagnostics(t, c, "a template file")
+
+	// From the source string to the file, and from an insert back to the
+	// parameter it's filled from.
+	var locs []location
+	if err := c.Call("textDocument/definition", pos(uri, lsptest.At(src, "house_guide.macro", 0, 2)), &locs); err != nil {
+		t.Fatal(err)
+	}
+	if len(locs) != 1 || locs[0].URI != turi {
+		t.Fatalf("definition of a source string: %+v", locs)
+	}
+	if err := c.Call("textDocument/definition", pos(turi, lsptest.At(tmpl, "$author", 0, 2)), &locs); err != nil {
+		t.Fatal(err)
+	}
+	if len(locs) != 1 || locs[0].URI != uri || locs[0].Range.Start.Line != 5 {
+		t.Fatalf("definition of an insert: %+v", locs)
+	}
+	var h struct {
+		Contents struct{ Value string }
+	}
+	if err := c.Call("textDocument/hover", pos(turi, lsptest.At(tmpl, "$author", 0, 2)), &h); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.Contents.Value, "author: Ref(actor)") || !strings.Contains(h.Contents.Value, "parameter") {
+		t.Fatalf("hover on an insert: %s", h.Contents.Value)
+	}
+	var toks struct{ Data []uint32 }
+	if err := c.Call("textDocument/semanticTokens/full", map[string]any{"textDocument": map[string]any{"uri": turi}}, &toks); err != nil || len(toks.Data) == 0 {
+		t.Fatalf("semantic tokens of a template file: %v %v", err, toks.Data)
+	}
+
+	// An edit to the template reaches the invocation.
+	broken := strings.Replace(tmpl, "state one behaviour in a rule", "see [missing]", 1)
+	c.Replace(turi, broken)
+	if err := c.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	ds := c.AllDiagnostics()
+	if len(ds[uri]) != 1 || !strings.Contains(ds[uri][0].Message, "what house_guide produced") || len(ds[turi]) != 0 {
+		t.Fatalf("diagnostics after an edit to the template: %v", ds)
+	}
+}

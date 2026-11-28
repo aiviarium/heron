@@ -82,6 +82,11 @@ type File struct {
 	// Expansion is set on source a macro produced, which no file on disk
 	// holds: it names the invocation the source stands for.
 	Expansion *Expansion
+	// Template is a template file's text read as a template, a StringLit
+	// without quotes, with the diagnostics of its inserts; Tree is its
+	// structure, for the editor. Set on a file ending in .macro.heron.
+	Template      *syntax.Node
+	TemplateDiags []syntax.Diagnostic
 }
 
 // Loader reads and parses files. Parses are memoized per file by content
@@ -123,6 +128,9 @@ func (l *Loader) Load(id FileID) (*File, error) {
 	}
 	l.Parses++
 	f := &File{ID: id, Src: src, Hash: h, Tree: syntax.Parse(string(id), src)}
+	if syntax.IsTemplate(string(id)) {
+		f.Template, f.TemplateDiags = syntax.Template(src)
+	}
 	l.files[id] = f
 	return f, nil
 }

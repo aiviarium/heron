@@ -504,7 +504,8 @@ func (c *completer) directiveItems(dir string, lit *syntax.Node) []CompletionIte
 		if e.IsDir() {
 			label += "/"
 			kind = ciFolder
-		} else if !strings.HasSuffix(name, ".heron") && !strings.HasSuffix(name, ".heron.md") {
+		} else if !strings.HasSuffix(name, ".heron") && !strings.HasSuffix(name, ".heron.md") || syntax.IsTemplate(name) {
+			// A template file is its macro's, never included or imported.
 			continue
 		}
 		out = append(out, CompletionItem{Label: label, Kind: kind, TextEdit: &TextEdit{Range: rng, NewText: label}})

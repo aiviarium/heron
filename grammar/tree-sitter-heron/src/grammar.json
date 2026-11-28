@@ -210,7 +210,7 @@
       "members": [
         {
           "type": "SYMBOL",
-          "name": "_name"
+          "name": "_segment"
         },
         {
           "type": "REPEAT",
@@ -226,7 +226,7 @@
                 "members": [
                   {
                     "type": "SYMBOL",
-                    "name": "_name"
+                    "name": "_segment"
                   },
                   {
                     "type": "ALIAS",
@@ -241,6 +241,143 @@
               }
             ]
           }
+        }
+      ]
+    },
+    "_segment": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_name"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_template_segment"
+        }
+      ]
+    },
+    "_template_segment": {
+      "type": "PREC_RIGHT",
+      "value": 1,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "_name"
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          },
+          {
+            "type": "REPEAT1",
+            "content": {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_segment_insert"
+                  },
+                  "named": true,
+                  "value": "insert"
+                },
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "ALIAS",
+                      "content": {
+                        "type": "IMMEDIATE_TOKEN",
+                        "content": {
+                          "type": "PATTERN",
+                          "value": "[A-Za-z0-9_]+"
+                        }
+                      },
+                      "named": true,
+                      "value": "identifier"
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "_segment_insert": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "$"
+            },
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "IMMEDIATE_TOKEN",
+                "content": {
+                  "type": "PREC",
+                  "value": 3,
+                  "content": {
+                    "type": "PATTERN",
+                    "value": "[A-Za-z_][A-Za-z0-9_]*"
+                  }
+                }
+              },
+              "named": true,
+              "value": "identifier"
+            },
+            {
+              "type": "REPEAT",
+              "content": {
+                "type": "ALIAS",
+                "content": {
+                  "type": "IMMEDIATE_TOKEN",
+                  "content": {
+                    "type": "PREC",
+                    "value": 3,
+                    "content": {
+                      "type": "PATTERN",
+                      "value": "\\.[A-Za-z_][A-Za-z0-9_]*"
+                    }
+                  }
+                },
+                "named": true,
+                "value": "member"
+              }
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "${"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_expression"
+            },
+            {
+              "type": "STRING",
+              "value": "}"
+            }
+          ]
         }
       ]
     },
@@ -259,7 +396,7 @@
           "members": [
             {
               "type": "SYMBOL",
-              "name": "_name"
+              "name": "_segment"
             },
             {
               "type": "SYMBOL",
@@ -281,7 +418,7 @@
                 "members": [
                   {
                     "type": "SYMBOL",
-                    "name": "_name"
+                    "name": "_segment"
                   },
                   {
                     "type": "SYMBOL",
@@ -3146,6 +3283,14 @@
     [
       "_name",
       "_verbatim_path"
+    ],
+    [
+      "_verbatim_path",
+      "_segment"
+    ],
+    [
+      "parameter",
+      "_segment"
     ]
   ],
   "precedences": [],

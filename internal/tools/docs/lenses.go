@@ -64,7 +64,7 @@ func (s *Site) placed(n *resolve.Node) bool {
 			v = true
 		} else {
 			for _, ch := range n.Children {
-				if ch.Shape == resolve.ShapeSet || ch.Shape == resolve.ShapeValue || !own(ch) {
+				if s.unrendered(ch) || !own(ch) {
 					continue
 				}
 				if s.placed(ch) {

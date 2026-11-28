@@ -6,9 +6,19 @@ import (
 	"unicode/utf8"
 )
 
+// TemplateSuffix ends the name of a template file: a macro's source, the
+// whole file its template.
+const TemplateSuffix = ".macro.heron"
+
+// IsTemplate reports whether a file name is a template file's.
+func IsTemplate(name string) bool { return strings.HasSuffix(name, TemplateSuffix) }
+
 // Parse parses a Heron file. A name ending in ".heron.md" is a prose file.
+// A template file, ending in ".macro.heron", is structure whose inserts
+// may stand where a name, a segment of one or a value does, as
+// `rule($author)` or `list_${name}s: op`, as the source they fill in is.
 func Parse(name, src string) *Tree {
-	p := &parser{src: src}
+	p := &parser{src: src, tmpl: IsTemplate(name)}
 	if strings.HasSuffix(name, ".heron.md") {
 		p.proseFile()
 	} else {
@@ -30,6 +40,7 @@ type parser struct {
 	diags []Diagnostic
 	depth int
 	fence string // the marker of the heron fence being parsed
+	tmpl  bool   // a template file: inserts stand for names and values
 
 	// Offsets where a speculative parse already failed, so retries stay linear.
 	failed map[failKey]bool
@@ -180,6 +191,46 @@ func (p *parser) identLenAt(off int) int {
 }
 
 func (p *parser) identLen() int { return p.identLenAt(p.pos) }
+
+// nameAhead reports whether a name starts at the cursor: an identifier,
+// or in a template file an insert.
+func (p *parser) nameAhead() bool { return p.identLen() > 0 || p.insertHere() }
+
+// insertHere reports whether an insert at a name's place starts at the
+// cursor, in a template file.
+func (p *parser) insertHere() bool { return p.tmpl && p.peek(0) == '$' && p.insertAhead() }
+
+// templateSeg parses one segment of a path in a template file: names and
+// inserts with nothing between them, as `list_${name}s`. An insert there
+// takes no arguments: a list after it is the node's. It reports whether
+// there was one.
+func (p *parser) templateSeg(first bool) bool {
+	any := false
+	for {
+		if p.insertHere() {
+			p.insertOf(false)
+			any = true
+			continue
+		}
+		n := 0
+		if any {
+			for {
+				r, w := p.runeAt(p.pos + n)
+				if w == 0 || !isIdentChar(r) {
+					break
+				}
+				n += w
+			}
+		} else if n = p.identLen(); n == 0 && !first {
+			n = p.segLenAt(p.pos)
+		}
+		if n == 0 {
+			return any
+		}
+		p.tok(Ident, n)
+		any = true
+	}
+}
 
 // word reports whether the identifier at the cursor is exactly w.
 func (p *parser) word(w string) bool { return p.identLen() == len(w) && p.at(w) }

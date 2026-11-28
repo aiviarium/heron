@@ -630,6 +630,13 @@ func (n Path) StringLits() []StringLit {
 	}
 	return out
 }
+func (n Path) Inserts() []Insert {
+	var out []Insert
+	for _, c := range children(n.N, kindIs(syntax.Insert)) {
+		out = append(out, Insert{c})
+	}
+	return out
+}
 
 // Flags is a typed view of a syntax.Flags node.
 type Flags struct{ N *syntax.Node }

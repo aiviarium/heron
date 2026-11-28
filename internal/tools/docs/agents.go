@@ -162,7 +162,7 @@ func agentTop(s *Site) *resolve.Node {
 	}
 	var pkg *resolve.Node
 	for _, c := range r.Children {
-		if !own(c) || c.Shape == resolve.ShapeSet || c.Shape == resolve.ShapeValue || c == s.Config.Node {
+		if !own(c) || s.unrendered(c) || c == s.Config.Node {
 			continue
 		}
 		if k := s.kindPath(c); k == "docs.lens" || k == "docs.site" {
@@ -203,7 +203,7 @@ func (e *agentExport) find(id string) *resolve.Node {
 func (e *agentExport) children(n *resolve.Node) []*resolve.Node {
 	var out []*resolve.Node
 	for _, ch := range n.Children {
-		if !own(ch) || ch.Shape == resolve.ShapeSet || ch.Shape == resolve.ShapeValue || ch.Shape == resolve.ShapeStep {
+		if !own(ch) || e.s.unrendered(ch) || ch.Shape == resolve.ShapeStep {
 			continue
 		}
 		if ch.Name == "" && ch.Shape != resolve.ShapeAnon {

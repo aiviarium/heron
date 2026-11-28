@@ -116,6 +116,10 @@ func (r *Resolver) resolveTree(entry FileID, core []string, self *Package, ctx *
 	}
 	t.Entry = f
 	t.Root.Decl = Site{File: f}
+	if f.Template != nil {
+		t.Diags.Errorf(string(entry), 0, 0, "template-file", "%s is a template file: only a macro's source names it, and it's never a tree's entry point", filepath.Base(string(entry)))
+		return t
+	}
 	b.file(f, t.Root, outer)
 	b.expand()
 	useCaseSteps(t)
@@ -180,6 +184,7 @@ func (b *builder) member(f *File, m ast.Member, target *Node, sc *Scope) {
 		if n != nil {
 			body := b.bodyScope(f, n, sc, m.Params())
 			b.body(f, m.Body(), n, body)
+			b.macroSource(n, m.Type(), site)
 		}
 	case ast.Value:
 		if b.sealedPath(site, PathSegs(m.Path().N), target, sc, false) {
@@ -189,6 +194,7 @@ func (b *builder) member(f *File, m ast.Member, target *Node, sc *Scope) {
 		if n != nil {
 			b.bodyScope(f, n, sc, m.Params())
 			n.Value, n.ValueSite = m.Expr(), site
+			b.macroSource(n, m.Type(), site)
 		}
 	case ast.Enter:
 		if b.sealedPath(site, PathSegs(m.Path().N), target, sc, true) {
@@ -539,6 +545,10 @@ func (b *builder) includes(site Site, e ast.Expr, target *Node, sc *Scope) {
 				b.errAt(ent.site, "include", "%v", err)
 			}
 			for _, id := range ids {
+				// A template file is its macro's, never the tree's.
+				if syntax.IsTemplate(string(id)) {
+					continue
+				}
 				if strings.HasSuffix(string(id), ".heron") || strings.HasSuffix(string(id), ".heron.md") {
 					list = append(list, inc{id: id, site: ent.site})
 				}
@@ -555,6 +565,10 @@ func (b *builder) includes(site Site, e ast.Expr, target *Node, sc *Scope) {
 			idx, _ := join(string(id), "index.heron")
 			list = append(list, inc{id: idx, mount: name, site: ent.site})
 			b.t.Targets[ent.site.N] = idx
+			continue
+		}
+		if syntax.IsTemplate(string(id)) {
+			b.errAt(ent.site, "template-file", "%s is a template file: only a macro's source names it, and it's never included", s)
 			continue
 		}
 		list = append(list, inc{id: id, site: ent.site})
@@ -593,6 +607,61 @@ func folderName(id FileID) string {
 }
 
 func displayPath(id FileID) string { return string(id) }
+
+// --- macro sources ---
+
+// macroSource reads the template file a macro's `source` argument names,
+// as `kinds(author: Ref(actor)): macro(source = "./kinds.macro.heron")`,
+// relative to the declaring file, with the tree's other files. The file
+// is the macro's alone: it's never part of the tree.
+func (b *builder) macroSource(n *Node, typ ast.Type, site Site) {
+	t, ok := typ.(ast.NamedType)
+	if !ok {
+		return
+	}
+	if p := PathText(t.Path().N); p != "macro" && p != "core.macro" {
+		return
+	}
+	for _, a := range t.Args().Args() {
+		na, ok := a.(ast.NamedArg)
+		if !ok || na.Ident() == nil || na.Ident().Text != "source" || na.Expr() == nil {
+			continue
+		}
+		at := Site{File: site.File, N: na.Expr().Syntax(), Scope: site.Scope}
+		n.SourceSite = at
+		s, ok := StringValue(at.N)
+		if !ok {
+			b.errAt(at, "macro-source", "the source of macro %s is a plain string", n.Name)
+			return
+		}
+		if !syntax.IsTemplate(s) {
+			b.errAt(at, "macro-source", "the source of macro %s is a template file, whose name ends in %s", n.Name, syntax.TemplateSuffix)
+			return
+		}
+		id, err := join(site.File.ID.Dir(), s)
+		if err != nil {
+			b.errAt(at, "macro-source", "%v", err)
+			return
+		}
+		f, err := b.r.Loader.Load(id)
+		if err != nil {
+			b.errAt(at, "macro-source", "cannot read %s, the source of macro %s: no such file", s, n.Name)
+			return
+		}
+		n.Source = f
+		b.t.Targets[at.N] = id
+		for _, d := range f.TemplateDiags {
+			b.t.Diags.Errorf(string(f.ID), d.Start, d.End, "syntax", "%s", d.Message)
+		}
+		for _, g := range b.t.Templates {
+			if g == f {
+				return
+			}
+		}
+		b.t.Templates = append(b.t.Templates, f)
+		return
+	}
+}
 
 // --- import ---
 
@@ -769,11 +838,17 @@ func (b *builder) pkg(spec string, from *File, site Site) *Package {
 	for _, f := range t.Files {
 		hashes[f.ID] = f.Hash
 	}
+	for _, f := range t.Templates {
+		hashes[f.ID] = f.Hash
+	}
 	for _, q := range t.Imports {
 		if q.Tree == nil {
 			continue
 		}
 		for _, f := range q.Tree.Files {
+			hashes[f.ID] = f.Hash
+		}
+		for _, f := range q.Tree.Templates {
 			hashes[f.ID] = f.Hash
 		}
 	}

@@ -71,6 +71,13 @@ func Grammars(scopes map[string]string) (map[string][]byte, error) {
 					"endCaptures":   map[string]any{"0": map[string]any{"name": sc("delimiter.interp")}},
 					"patterns":      []any{inc("#structure")}},
 			}},
+		// An insert where a name or a value stands, as a template file's
+		// `rule($author)` and `list_${name}s`; a tree file has none.
+		map[string]any{"begin": `\$\{`, "end": `\}`, "name": "meta.interpolation.heron",
+			"beginCaptures": map[string]any{"0": map[string]any{"name": sc("delimiter.interp")}},
+			"endCaptures":   map[string]any{"0": map[string]any{"name": sc("delimiter.interp")}},
+			"patterns":      []any{inc("#structure")}},
+		m(`\$[A-Za-z_][\w.]*`, "insert"),
 		m("`[^`]*`", "string.code"),
 		m(`\b\d+(\.\d+)?([a-z]+)?\b`, "number"),
 		m(`\b(import|include|do|let|if|else|for|in|return|true|false|null|and|or|not|match)\b`, "keyword"),

@@ -70,6 +70,8 @@ module.exports = grammar({
     [$._verbatim_path, $._member_path],
     [$._verbatim_path, $.path],
     [$._name, $._verbatim_path],
+    [$._verbatim_path, $._segment],
+    [$.parameter, $._segment],
   ],
 
   rules: {
@@ -109,13 +111,36 @@ module.exports = grammar({
     _verbatim_path: ($) => seq(repeat(seq($._name, '.')), alias($._verbatim_kind, $.identifier)),
 
     // After a dot, a segment may be a use case's step, as `.3` or `.2a`.
-    path: ($) => seq($._name, repeat(seq('.', choice($._name, alias($._step, $.identifier))))),
+    path: ($) => seq($._segment, repeat(seq('.', choice($._segment, alias($._step, $.identifier))))),
+
+    // A segment of a path is a name or, in a macro's template file, names
+    // and inserts with nothing between them, as `$author` or
+    // `list_${name}s`. A tree file holds none, and the Go parser says so.
+    _segment: ($) => choice($._name, $._template_segment),
+
+    _template_segment: ($) =>
+      prec.right(1, seq(
+        optional($._name),
+        repeat1(seq(alias($._segment_insert, $.insert), optional(alias(token.immediate(/[A-Za-z0-9_]+/), $.identifier)))),
+      )),
+
+    // An insert in a name takes no arguments: `get_$name(@path id: Int)`
+    // declares get_$name with its parameters.
+    _segment_insert: ($) =>
+      choice(
+        seq(
+          '$',
+          alias(token.immediate(prec(3, IDENT)), $.identifier),
+          repeat(alias(token.immediate(prec(3, /\.[A-Za-z_][A-Za-z0-9_]*/)), $.member)),
+        ),
+        seq('${', $._expression, '}'),
+      ),
 
     _step: (_) => token.immediate(/[0-9]+[a-z]?/),
 
     // A member's path may have string segments, as in `"std/ci" = { … }`.
     _member_path: ($) =>
-      seq(choice($._name, $.string), repeat(seq('.', choice($._name, $.string)))),
+      seq(choice($._segment, $.string), repeat(seq('.', choice($._segment, $.string)))),
 
     // A flag is plain or qualified by its package, as `<tests.slow>`.
     flags: ($) => seq(token.immediate('<'), commaSep(seq($._name, repeat(seq(token.immediate('.'), $._name)))), '>'),

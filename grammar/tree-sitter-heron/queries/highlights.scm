@@ -44,6 +44,7 @@
 
 (insert (identifier) @variable)
 (insert (member) @variable.member)
+(insert ["$" "${" "}"] @punctuation.special)
 (link (path) @markup.link)
 (link (url) @markup.link.url)
 (short_link) @markup.link

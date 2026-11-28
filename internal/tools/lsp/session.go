@@ -503,11 +503,8 @@ func (s *Session) findOwner(id resolve.FileID) resolve.FileID {
 		if c == id {
 			return id
 		}
-		res := s.check(c)
-		for _, f := range res.res.Tree.Files {
-			if f.ID == id {
-				return c
-			}
+		if treeHas(s.check(c).res, id) {
+			return c
 		}
 	}
 	return id
@@ -633,8 +630,15 @@ func (s *Session) flush() {
 	}
 }
 
+// treeHas reports whether a file is one of a result's tree, or a template
+// file one of its macros names.
 func treeHas(r *check.Result, id resolve.FileID) bool {
 	for _, f := range r.Tree.Files {
+		if f.ID == id {
+			return true
+		}
+	}
+	for _, f := range r.Tree.Templates {
 		if f.ID == id {
 			return true
 		}
@@ -642,8 +646,8 @@ func treeHas(r *check.Result, id resolve.FileID) bool {
 	return false
 }
 
-// treeFiles lists a tree's own files and those of the local packages it
-// imports, which aren't embedded.
+// treeFiles lists a tree's own files, with its macros' template files,
+// and those of the local packages it imports, which aren't embedded.
 func treeFiles(t *resolve.Tree) []resolve.FileID {
 	var out []resolve.FileID
 	seen := map[*resolve.Tree]bool{}
@@ -657,6 +661,9 @@ func treeFiles(t *resolve.Tree) []resolve.FileID {
 			if !f.ID.IsStd() {
 				out = append(out, f.ID)
 			}
+		}
+		for _, f := range t.Templates {
+			out = append(out, f.ID)
 		}
 		for _, p := range t.Imports {
 			if p.Major == 0 && p.Git == nil {

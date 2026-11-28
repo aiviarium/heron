@@ -180,9 +180,24 @@ func (f *fixtureRunner) checkFixture(b fixtures.Block, context string) FixtureRu
 	if dir := filepath.Join(f.root, "fixtures", "context", "files", b.Key()); exists(dir) {
 		id = f.placeFixture(dir, b)
 	} else {
-		out := filepath.Join(t.TempDir(), b.Name())
+		dir := t.TempDir()
+		out := filepath.Join(dir, b.Name())
 		if err := os.WriteFile(out, []byte(b.Content), 0o644); err != nil {
 			t.Fatal(err)
+		}
+		// The example's template files, beside it by the names they
+		// give themselves.
+		for _, o := range f.blocks {
+			if o.Path != b.Path || o.Mode != fixtures.ModeMacro {
+				continue
+			}
+			name := o.TemplateName()
+			if name == "" {
+				t.Fatalf("%s: a template file's block names itself on its first line, as // name.macro.heron", o.File)
+			}
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(o.Content), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 		id, _ = resolve.Canonical(out)
 	}

@@ -164,12 +164,14 @@ func interfaceHash(t *resolve.Tree) [32]byte {
 	if t.Context != nil && t.Context.File != nil {
 		files = append(files, t.Context.File)
 	}
-	// What macros produced declares nodes as a file does.
+	// What macros produced declares nodes as a file does, and a macro's
+	// template file is what it produces from.
 	files = append(files, t.Expansions...)
+	files = append(files, t.Templates...)
 	for _, f := range files {
 		h.Write([]byte(f.ID))
 		h.Write([]byte{0})
-		if strings.HasSuffix(string(f.ID), ".heron.md") {
+		if strings.HasSuffix(string(f.ID), ".heron.md") || f.Template != nil {
 			h.Write(f.Hash[:])
 			continue
 		}

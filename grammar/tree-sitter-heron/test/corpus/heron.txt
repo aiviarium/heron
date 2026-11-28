@@ -568,3 +568,91 @@ labels = { "fragile" = "yes", tier = 1 }
         (path
           (identifier))
         (number)))))
+
+==================
+A macro's template file: inserts where names and values stand
+==================
+
+one: rule($author) {
+  must {{ do it }}
+}
+list_${name}s(@query cursor?: String): op(Page(${name.pascal}))
+get_$name(@path id: Int): op(${name.pascal})
+
+---
+
+(source_file
+  (declaration
+    (path
+      (identifier))
+    (named_type
+      (path
+        (identifier))
+      (arguments
+        (path_expression
+          (path
+            (insert
+              (identifier))))))
+    (struct_body
+      (text_node
+        (path
+          (identifier))
+        (prose_block
+          (text)))))
+  (declaration
+    (path
+      (identifier)
+      (insert
+        (path_expression
+          (path
+            (identifier))))
+      (identifier))
+    (arguments
+      (parameter
+        (annotation
+          (path
+            (identifier)))
+        (identifier)
+        (named_type
+          (path
+            (identifier)))))
+    (named_type
+      (path
+        (identifier))
+      (arguments
+        (call
+          (path
+            (identifier))
+          (arguments
+            (path_expression
+              (path
+                (insert
+                  (path_expression
+                    (path
+                      (identifier)
+                      (identifier)))))))))))
+  (declaration
+    (path
+      (identifier)
+      (insert
+        (identifier)))
+    (arguments
+      (parameter
+        (annotation
+          (path
+            (identifier)))
+        (identifier)
+        (named_type
+          (path
+            (identifier)))))
+    (named_type
+      (path
+        (identifier))
+      (arguments
+        (path_expression
+          (path
+            (insert
+              (path_expression
+                (path
+                  (identifier)
+                  (identifier))))))))))

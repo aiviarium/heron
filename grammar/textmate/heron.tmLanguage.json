@@ -186,6 +186,30 @@
           ]
         },
         {
+          "begin": "\\$\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.interpolation.heron"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.interpolation.heron"
+            }
+          },
+          "name": "meta.interpolation.heron",
+          "patterns": [
+            {
+              "include": "#structure"
+            }
+          ]
+        },
+        {
+          "match": "\\$[A-Za-z_][\\w.]*",
+          "name": "variable.other.insert.heron"
+        },
+        {
           "match": "`[^`]*`",
           "name": "markup.inline.raw.string.heron"
         },

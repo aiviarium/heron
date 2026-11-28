@@ -78,7 +78,8 @@ func TestScopesAndPatterns(t *testing.T) {
 }
 
 // A few lines scope as the editor colours them: a link in prose, a
-// keyword, a type and an annotation in structure.
+// keyword, a type, an annotation and a template file's insert in
+// structure.
 func TestScopedSamples(t *testing.T) {
 	var g struct {
 		Repository map[string]struct {
@@ -102,4 +103,5 @@ func TestScopedSamples(t *testing.T) {
 	find("structure", "keyword.control.heron", "import = [")
 	find("structure", "entity.name.type.heron", "Order: type")
 	find("structure", "entity.name.function.decorator.heron", "@touch(x)")
+	find("structure", "variable.other.insert.heron", "rule($author)")
 }

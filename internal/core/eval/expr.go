@@ -449,10 +449,15 @@ func (m *Machine) attempt(ctx context.Context, f *frame, a ast.Args) (Value, err
 // inserted values safe for an embed's language. A multi-line string loses
 // its first and last line breaks and its common indentation.
 func (m *Machine) str(ctx context.Context, f *frame, e ast.StringLit, quote func(string) string) (Value, error) {
+	return m.strParts(ctx, f, e.N.Children, false, quote)
+}
+
+// strParts fills the parts of a string: its quotes, text, escapes and
+// inserts. multi trims it as a multi-line string, as its quotes do too.
+func (m *Machine) strParts(ctx context.Context, f *frame, parts []syntax.Elem, multi bool, quote func(string) string) (Value, error) {
 	var tmpl strings.Builder
 	var inserts []string
-	multi := false
-	for _, c := range e.N.Children {
+	for _, c := range parts {
 		switch c := c.(type) {
 		case *syntax.Token:
 			switch c.Kind {

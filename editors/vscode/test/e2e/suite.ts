@@ -53,6 +53,20 @@ it("a .heron file is heron and a .heron.md file is heron-md", async () => {
   ok(b.languageId === "heron-md", `guide.heron.md is ${b.languageId}`);
 });
 
+it("a macro's template file is heron, with no errors at its inserts, and an insert leads to the macro's parameter", async () => {
+  const doc = await vscode.workspace.openTextDocument(file("note.macro.heron"));
+  await vscode.window.showTextDocument(doc);
+  ok(doc.languageId === "heron", `note.macro.heron is ${doc.languageId}`);
+  const locs = await until("a definition from $text", async () => {
+    const l = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>("vscode.executeDefinitionProvider", doc.uri, at(doc, "$text", 2));
+    return l && l.length ? l : undefined;
+  });
+  const uri = (l: vscode.Location | vscode.LocationLink) => ("targetUri" in l ? l.targetUri : l.uri);
+  ok(uri(locs[0]).path.endsWith("/index.heron"), `definition: ${uri(locs[0]).path}`);
+  const ds = vscode.languages.getDiagnostics(doc.uri);
+  ok(ds.length === 0, `diagnostics on note.macro.heron: ${JSON.stringify(ds.map((d) => d.message))}`);
+});
+
 it("diagnostics come from the language server", async () => {
   const doc = await vscode.workspace.openTextDocument(file("model.heron"));
   await vscode.window.showTextDocument(doc);

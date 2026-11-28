@@ -5,3 +5,8 @@ include = ["./model.heron", "./guide.heron.md"]
 guide: section {
   | Read [the order](#Order) before you place one.
 }
+
+/// A section of notes, its name and words given.
+note(name: String, text: String): macro(source = "./note.macro.heron")
+
+note(name = "once", text = "An order is placed once.")
