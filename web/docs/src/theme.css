@@ -49,12 +49,22 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .topbar {
   position: sticky; top: 0; z-index: 20;
   height: var(--h-size-topbar);
+  border-bottom: 1px solid var(--h-border-faint);
+}
+/* The translucent, blurred surface: a layer twice the bar's height, so the
+   blur samples the page below the bar's edge too, masked to the bar. Blurred
+   in the bar alone, a line of text crossing the edge stays half sharp there. */
+.topbar::before {
+  content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: 0;
+  height: 200%;
+  pointer-events: none;
   background: var(--h-bg-topbar);
   /* The prefixed form first: the minifier keeps the last of the two, and
      only the standard one blurs in Chromium and Firefox. */
   -webkit-backdrop-filter: saturate(1.4) blur(12px);
   backdrop-filter: saturate(1.4) blur(12px);
-  border-bottom: 1px solid var(--h-border-faint);
+  -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent 50%);
+  mask-image: linear-gradient(to bottom, #000 50%, transparent 50%);
 }
 .topbar-in { height: 100%; max-width: var(--h-frame-max); margin: 0 auto; padding: 0 var(--h-space-6); display: flex; align-items: center; gap: var(--h-space-4); }
 .logo { display: flex; align-items: center; gap: var(--h-space-2); font-weight: var(--h-font-weight-semibold); letter-spacing: var(--h-font-tracking-heading); white-space: nowrap; }
@@ -354,11 +364,13 @@ a.chip:hover { color: var(--h-accent); border-color: var(--h-accent-line); }
 .rule-targets .chip { margin-left: 0; font-size: 11.5px; line-height: 16px; }
 .sentence code.chip, code.chip { background: none; padding: 0 5px; font-size: 12px; border: 1px solid var(--h-border); }
 .chip-fact { color: var(--h-text-secondary); }
-/* The formal parts: on hover in the lenses that read, always in explore. */
-.rule-meta { display: block; max-width: 100%; margin-top: var(--h-space-1); font: 12px/18px var(--h-font-mono); color: var(--h-text-faint); overflow-wrap: anywhere; }
-.rule-meta code { font-size: 12px; background: none; border: 0; padding: 0; color: var(--h-text-secondary); }
-.rule-meta .ref { text-decoration: none; }
-.rule-meta .dot { color: var(--h-text-decor); }
+/* The formal parts: a rule's on hover in the lenses that read, always in
+   explore; a feature's facts, its goals and its count of requirements,
+   always, in every lens. */
+.rule-meta, .feature-meta { display: block; max-width: 100%; margin-top: var(--h-space-1); font: 12px/18px var(--h-font-mono); color: var(--h-text-faint); overflow-wrap: anywhere; }
+.rule-meta code, .feature-meta code { font-size: 12px; background: none; border: 0; padding: 0; color: var(--h-text-secondary); }
+.rule-meta .ref, .feature-meta .ref { text-decoration: none; }
+.rule-meta .dot, .feature-meta .dot { color: var(--h-text-decor); }
 .meta-kind { color: var(--h-text-faint); }
 body:not([data-lens="explore"]):not([data-lens=""]) .rule-meta {
   position: absolute; z-index: 5; left: 0; top: 100%; margin-top: var(--h-space-1);
@@ -630,11 +642,13 @@ code.t { color: var(--h-type); }
 .result pre { max-height: 300px; overflow-y: auto; }
 
 /* Moving between pages: the browser keeps the top bar and the navigation
-   in place and cross-fades the rest, so the chrome never repaints. */
+   in place and cross-fades the rest, so the chrome never repaints. The name
+   is on the bar's contents, not the bar: a named element is a backdrop root,
+   which would leave the bar's blurred surface nothing of the page to blur. */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
 }
-.topbar { view-transition-name: h-topbar; }
+.topbar-in { view-transition-name: h-topbar; }
 .sidebar { view-transition-name: h-sidebar; }
 ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--h-motion-fast); animation-timing-function: var(--h-motion-ease); }
 ::view-transition-group(h-topbar), ::view-transition-group(h-sidebar),

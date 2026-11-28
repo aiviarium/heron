@@ -117,7 +117,7 @@ func renderFeature(c *Ctx) error {
 	c.W(`<section class="section feature" id="`, attr(Anchor(n)), `">`)
 	c.title("")
 	if fs := s.featureFacts(n); len(fs) > 0 {
-		c.W(`<p class="rule-meta">`, strings.Join(fs, `<span class="dot"> · </span>`), `</p>`)
+		c.W(`<p class="feature-meta">`, strings.Join(fs, `<span class="dot"> · </span>`), `</p>`)
 	}
 	c.Prose(n)
 	reqs := s.featureRequirements(n)
@@ -141,9 +141,7 @@ func renderFeature(c *Ctx) error {
 			}
 		}
 		c.W(`<p class="feature-coverage">`, esc(label("docs.label.covered")), ` `, strconv.Itoa(covered), ` / `, strconv.Itoa(len(reqs)), `</p>`)
-		if done, all := s.contractCoverage(n); all > 0 {
-			c.W(`<p class="feature-contract"><span class="feature-contract-label">`, esc(label("docs.label.contract_coverage")), `</span> <span class="feature-figure">`, esc(coverageFigure(done, all)), `</span> <span class="feature-contract-note">`, esc(label("docs.coverage.note")), `</span></p>`)
-		}
+		s.contractLine(c, n)
 		c.W(`<ul class="lines">`)
 		for _, k := range featureKinds {
 			var links []string
@@ -164,6 +162,8 @@ func renderFeature(c *Ctx) error {
 			c.W(`<li><p class="line-head">`, esc(label("docs.label.not_covered")), `</p><p>`, strings.Join(links, ", "), `</p></li>`)
 		}
 		c.W(`</ul>`)
+	} else {
+		s.contractLine(c, n)
 	}
 	if err := c.childrenOrLinks(); err != nil {
 		return err
@@ -194,30 +194,16 @@ func (s *Site) featuresPage(c *Ctx) error {
 		walk(f)
 		return out
 	}
-	// The contract coverage column, in the lenses that show it, when a
-	// feature has a rule it counts.
-	figures := false
-	if s.buildsProduct() {
-		s.Tree.Walk(func(n *resolve.Node) {
-			if !figures && own(n) && s.kindPath(n) == "spec.feature" && s.kept(n) {
-				_, all := s.contractCoverage(n)
-				figures = all > 0
-			}
-		})
-	}
+	figures := s.showsContractCoverage()
 	list = func(fs []*resolve.Node) {
 		c.W(`<ul class="features">`)
 		for _, f := range fs {
 			c.W(`<li id="`, attr("features."+Anchor(f)), `"><p class="line-head"><span class="feature-line">`, s.linkHTML(f, esc(displayName(s, f)), ""))
 			facts := s.featureFacts(f)
 			facts = append(facts, esc(label("docs.label.requirements"))+` `+strconv.Itoa(len(s.featureRequirements(f))))
-			c.W(` <span class="rule-meta">`, strings.Join(facts, `<span class="dot"> · </span>`), `</span></span>`)
+			c.W(` <span class="feature-meta">`, strings.Join(facts, `<span class="dot"> · </span>`), `</span></span>`)
 			if figures {
-				fig := ""
-				if done, all := s.contractCoverage(f); all > 0 {
-					fig = esc(coverageFigure(done, all))
-				}
-				c.W(`<span class="feature-figure">`, fig, `</span>`)
+				c.W(`<span class="feature-figure">`, esc(s.contractFigure(f)), `</span>`)
 			}
 			c.W(`</p>`)
 			if sub := children(f); len(sub) > 0 {
@@ -233,6 +219,45 @@ func (s *Site) featuresPage(c *Ctx) error {
 	}
 	list(children(s.Tree.Root))
 	return nil
+}
+
+// showsContractCoverage reports whether the lens shows contract coverage,
+// as a column of the Features page and a line of each feature's page: in
+// the lenses that show what's about building the product, when a feature
+// has a rule it counts.
+func (s *Site) showsContractCoverage() bool {
+	if s.contractShown != nil {
+		return *s.contractShown
+	}
+	shown := false
+	if s.buildsProduct() {
+		s.Tree.Walk(func(n *resolve.Node) {
+			if !shown && own(n) && s.kindPath(n) == "spec.feature" && s.kept(n) {
+				_, all := s.contractCoverage(n)
+				shown = all > 0
+			}
+		})
+	}
+	s.contractShown = &shown
+	return shown
+}
+
+// contractFigure is a feature's contract coverage as "N of M", or "—" for a
+// feature with no rule it counts.
+func (s *Site) contractFigure(f *resolve.Node) string {
+	if done, all := s.contractCoverage(f); all > 0 {
+		return coverageFigure(done, all)
+	}
+	return label("docs.coverage.none")
+}
+
+// contractLine is the line of a feature's page with its contract coverage,
+// in the lenses that show it.
+func (s *Site) contractLine(c *Ctx, f *resolve.Node) {
+	if !s.showsContractCoverage() {
+		return
+	}
+	c.W(`<p class="feature-contract"><span class="feature-contract-label">`, esc(label("docs.label.contract_coverage")), `</span> <span class="feature-figure">`, esc(s.contractFigure(f)), `</span> <span class="feature-contract-note">`, esc(label("docs.coverage.note")), `</span></p>`)
 }
 
 // hasFeatures reports whether the lens shows a feature of the tree.

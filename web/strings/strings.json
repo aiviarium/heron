@@ -18,6 +18,7 @@
     },
     "coverage": {
       "figure": "{done} of {all}",
+      "none": "—",
       "note": "Rules about a part or the system that a contract entry carries out: the rules are already the formal statement, and a contract entry is needed only where a consumer relies on an exact surface"
     },
     "nav": {

@@ -133,6 +133,9 @@ type Site struct {
 	// carried is what a contract entry carries out, once read.
 	partKind []*resolve.Node
 	carried  map[*resolve.Node]bool
+	// contractShown is whether the lens shows contract coverage, once
+	// worked out.
+	contractShown *bool
 
 	pageOf    map[*resolve.Node]*Page
 	anchorOf  map[*resolve.Node]*Page // the page a node is shown on

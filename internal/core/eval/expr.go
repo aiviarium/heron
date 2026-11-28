@@ -188,7 +188,7 @@ func (m *Machine) head(ctx context.Context, f *frame, segs []string, at *syntax.
 	if v, ok := f.get(segs[0]); ok {
 		return v, nil, segs[1:], nil
 	}
-	b := f.scope.Lookup(segs[0], f.file, off(at))
+	b := m.binding(f, segs, at)
 	switch {
 	case b.Local != nil:
 		v, err := m.letValue(ctx, b.Local)
@@ -209,6 +209,42 @@ func (m *Machine) head(ctx context.Context, f *frame, segs []string, at *syntax.
 		return nil, n, segs[i:], nil
 	}
 	return nil, nil, nil, m.errAt(f, at, "unknown name %s", segs[0])
+}
+
+// binding is what a path's first segment names: the first binding, unless
+// a later one names a node whose children the rest of the path walks and
+// the first doesn't, as the checker resolves a path: `people.team.editor`
+// after importing "./people/", whose package node is `people` too, walks
+// the package node rather than stopping at the folder's root.
+func (m *Machine) binding(f *frame, segs []string, at *syntax.Node) resolve.Binding {
+	var first, match resolve.Binding
+	f.scope.Each(segs[0], f.file, off(at), func(b resolve.Binding) bool {
+		if !first.Found() {
+			first = b
+			if b.Local != nil {
+				return false
+			}
+		}
+		if b.Local != nil {
+			return true
+		}
+		n := b.Node
+		for _, s := range segs[1:] {
+			if n == nil {
+				break
+			}
+			n = n.Child(s)
+		}
+		if n != nil {
+			match = b
+			return false
+		}
+		return true
+	})
+	if first.Local == nil && match.Found() {
+		return match
+	}
+	return first
 }
 
 // letValue evaluates a `let` outside code, once.
@@ -437,7 +473,7 @@ func (m *Machine) str(ctx context.Context, f *frame, e ast.StringLit, quote func
 			if err != nil {
 				return nil, err
 			}
-			s := Str(v)
+			s := m.source(v)
 			if quote != nil {
 				s = quote(s)
 			}

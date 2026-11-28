@@ -169,6 +169,14 @@ sync: feature(kept, writer) {
   }
 }
 
+notes: feature(kept, writer) {
+  | Where notes are kept.
+
+  listed: rule(writer) {
+    may {{ list every note }}
+  }
+}
+
 docs {
   lenses = [user, contributor, explore]
 }
@@ -177,8 +185,11 @@ docs {
 // The gaps page gathers the intent gaps heron lint reports, by feature,
 // at the bottom of every area's navigation, in the lenses that show the
 // parts; contract coverage is a figure on a feature's page and a column
-// of the Features page there; the user lens has neither, and a tree with
-// no intent gap has no gaps page.
+// of the Features page there, "—" for a feature with no rule about a part
+// or the system; the user lens has neither, and a tree with no intent gap
+// has no gaps page. A feature's goals and its count of requirements are on
+// its line of the Features page, and its facts on its page, in every lens,
+// never in a hover card.
 func TestGapsAndContractCoverage(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "index.heron"), []byte(gapsTree), 0o644); err != nil {
@@ -191,7 +202,13 @@ func TestGapsAndContractCoverage(t *testing.T) {
 		mustNotHave(t, l+"gaps", gaps, "copies")
 		mustHave(t, l+"nav", sidebarRe.FindString(f[l+"sync.html"]), `<div class="nav-group nav-site">`, `href="_gaps.html"`)
 		mustHave(t, l+"feature", f[l+"sync.html"], `<p class="feature-contract"><span class="feature-contract-label">Contract coverage</span> <span class="feature-figure">1 of 2</span>`)
-		mustHave(t, l+"features", f[l+"_features.html"], `<p class="features-head"><span>Feature</span><span>Contract coverage</span></p>`, `<span class="feature-figure">1 of 2</span>`)
+		mustHave(t, l+"features", f[l+"_features.html"], `<p class="features-head"><span>Feature</span><span>Contract coverage</span></p>`, `<span class="feature-figure">1 of 2</span>`, `<span class="feature-figure">—</span>`)
+		mustHave(t, l+"feature without", f[l+"notes.html"], `<span class="feature-contract-label">Contract coverage</span> <span class="feature-figure">—</span>`)
+	}
+	for _, l := range []string{"", "contributor/", "explore/"} {
+		mustHave(t, l+"features facts", f[l+"_features.html"], `<span class="feature-meta">Goal <a`, `Requirements 2</span>`)
+		mustHave(t, l+"feature facts", f[l+"sync.html"], `<p class="feature-meta">Goal <a`)
+		mustNotHave(t, l+"features facts", f[l+"_features.html"], `rule-meta`)
 	}
 	if _, ok := f["_gaps.html"]; ok {
 		t.Error("the user lens has a gaps page")

@@ -38,6 +38,9 @@ type Machine struct {
 	// evaluating counts the tree evaluations under way, such as a computed
 	// value or a macro's expansion, during which no op is called.
 	evaluating int
+	// site is the invocation a macro is expanding at, while it does: a
+	// reference written into its source is written as a path from there.
+	site *resolve.Site
 }
 
 // New returns a machine for a checked tree.
@@ -167,6 +170,9 @@ func (m *Machine) ExpandAt(ctx context.Context, macro *resolve.Node, at resolve.
 	if err != nil {
 		return "", err
 	}
+	outer := m.site
+	m.site = &at
+	defer func() { m.site = outer }()
 	return m.expand(ctx, macro, ca)
 }
 
@@ -193,7 +199,87 @@ func (m *Machine) expand(ctx context.Context, macro *resolve.Node, args callArgs
 	if err != nil {
 		return "", err
 	}
-	return Str(v), nil
+	return m.source(v), nil
+}
+
+// source is a value's string form as a macro writes it into source: a
+// reference, while the macro expands at an invocation, as a path that
+// resolves to the same node from there (see refPath); any other value as
+// Str gives it.
+func (m *Machine) source(v Value) string {
+	if r, ok := v.(Ref); ok && m.site != nil {
+		return refPath(*m.site, r.Node)
+	}
+	return Str(v)
+}
+
+// refPath writes a reference to a node as a path that resolves to it from
+// a site, as the macros section of the spec says: a node of the site's own
+// tree by its path from the root, and a node of a package by a path its
+// package qualifies, through the package's node (as
+// `authoring.kinds.one_kind`) or, for a node outside one, the folder name
+// it's imported by (as `people.editor`). The first of these that resolves
+// to the node from the site is written, and the node's own path when none
+// does.
+func refPath(at resolve.Site, n *resolve.Node) string {
+	p := n.Path()
+	root := n
+	for root.Parent != nil {
+		root = root.Parent
+	}
+	pkg := root.Package
+	if pkg == nil || at.Scope == nil || root == siteRoot(at.Scope) {
+		return p
+	}
+	var cands []string
+	segs := strings.Split(p, ".")
+	if c := root.Child(segs[0]); c != nil && resolve.IsPackageNode(c) {
+		cands = append(cands, p)
+	}
+	if pkg.Alias != "" {
+		cands = append(cands, pkg.Alias+"."+p)
+	}
+	cands = append(cands, p)
+	for _, c := range cands {
+		if resolvesTo(at.Scope, strings.Split(c, "."), n) {
+			return c
+		}
+	}
+	return p
+}
+
+// siteRoot is the root of the tree a scope belongs to.
+func siteRoot(sc *resolve.Scope) *resolve.Node {
+	for ; sc != nil; sc = sc.Parent {
+		if n := sc.Node; n != nil {
+			for n.Parent != nil {
+				n = n.Parent
+			}
+			return n
+		}
+	}
+	return nil
+}
+
+// resolvesTo reports whether a path names a node from a scope, through any
+// binding of its first segment, as the checker resolves a reference.
+func resolvesTo(sc *resolve.Scope, segs []string, want *resolve.Node) bool {
+	found := false
+	sc.Each(segs[0], nil, -1, func(b resolve.Binding) bool {
+		n := b.Node
+		for _, s := range segs[1:] {
+			if n == nil {
+				break
+			}
+			n = n.Child(s)
+		}
+		if n != nil && (n == want || n.Origin == want) {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
 }
 
 // --- frames and locals ---

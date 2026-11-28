@@ -320,6 +320,7 @@ func (c *Checker) declared(n *resolve.Node) {
 		tt, params = vn.Type(), vn.Params()
 	}
 	c.nameFlags(n)
+	defer c.flagGroups(declNodeFlags(n), d.File)
 	c.params(params, n.Body, d.File)
 	if c.IsKind(n) || c.IsAnnotation(n) {
 		c.paramOrder(n)
@@ -415,6 +416,44 @@ func (c *Checker) flag(t *syntax.Token, k *resolve.Node, sc *resolve.Scope, file
 	c.diags.Errorf(string(file.ID), t.Start, t.End(), "unresolved", "unknown flag %s%s", t.Text, c.flagSuggestion(t.Text, k, sc))
 }
 
+// flagGroups reports a second flag of a group among the flags one node or
+// annotation carries, once each flag has resolved: the flags of a group are
+// alternatives, as `<tab>` and `<menu>` are the placement of an area.
+func (c *Checker) flagGroups(toks []*syntax.Token, file *resolve.File) {
+	type first struct {
+		flag *resolve.Node
+		text string
+	}
+	seen := map[string]first{}
+	for _, t := range toks {
+		f := c.FlagRefs[t]
+		if f == nil {
+			continue
+		}
+		g, ok := resolve.StringValue(namedArgSyntax(f, "group"))
+		if !ok || g == "" {
+			continue
+		}
+		old, dup := seen[g]
+		switch {
+		case !dup:
+			seen[g] = first{f, t.Text}
+		case old.flag != f:
+			c.diags.Errorf(string(file.ID), t.Start, t.End(), "flag-group", "<%s> and <%s> are both in the group %s; a node carries one of them", old.text, t.Text, g)
+		}
+	}
+}
+
+// declNodeFlags are the flags a declaration carries: on its name, and on
+// its kind slot.
+func declNodeFlags(n *resolve.Node) []*syntax.Token {
+	var toks []*syntax.Token
+	if fl := childOf(n.Decl.N, syntax.Flags); fl != nil {
+		toks = append(toks, (ast.Flags{N: fl}).Idents()...)
+	}
+	return append(toks, declFlags(n)...)
+}
+
 // flagSuggestion is what an unknown flag is reported with: where the flags
 // of its name attach, or the closest flag that attaches to the kind.
 func (c *Checker) flagSuggestion(name string, k *resolve.Node, sc *resolve.Scope) string {
@@ -443,6 +482,7 @@ func (c *Checker) params(ps ast.Params, sc *resolve.Scope, file *resolve.File) {
 		for _, f := range p.Flags().Idents() {
 			c.flag(f, nil, sc, file)
 		}
+		c.flagGroups(p.Flags().Idents(), file)
 		for _, a := range childrenOf(p.N, syntax.Annotation) {
 			c.annotation(resolve.Site{File: file, N: a, Scope: sc})
 		}
@@ -765,6 +805,7 @@ func (c *Checker) anon(n *resolve.Node) {
 	switch {
 	case c.IsKind(d):
 		c.kindFlags(flags, d, sc, file)
+		c.flagGroups(flags.Idents(), file)
 		c.args(args, c.KindParams(d, n), "kind "+d.Name, sc, file, true)
 	case c.IsType(d):
 		c.construct(d, args, sc, file)
@@ -943,6 +984,7 @@ func (c *Checker) annotation(s resolve.Site) {
 	for _, f := range a.Flags().Idents() {
 		c.flag(f, d, s.Scope, s.File)
 	}
+	c.flagGroups(a.Flags().Idents(), s.File)
 	c.args(a.Args(), c.Params(d), "@"+d.Name, s.Scope, s.File, len(a.Flags().Idents()) == 0)
 }
 

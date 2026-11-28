@@ -266,3 +266,35 @@ F: error(500) {
 		}
 	}
 }
+
+// The flags of a group are alternatives: a node, an invocation or an
+// annotation that carries two of one group is an error, wherever they're
+// written, and flags of different groups or of none go together.
+func TestFlagGroupOnce(t *testing.T) {
+	got := messages(t, map[string]string{"index.heron": `import = ["std/types@1", "std/http@1", "std/docs@1"]
+
+who: actor<person, system> {{ Both. }}
+one<person>: actor<agent> {{ On the name and the kind. }}
+fine: actor<system> {{ One. }}
+e: error<warning, info>(400) {
+  title = "x"
+}
+Shape: union<tagged> {
+  a: String
+}
+store: api {
+  @http<get, post>("/x")
+  x(): op(String)
+}
+docs {
+  area<tab, menu>(store)
+}
+`})
+	wantMessages(t, got,
+		"flag-group: <person> and <system> are both in the group role; a node carries one of them",
+		"flag-group: <person> and <agent> are both in the group role; a node carries one of them",
+		"flag-group: <warning> and <info> are both in the group severity; a node carries one of them",
+		"flag-group: <get> and <post> are both in the group method; a node carries one of them",
+		"flag-group: <tab> and <menu> are both in the group placement; a node carries one of them",
+	)
+}

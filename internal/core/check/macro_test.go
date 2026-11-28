@@ -157,3 +157,74 @@ counts: type {
 		t.Fatalf("diagnostics: %v", r.Diags)
 	}
 }
+
+// A reference passed to a macro is written into what it produces as a path
+// that resolves to the same node from the invocation: an actor of another
+// package qualified by its package, through the folder it's imported by or
+// its package node, even where the invoking tree has an actor of the same
+// name.
+func TestMacroRefFromAnotherPackage(t *testing.T) {
+	guides := `import = ["std/schema@1", "std/types@1", "std/doc@1"]
+
+guides: package(version = "1.0", sealed = true) {
+  rules(author: Ref(actor)): macro = (heron)"""
+    one_behaviour: rule($author) {
+      must {{ split a rule that states two behaviours }}
+    }
+    """
+}
+`
+	for _, c := range []struct{ name, people, arg, want string }{
+		{"root", `import = ["std/schema@1", "std/types@1", "std/doc@1"]
+
+editor: actor {{ Edits the guide. }}
+`, "people.editor", "rule(people.editor)"},
+		{"package node", `import = ["std/schema@1", "std/types@1", "std/doc@1"]
+
+people: package(version = "1.0", sealed = true) {
+  team: section {
+    editor: actor {{ Edits the guide. }}
+  }
+}
+`, "people.team.editor", "rule(people.team.editor)"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := checkSrc(t, map[string]string{
+				"guides/index.heron": guides,
+				"people/index.heron": c.people,
+				"index.heron": `import = ["std/schema@1", "std/types@1", "std/doc@1", "./guides/", "./people/"]
+
+editor: actor {{ Writes the spec. }}
+
+guide: section {
+  guides.rules(author = ` + c.arg + `)
+}
+`})
+			if len(r.Diags) != 0 {
+				t.Fatalf("diagnostics: %v", r.Diags)
+			}
+			if len(r.Tree.Expansions) != 1 || !strings.Contains(r.Tree.Expansions[0].Src, c.want) {
+				t.Fatalf("produced %v, want %s", r.Tree.Expansions, c.want)
+			}
+			rule := r.Tree.Find("guide.one_behaviour")
+			if rule == nil {
+				t.Fatal("no guide.one_behaviour")
+			}
+			// The rule's actor is the package's, not the tree's own editor.
+			r.Complete()
+			own := r.Tree.Find("editor")
+			theirs := 0
+			for _, n := range r.Checker.Refs {
+				if n == own {
+					t.Fatal("the produced rule names the tree's own editor")
+				}
+				if n.Name == "editor" {
+					theirs++
+				}
+			}
+			if theirs == 0 {
+				t.Fatal("nothing names the package's editor")
+			}
+		})
+	}
+}

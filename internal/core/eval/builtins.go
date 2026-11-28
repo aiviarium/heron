@@ -50,7 +50,7 @@ func nativeEmit(_ context.Context, m *Machine, args map[string]Value, decl *reso
 		return nil, m.errorf(decl.Decl, nil, "emit(…) adds source only inside a macro")
 	}
 	out := m.emits[len(m.emits)-1]
-	*out = append(*out, Str(args["source"]))
+	*out = append(*out, m.source(args["source"]))
 	return nil, nil
 }
 
