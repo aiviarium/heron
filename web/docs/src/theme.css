@@ -187,7 +187,7 @@ kbd { display: inline-block; font-size: var(--h-font-size-label); color: var(--h
 .nav a:hover { color: var(--h-text); background: var(--h-bg-soft); }
 /* The current page: a pill tinted with the project colour, its text and
    icon in it. */
-.nav a[aria-current="page"] { color: var(--h-accent); background: color-mix(in srgb, var(--h-accent) 9%, transparent); font-weight: var(--h-font-weight-medium); }
+.nav a[aria-current="page"] { color: var(--h-accent); background: color-mix(in srgb, var(--h-accent) 9%, transparent); }
 .nav a[aria-current="page"]:hover { background: color-mix(in srgb, var(--h-accent) 13%, transparent); }
 /* The tree: a branch's label navigates, the chevron beside it opens and
    closes it in place; children hang off a faint guide. */
