@@ -198,6 +198,12 @@ kbd { display: inline-block; font-size: var(--h-font-size-label); color: var(--h
 .nav-branch[open] > summary::after { transform: rotate(90deg); }
 .nav-branch > summary:hover::after { background-color: var(--h-bg-soft); }
 .nav-branch > ul { margin-top: 1px; }
+/* Under a label with an icon (or its blank slot), the guide hangs from the
+   icon's middle and the children's text starts a step in from the label's,
+   so each level reads as nested. */
+.nav-branch:has(> summary > a > .icon) > ul { margin-left: calc(var(--h-space-2) + 6.5px); padding-left: calc(var(--h-space-2) + 14px); }
+/* Opening and closing a branch is a click, never a text selection. */
+.nav-branch > summary { -webkit-user-select: none; user-select: none; }
 /* The branch the current page is in reads a step stronger than the rest. */
 .nav li:has([aria-current="page"]) > a:not([aria-current]), .nav-branch:has([aria-current="page"]) > summary > a:not([aria-current]) { color: var(--h-text); }
 .nav ul a { min-height: 26px; padding-block: 3px; }

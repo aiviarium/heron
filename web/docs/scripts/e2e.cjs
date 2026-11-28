@@ -354,6 +354,19 @@ const url = (f) => "file://" + path.join(dir, f)
       await p.reload()
       await p.waitForFunction(() => document.documentElement.dataset.islands === "ready")
       if (!(await p.evaluate((k) => document.querySelector(`.sidebar .nav-branch[data-key="${k}"]`).open, key))) fail.push(`nav tree: ${key} doesn't stay open on reload`)
+      // A branch's children read as nested: their text starts right of the
+      // label's. Clicking the chevron twice selects no text.
+      const nest = await p.evaluate((k) => {
+        const d = document.querySelector(`.sidebar .nav-branch[data-key="${k}"]`)
+        const left = (a) => (a.querySelector(".t") ?? a).getBoundingClientRect().left
+        const child = d.querySelector(":scope > ul > li > a, :scope > ul > li > details > summary > a")
+        return child ? left(child) - left(d.querySelector(":scope > summary > a")) : null
+      }, key)
+      if (nest !== null && nest < 8) fail.push(`nav tree: the children of ${key} are indented ${nest}px from its label`)
+      const box2 = await p.locator(`.sidebar .nav-branch[data-key="${key}"] > summary`).boundingBox()
+      await p.mouse.dblclick(box2.x + box2.width - 8, box2.y + box2.height / 2)
+      const sel = await p.evaluate(() => String(getSelection()))
+      if (sel) fail.push(`nav tree: double-clicking the chevron of ${key} selects "${sel.slice(0, 40)}"`)
       // The keyboard: one tab stop, the arrows, a closed branch opened with
       // the right arrow.
       const k = await p.evaluate(() => {
