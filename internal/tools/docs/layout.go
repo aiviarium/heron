@@ -227,10 +227,9 @@ func (s *Site) document(p *Page, f *Fragment) string {
 	s.prevNext(&b, p)
 	b.WriteString(`</main>`)
 	b.WriteString(`<aside class="aside">`)
-	if f.Aside != "" {
-		b.WriteString(f.Aside)
-	}
-	// An outline of one heading says nothing the page's title doesn't.
+	// The outline first, above an op's examples, so the reader always finds
+	// where they are at the top of the column. An outline of one heading
+	// says nothing the page's title doesn't.
 	if ol := s.outline(p, f); len(ol) > 1 {
 		b.WriteString(`<nav class="outline" aria-label="` + attr(label("docs.label.outline")) + `"><div class="label">` + esc(label("docs.label.on_this_page")) + `</div><ul>`)
 		for _, h := range ol {
@@ -244,6 +243,9 @@ func (s *Site) document(p *Page, f *Fragment) string {
 			b.WriteString(fmt.Sprintf(`<li class="l%d"%s><a href="#%s">%s%s</a></li>`, h.Level, bind, attr(h.ID), s.nodeIcon(s.nodeByAnchor(h.ID), "icon kind-icon"), esc(h.Title)))
 		}
 		b.WriteString(`</ul></nav>`)
+	}
+	if f.Aside != "" {
+		b.WriteString(f.Aside)
 	}
 	b.WriteString(`</aside>`)
 	if s.hasBindings() {

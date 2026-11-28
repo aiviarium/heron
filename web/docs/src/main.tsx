@@ -320,26 +320,94 @@ function tree() {
   })
 }
 
-/** The outline follows the heading in view. */
+/**
+ * The outline follows the heading in view. Its marker slides along the
+ * rail to the entry marked, and the outline, a scroll area of its own,
+ * scrolls itself, never the page, by as little as brings that entry into
+ * its view, smoothly where motion is allowed. It moves only when the entry
+ * marked changes, so a scroll of the outline by hand stands until then.
+ */
 function outline() {
+  const list = document.querySelector<HTMLElement>(".outline ul")
   const links = $$<HTMLAnchorElement>(".outline a")
-  if (!links.length || !("IntersectionObserver" in window)) return
+  if (!list || !links.length || !("IntersectionObserver" in window)) return
   const byId = new Map(links.map((a) => [decodeURIComponent(a.hash.slice(1)), a]))
+  const calm = matchMedia("(prefers-reduced-motion: reduce)")
+  let active: HTMLAnchorElement | undefined
+  // The marker over the marked entry's segment of the rail; the entries'
+  // offsets are from the list, which scrolls them and the marker as one.
+  const mark = () => {
+    const on = active !== undefined && shown(active)
+    list.style.setProperty("--h-marker-y", on ? `${active!.offsetTop}px` : "0px")
+    list.style.setProperty("--h-marker-h", on ? `${active!.offsetHeight}px` : "0px")
+  }
+  // The marked entry kept in the outline's view, with an entry's room
+  // beside it, scrolling the outline only when it isn't.
+  const follow = () => {
+    if (!active || !shown(active) || list.scrollHeight <= list.clientHeight) return
+    const room = active.offsetHeight
+    const top = active.offsetTop - room
+    const bottom = active.offsetTop + active.offsetHeight + room
+    let to: number | undefined
+    if (top < list.scrollTop) to = top
+    else if (bottom > list.scrollTop + list.clientHeight) to = bottom - list.clientHeight
+    if (to !== undefined) list.scrollTo({ top: Math.max(0, to), behavior: calm.matches ? "auto" : "smooth" })
+  }
+  const set = (a: HTMLAnchorElement | undefined) => {
+    if (a === active) return
+    active?.classList.remove("active")
+    active = a
+    active?.classList.add("active")
+    mark()
+    follow()
+    // The first entry marked is drawn in place; from then on the marker
+    // slides from one entry to the next.
+    if (active && !list.dataset.marker) requestAnimationFrame(() => (list.dataset.marker = "moving"))
+  }
   const io = new IntersectionObserver(
     (entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue
-        for (const a of links) a.classList.remove("active")
-        byId.get(e.target.id)?.classList.add("active")
-      }
+      for (const e of entries) if (e.isIntersecting) set(byId.get(e.target.id))
+      atEnd()
     },
     { rootMargin: "-60px 0px -70% 0px" },
   )
-  for (const id of byId.keys()) {
+  const heads: [HTMLElement, HTMLAnchorElement][] = []
+  for (const [id, a] of byId) {
     const h = document.getElementById(id)
-    if (h) io.observe(h)
+    if (h) {
+      io.observe(h)
+      heads.push([h, a])
+    }
   }
-  teardown.push(() => io.disconnect())
+  // At the end of the page the last headings never reach the top of the
+  // window: there the last one on screen is the one in view.
+  let queued = false
+  const atEnd = () => {
+    queued = false
+    const doc = document.documentElement
+    if (scrollY + innerHeight < doc.scrollHeight - 2) return
+    const last = heads.filter(([h, a]) => shown(a) && h.getBoundingClientRect().top < innerHeight).pop()
+    if (last) set(last[1])
+  }
+  const onScroll = () => {
+    if (!queued) {
+      queued = true
+      requestAnimationFrame(atEnd)
+    }
+  }
+  addEventListener("scroll", onScroll, { passive: true })
+  // Entries shown or hidden by the binding switch, or a new width, move
+  // the marked entry: the marker goes with it.
+  const ro = new ResizeObserver(mark)
+  ro.observe(list)
+  const mo = new MutationObserver(mark)
+  mo.observe(list, { subtree: true, attributes: true, attributeFilter: ["hidden"] })
+  teardown.push(() => {
+    io.disconnect()
+    ro.disconnect()
+    mo.disconnect()
+    removeEventListener("scroll", onScroll)
+  })
 }
 
 /** A page's islands: run on load and on every page shown in place. */

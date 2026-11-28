@@ -413,6 +413,107 @@ const url = (f) => "file://" + path.join(dir, f)
     }
   }
 
+  // The outline in the right column: first, above an op's examples; a
+  // scroll area of its own that fits the window under the top bar; and as
+  // the page scrolls, it scrolls itself, never the page, to keep the entry
+  // marked in its view, leaving a scroll by hand alone until the entry
+  // marked changes. Its marker slides between entries unless the reader
+  // asks for less motion.
+  {
+    const src = (f) => fs.readFileSync(path.join(dir, f), "utf8")
+    // The entries a page shows as it opens, the hidden bindings' aside.
+    const entries = (f) => ((src(f).match(/<nav class="outline"[\s\S]*?<\/nav>/) || [""])[0].match(/<li class="l[23]">/g) || []).length
+    const geometry = (p) => p.evaluate(() => {
+      const aside = document.querySelector(".aside")
+      const o = document.querySelector(".outline")
+      const ul = o.querySelector("ul")
+      const ex = aside.querySelector(":scope > .examples")
+      const r = o.getBoundingClientRect()
+      return {
+        first: aside.firstElementChild === o,
+        top: r.top, bottom: r.bottom, below: ex ? ex.getBoundingClientRect().top : null,
+        overflow: getComputedStyle(ul).overflowY, scrolls: ul.scrollHeight > ul.clientHeight,
+        topbar: document.querySelector(".topbar").getBoundingClientRect().bottom, height: innerHeight,
+      }
+    })
+    const op = pages.find((f) => src(f).includes('class="layout has-examples"') && entries(f) >= 2)
+    if (op) {
+      const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+      await p.goto(served(op))
+      await p.waitForFunction(() => document.documentElement.dataset.islands === "ready")
+      let g = await geometry(p)
+      if (!g.first || g.below === null || g.bottom > g.below) fail.push(`outline: on ${op} the outline isn't first in the right column, above the examples (${JSON.stringify(g)})`)
+      if (g.top < g.topbar || g.bottom > g.height) fail.push(`outline: on ${op} the outline isn't whole on screen (${JSON.stringify(g)})`)
+      // A window too short for the whole list: the list scrolls inside the
+      // outline, which still ends on screen.
+      await p.setViewportSize({ width: 1440, height: 160 })
+      g = await geometry(p)
+      if (g.overflow !== "auto" || !g.scrolls || g.bottom > g.height) fail.push(`outline: on ${op} in a short window the outline isn't a scroll area that fits it (${JSON.stringify(g)})`)
+      await p.close()
+    } else console.log("(no op page with an outline and examples on this site)")
+
+    const long = pages.filter((f) => entries(f) >= 12).sort((a, b) => entries(b) - entries(a))[0]
+    if (long) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 480 }, reducedMotion: "reduce" })
+      const p = await ctx.newPage()
+      p.on("pageerror", (e) => fail.push(`script error on ${p.url()}: ${e.message}`))
+      await p.goto(served(long))
+      await p.waitForFunction(() => document.documentElement.dataset.islands === "ready")
+      const g = await geometry(p)
+      if (g.overflow !== "auto" || !g.scrolls || g.top < g.topbar || g.bottom > g.height) fail.push(`outline: on ${long} the outline isn't a scroll area that fits the window (${JSON.stringify(g)})`)
+      // The page scrolled step by step to its end: wherever an entry is
+      // marked, it's inside the outline's view, and the page is where it
+      // was put.
+      const steps = await p.evaluate(() => Math.ceil((document.documentElement.scrollHeight - innerHeight) / (innerHeight / 2)))
+      let marked = 0
+      let moved = false
+      for (let i = 1; i <= steps; i++) {
+        const r = await p.evaluate(async (i) => {
+          const y = Math.min(i * (innerHeight / 2), document.documentElement.scrollHeight - innerHeight)
+          scrollTo(0, y)
+          await new Promise((res) => setTimeout(res, 120))
+          const ul = document.querySelector(".outline ul")
+          const a = document.querySelector(".outline a.active")
+          if (!a) return { y, at: scrollY }
+          const v = ul.getBoundingClientRect()
+          const e = a.getBoundingClientRect()
+          // In the outline's view, and so on screen.
+          const top = Math.max(v.top, document.querySelector(".topbar").getBoundingClientRect().bottom)
+          const bottom = Math.min(v.bottom, innerHeight)
+          return { y, at: scrollY, text: a.textContent, inside: e.top >= top - 1 && e.bottom <= bottom + 1, st: ul.scrollTop }
+        }, i)
+        if (Math.abs(r.at - r.y) > 1) fail.push(`outline: on ${long} scrolling the outline moved the page from ${r.y} to ${r.at}`)
+        if (r.text === undefined) continue
+        marked++
+        if (r.st > 0) moved = true
+        if (!r.inside) {
+          fail.push(`outline: on ${long} at ${r.y} px the entry marked, ${r.text}, is outside the outline's view`)
+          break
+        }
+      }
+      if (!marked || !moved) fail.push(`outline: on ${long} scrolling the page marked ${marked} entries and never scrolled the outline`)
+      // A scroll of the outline by hand stands while the entry marked stays.
+      const kept = await p.evaluate(async () => {
+        const ul = document.querySelector(".outline ul")
+        ul.scrollTop = 0
+        scrollTo(0, scrollY - 2)
+        await new Promise((res) => setTimeout(res, 200))
+        return ul.scrollTop
+      })
+      if (kept !== 0) fail.push(`outline: on ${long} the outline undid a scroll by hand to ${kept} with no new entry marked`)
+      // The marker slides where motion is allowed, and jumps where it isn't.
+      const still = await p.evaluate(() => getComputedStyle(document.querySelector(".outline ul"), "::before").transitionDuration)
+      await p.emulateMedia({ reducedMotion: "no-preference" })
+      const slides = await p.evaluate(() => {
+        const cs = getComputedStyle(document.querySelector(".outline ul"), "::before")
+        return { prop: cs.transitionProperty, dur: cs.transitionDuration, h: cs.height }
+      })
+      if (!/transform/.test(slides.prop) || !/height/.test(slides.prop) || parseFloat(slides.dur) <= 0 || parseFloat(slides.h) <= 0) fail.push(`outline: on ${long} the marker doesn't slide between entries (${JSON.stringify(slides)})`)
+      if (parseFloat(still) > 0) fail.push(`outline: on ${long} the marker moves with reduced motion asked for (${still})`)
+      await ctx.close()
+    } else console.log("(no long outline on this site)")
+  }
+
   // Each rule and each lifecycle transition a page shows carries its mark
   // in the gutter, the link to it.
   for (const want of [/<div class="rule(?: quality)?" id=/, /<div class="rule transition" id=/]) {
@@ -455,7 +556,7 @@ const url = (f) => "file://" + path.join(dir, f)
     await p.goto(served(linkTo))
     const q = await p.evaluate(() => {
       const bad = []
-      for (const e of document.querySelectorAll(".sidebar, .aside, pre, .table-wrap")) {
+      for (const e of document.querySelectorAll(".sidebar, .aside, .outline ul, pre, .table-wrap")) {
         const s = getComputedStyle(e)
         if (s.overflowX === "scroll" || s.overflowY === "scroll") bad.push(`${e.className || e.tagName} always scrolls`)
         if (!/transparent|rgba\(0, 0, 0, 0\)/.test(s.scrollbarColor)) bad.push(`${e.className || e.tagName} shows its scrollbar at rest (${s.scrollbarColor})`)
