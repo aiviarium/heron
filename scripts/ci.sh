@@ -174,7 +174,7 @@ lane_lint() {
   # gotest lane are already unit 1's alone.
   if go list -test -deps ./internal/core/... ./std/... | grep -q '/internal/tools'; then echo "unit 1 imports unit 2"; return 1; fi
 
-  step "Vale: the repository's Markdown, with the organisation's rules (.vale.ini)"
+  step "Vale: the repository's Markdown, with the organisation's rules (_vale.ini)"
   # docs/PLAN.md, docs/STATUS.md and the extension's README predate the rules
   # and aren't checked yet. Any warning fails, as the pull request template asks.
   local prose
