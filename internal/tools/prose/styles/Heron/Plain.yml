@@ -1,0 +1,34 @@
+# Plain words over inflated ones.
+extends: substitution
+message: "Use '%s' instead of '%s'."
+level: warning
+ignorecase: true
+action:
+  'name': replace
+swap:
+  'utili[sz]e[sd]?': use
+  'utili[sz]ation': use
+  'in order to': to
+  'leverag(?:e|es|ed|ing)': use
+  'a number of': some
+  'a wide (?:range|variety) of': many
+  'a variety of': many
+  'a plethora of': many
+  'a myriad of': many
+  'myriad': many
+  'prior to': before
+  'subsequent to': after
+  'in the event that': if
+  'due to the fact that': because
+  'owing to the fact that': because
+  'for the purpose of': for
+  'with regard to': about
+  'with respect to': about
+  'in terms of': in
+  'is able to': can
+  'are able to': can
+  'has the ability to': can
+  'facilitat(?:e|es|ed|ing)': help
+  'commenc(?:e|es|ed|ing)': start
+  'terminat(?:e|es|ed|ing)': end
+  'endeavou?r': try

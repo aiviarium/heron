@@ -1,0 +1,12 @@
+# Marketing and AI-flavoured words that praise instead of saying what
+# something does.
+extends: existence
+message: "'%s' praises rather than informs; say what it does."
+level: warning
+ignorecase: true
+tokens:
+  - 'revolutionary'
+  - 'unmatched'
+  - 'blazing(?:ly)?[- ]fast'
+  - 'delightful'
+  - 'enhanc(?:e|es|ed|ing|ement|ements)'

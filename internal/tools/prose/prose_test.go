@@ -332,3 +332,31 @@ func TestSpecLints(t *testing.T) {
 		t.Fatalf("without std/lint: %+v", got)
 	}
 }
+
+// The built-in styles are there for a .vale.ini to name, with nothing
+// under its StylesPath; a rule of AITells turned off in the .vale.ini stays
+// off; and a table inside a section of a Markdown file reads as words, its
+// delimiter row left out.
+func TestBuiltinStyles(t *testing.T) {
+	needVale(t)
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, ".vale.ini"), "StylesPath = styles\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = Heron, AITells\nAITells.SemicolonUsage = NO\n")
+	write(t, filepath.Join(dir, "index.heron"), "import = [\"std/doc@1\"]\n\ninclude = [\"./page.heron.md\"]\n")
+	write(t, filepath.Join(dir, "page.heron.md"), "# Page {#page}\n\n<section id=\"part\">\nWe leverage the parser; it reads files.\n\n| Name | Value |\n| ---- | ----- |\n| a    | b     |\n</section>\n")
+	fs, _ := lintDir(t, dir, lint.NewProseCache())
+	codes := map[string]bool{}
+	for _, f := range fs {
+		codes[f.code] = true
+		if strings.Contains(f.text, "--") {
+			t.Errorf("a delimiter row is linted: %+v", f)
+		}
+	}
+	for _, want := range []string{"Vale.Heron.Plain", "Vale.Heron.We"} {
+		if !codes[want] {
+			t.Errorf("no %s among %v", want, fs)
+		}
+	}
+	if codes["Vale.AITells.SemicolonUsage"] {
+		t.Errorf("a rule the .vale.ini turns off reported: %v", fs)
+	}
+}
