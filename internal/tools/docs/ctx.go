@@ -64,7 +64,7 @@ func (s *Site) newCtx(n *resolve.Node, p *Page, level int) *Ctx {
 }
 
 func (c *Ctx) fragment() *Fragment {
-	f := &Fragment{HTML: c.out.String(), Aside: c.aside.String(), Outline: *c.outline}
+	f := &Fragment{HTML: dropEmptyColumns(c.out.String()), Aside: c.aside.String(), Outline: *c.outline}
 	for k := range c.islands {
 		f.Islands = append(f.Islands, k)
 	}

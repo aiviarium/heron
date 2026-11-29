@@ -8,6 +8,7 @@ package docs
 import (
 	"github.com/aiviarium/heron/internal/core/icon"
 	"github.com/aiviarium/heron/internal/core/rpc"
+	"slices"
 	"sort"
 	"strings"
 
@@ -293,35 +294,49 @@ func origin(n *resolve.Node) *resolve.Node {
 func (s *Site) importedAreas() {
 	s.imported = map[*resolve.Node]bool{}
 	s.importedRoots = nil
-	for _, a := range s.Config.Areas {
-		n := origin(a.Node)
+	// imported is the node an area or the subject names, in the package
+	// the tree imports, or nil for a node of the tree.
+	imported := func(n *resolve.Node) *resolve.Node {
+		n = origin(n)
 		if s.inTree(n) {
-			continue
+			return nil
 		}
 		if n.Parent == nil {
-			// The root of an imported package's tree: the area is the
-			// package node it holds, which titles it.
+			// The root of an imported package's tree: the package node it
+			// holds, which titles it.
 			for _, c := range n.Children {
 				if resolve.IsPackageNode(c) {
 					n = c
 				}
 			}
 		}
-		a.Node = n
 		s.imported[n] = true
+		return n
+	}
+	var named []*resolve.Node
+	if s.Config.Subject != nil {
+		if n := imported(s.Config.Subject); n != nil {
+			s.Config.Subject = n
+			named = append(named, n)
+		} else {
+			s.Config.Subject = nil
+		}
 	}
 	for _, a := range s.Config.Areas {
-		if !s.imported[a.Node] {
-			continue
+		if n := imported(a.Node); n != nil {
+			a.Node = n
+			named = append(named, n)
 		}
+	}
+	for _, n := range named {
 		nested := false
-		for x := a.Node.Parent; x != nil; x = x.Parent {
+		for x := n.Parent; x != nil; x = x.Parent {
 			if s.imported[x] {
 				nested = true
 			}
 		}
-		if !nested {
-			s.importedRoots = append(s.importedRoots, a.Node)
+		if !nested && !slices.Contains(s.importedRoots, n) {
+			s.importedRoots = append(s.importedRoots, n)
 		}
 	}
 }
@@ -917,6 +932,9 @@ func (s *Site) Backlinks(n *resolve.Node) []*resolve.Node { return s.backlinks[n
 // homeNode is the node the home page shows: the root, or the package
 // node a spec package's tree is written in.
 func (s *Site) homeNode() *resolve.Node {
+	if s.Config.Subject != nil {
+		return s.Config.Subject
+	}
 	r := s.Tree.Root
 	if len(r.Prose) > 0 {
 		return r

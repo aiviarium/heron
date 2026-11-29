@@ -5,6 +5,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/project"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -156,6 +157,9 @@ func Agents(t *resolve.Tree, c *types.Checker, opts AgentOptions) ([]AgentFile, 
 // agentTop is the node the export starts at: the tree's one package when
 // its root holds nothing else but the docs' configuration, else the root.
 func agentTop(s *Site) *resolve.Node {
+	if s.Config.Subject != nil {
+		return s.Config.Subject
+	}
 	r := s.Tree.Root
 	if len(r.Prose) > 0 {
 		return r
@@ -202,7 +206,13 @@ func (e *agentExport) find(id string) *resolve.Node {
 // tree.
 func (e *agentExport) children(n *resolve.Node) []*resolve.Node {
 	var out []*resolve.Node
-	for _, ch := range n.Children {
+	kids := n.Children
+	if n == e.top && n == e.s.Config.Subject {
+		// The site's subject is the top, and the tree's own nodes, its
+		// pages beside the subject, follow its own.
+		kids = append(slices.Clone(kids), e.s.Tree.Root.Children...)
+	}
+	for _, ch := range kids {
 		if !e.s.own(ch) || e.s.unrendered(ch) || ch.Shape == resolve.ShapeStep {
 			continue
 		}

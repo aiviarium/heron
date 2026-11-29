@@ -217,7 +217,11 @@ func (s *Site) featuresPage(c *Ctx) error {
 		c.W(`<p class="feature-contract"><span class="feature-contract-label">`, esc(label("docs.label.contract_coverage")), `</span> <span class="feature-contract-note">`, esc(label("docs.coverage.note")), `</span></p>`)
 		c.W(`<p class="features-head"><span>`, esc(label("docs.label.feature")), `</span><span>`, esc(label("docs.label.contract_coverage")), `</span></p>`)
 	}
-	list(children(s.Tree.Root))
+	top := children(s.Tree.Root)
+	for _, r := range s.importedRoots {
+		top = append(top, children(r)...)
+	}
+	list(top)
 	return nil
 }
 
