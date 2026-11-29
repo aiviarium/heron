@@ -38,6 +38,8 @@ type Options struct {
 	// Href rewrites a page's file name into a link, for a server that
 	// serves pages under another scheme; nil links to the file names.
 	Href func(file string) string
+	// URLs is URLsClean or URLsFiles, in place of the docs block's urls.
+	URLs string
 	// Assets is the prefix of the asset URLs, "_assets/" by default.
 	Assets string
 	// Data is the path of the data script, Assets + "data.js" unless set.
@@ -178,6 +180,8 @@ type Site struct {
 	// mdHref is where a link of the agent export to a node leads, or ""
 	// when the export doesn't hold the node.
 	mdHref func(n *resolve.Node) string
+	// slugs are the folders of the pages by file name, with clean URLs.
+	slugs map[string]string
 	// kindPaths memoizes kindPath, for a site whose tree no longer
 	// changes, as the agent export's.
 	kindPaths map[*resolve.Node]string
@@ -232,6 +236,7 @@ func New(t *resolve.Tree, c *types.Checker, opts Options) *Site {
 	}
 	sort.SliceStable(s.apis, func(i, j int) bool { return ops(s.apis[i]) > ops(s.apis[j]) })
 	s.buildPages()
+	s.assignSlugs()
 	s.buildBacklinks()
 	return s
 }
@@ -839,7 +844,7 @@ func (s *Site) href(file string) string {
 	if s.Opts.Href != nil {
 		return s.Opts.Href(file)
 	}
-	return file
+	return s.pageLink(file)
 }
 
 // Anchor is the id of a node on its page.

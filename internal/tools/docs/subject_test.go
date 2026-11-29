@@ -95,3 +95,34 @@ func TestDropEmptyColumns(t *testing.T) {
 		t.Errorf("a table with a spanning cell changed")
 	}
 }
+
+// With clean URLs each page is a folder's index.html named by its node's
+// path without the package, linked by the folder and relative to it; the
+// flat file name redirects there.
+func TestCleanURLs(t *testing.T) {
+	dir := t.TempDir()
+	for p, src := range map[string]string{
+		"spec/index.heron": subjectSpec,
+		"docs/index.heron": strings.Replace(subjectDocs, "subject = shop", "subject = shop\n  urls = \"clean\"", 1),
+		"docs/learn.heron": subjectLearn,
+	} {
+		p = filepath.Join(dir, p)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, f := lensFiles(t, filepath.Join(dir, "docs/index.heron"))
+	page := f["checkout/index.html"]
+	if page == "" {
+		t.Fatalf("no checkout/index.html")
+	}
+	mustHave(t, "checkout", page, `href="../_assets/`, `href="../learn/"`, `href="../"`, `data-root="../"`)
+	mustHave(t, "home", f["index.html"], `href="checkout/"`, `href="features/"`)
+	mustHave(t, "redirect", f["shop.checkout.html"], `url=checkout/`)
+	if strings.Contains(page, `.html"`) {
+		t.Errorf("a clean page links a .html file")
+	}
+}

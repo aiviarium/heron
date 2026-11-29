@@ -1,6 +1,7 @@
 import { createHoverCardController, HoverCard, HoverCardContent } from "@ui-sdk/solid/hover-card"
 import { createSignal, Show } from "solid-js"
 import { type Card, data } from "../data"
+import { lensRoot, rebase } from "../navigate"
 
 /**
  * Hover cards for every term and type reference on the page: one card,
@@ -39,7 +40,12 @@ export function Cards() {
                 <b>{c().t}</b>
                 <span class="kind">{c().k}</span>
               </div>
-              <div innerHTML={c().h} />
+              <div
+                ref={(el) => {
+                  el.innerHTML = c().h
+                  rebase(el, lensRoot())
+                }}
+              />
             </>
           )}
         </Show>

@@ -198,7 +198,7 @@ func (s *Site) document(p *Page, f *Fragment) string {
 	if s.Opts.Lens != nil {
 		lensName = s.Opts.Lens.Name
 	}
-	b.WriteString(`</head><body data-layout="` + attr(p.Layout) + `" data-page="` + attr(p.File) + `" data-lens="` + attr(lensName) + `">`)
+	b.WriteString(`</head><body data-layout="` + attr(p.Layout) + `" data-page="` + attr(s.pageLink(p.File)) + `" data-root="` + attr(s.rootRel(p.File)) + `" data-lens="` + attr(lensName) + `">`)
 	b.WriteString(`<a class="skip" href="#main">` + esc(label("docs.action.skip")) + `</a>`)
 	s.topbar(&b, p)
 	cls := "layout"
@@ -258,7 +258,7 @@ func (s *Site) document(p *Page, f *Fragment) string {
 	b.WriteString(`<script src="` + attr(s.Opts.Data) + `" defer></script>`)
 	b.WriteString(`<script src="` + a + `docs.js?v=` + assetVersion("docs.js") + `" defer></script>`)
 	b.WriteString(`</body></html>`)
-	return b.String()
+	return relink(b.String(), s.rootRel(p.File))
 }
 
 func (s *Site) topbar(b *strings.Builder, p *Page) {

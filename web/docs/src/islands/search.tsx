@@ -2,7 +2,7 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@
 import { createDialogController, Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/solid/dialog"
 import { createMemo, createSignal, For } from "solid-js"
 import { data, type Entry, t } from "../data"
-import { navigate } from "../navigate"
+import { lensRoot, navigate } from "../navigate"
 
 /** Scores an entry for a query: name matches first, then text. */
 export function score(e: Entry, q: string): number {
@@ -51,7 +51,7 @@ export function Search() {
   })
   const go = (url: string) => {
     dialog.close()
-    void navigate(url)
+    void navigate(new URL(url, lensRoot()).href)
   }
   return (
     <Dialog controller={dialog}>
