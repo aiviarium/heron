@@ -3,6 +3,7 @@ package docs
 import (
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -228,11 +229,17 @@ func TestLinksResolve(t *testing.T) {
 				}
 				file, frag, _ := strings.Cut(href, "#")
 				frag = strings.ReplaceAll(frag, "%23", "#")
-				if file == "" {
+				switch {
+				case file == "":
 					file = f.Path
+				case file == "." || strings.HasSuffix(file, "/"):
+					// A folder, with clean URLs: its index.html.
+					file = path.Join(path.Dir(f.Path), file, "index.html")
+				default:
+					file = path.Join(path.Dir(f.Path), file)
 				}
-				file = filepath.ToSlash(filepath.Clean(file))
-				if strings.HasPrefix(file, "_assets/") {
+				file = path.Clean(file)
+				if strings.HasPrefix(file, "_assets/") || strings.Contains(file, "/_assets/") || strings.HasPrefix(file, "../") {
 					continue
 				}
 				if ids[file] == nil {

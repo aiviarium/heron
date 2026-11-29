@@ -147,7 +147,7 @@ func TestDiagnosticsRender(t *testing.T) {
 		t.Fatal("no diagnostics index")
 	}
 	f, err = s.PageFragment(p)
-	if err != nil || !strings.Contains(f.HTML, `id="code-conflict"`) || !strings.Contains(f.HTML, "language.core_format.conflicts.html") {
+	if err != nil || !strings.Contains(f.HTML, `id="code-conflict"`) || !strings.Contains(f.HTML, "language.core_format.conflicts.html") && !strings.Contains(f.HTML, "language/core-format/conflicts/") {
 		t.Fatalf("diagnostics index: %v\n%.2000s", err, f.HTML)
 	}
 }

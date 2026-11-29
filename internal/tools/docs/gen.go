@@ -101,7 +101,10 @@ func (s *Site) files(withAssets bool) ([]File, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, File{Path: p.File, Content: []byte(h)})
+		out = append(out, File{Path: s.outPath(p.File), Content: []byte(h)})
+		if o := s.outPath(p.File); o != p.File {
+			out = append(out, File{Path: p.File, Content: redirect(s.pageLink(p.File))})
+		}
 	}
 	out = append(out, File{Path: s.Opts.Data, Content: s.dataJS()})
 	if withAssets {

@@ -19,8 +19,6 @@ let shown = location.pathname
 function local(url: URL): boolean {
   if (location.protocol === "file:") return false
   if (url.origin !== location.origin) return false
-  const dir = (p: string) => p.replace(/[^/]*$/, "")
-  if (dir(url.pathname) !== dir(location.pathname)) return false
   // The same page with another anchor: the browser scrolls to it.
   if (url.pathname === shown) return false
   return /(\.html|\/)$/.test(url.pathname)
@@ -43,12 +41,32 @@ function fetchPage(url: URL): Promise<Document | null> {
   return p
 }
 
-/** The script or stylesheet a page loads from a path, by its URL. */
-const assets = (doc: Document) =>
+/** The script or stylesheet a page loads from a path, by its URL; a page
+ * of another lens loads another data script, so it isn't shown in place. */
+const assets = (doc: Document, base: string) =>
   [...doc.querySelectorAll<HTMLElement>("script[src], link[rel=stylesheet]")]
-    .map((e) => new URL(e.getAttribute("src") ?? e.getAttribute("href") ?? "", doc.baseURI === "about:blank" ? location.href : doc.baseURI).href)
+    .map((e) => new URL(e.getAttribute("src") ?? e.getAttribute("href") ?? "", base).href)
     .sort()
     .join(" ")
+
+const external = /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i
+
+/** Resolves the relative links and sources under root against base, so a
+ * page fetched from another folder keeps them once it's swapped in. */
+export function rebase(root: ParentNode, base: string) {
+  for (const el of root.querySelectorAll<HTMLElement>("[href], [src]")) {
+    for (const name of ["href", "src"]) {
+      const v = el.getAttribute(name)
+      if (v !== null && !external.test(v)) el.setAttribute(name, new URL(v, base).href)
+    }
+  }
+}
+
+/** The root of the lens the page is in, which the search index's and the
+ * hover cards' links are relative to. */
+export function lensRoot(): string {
+  return new URL(document.body.dataset.root ?? "", location.href).href
+}
 
 /** Re-creates the inline scripts of swapped-in content, so they run as
  * they do on a loaded page: the navigation's scroll, the binding pick. */
@@ -72,6 +90,8 @@ function swap(doc: Document, url: URL) {
   for (const a of [...document.body.attributes]) document.body.removeAttribute(a.name)
   for (const a of [...doc.body.attributes]) document.body.setAttribute(a.name, a.value)
   // Copies: a fetched page is kept for going back to it.
+  rebase(nextTop, url.href)
+  rebase(nextLayout, url.href)
   const top = document.importNode(nextTop, true)
   const frame = document.importNode(nextLayout, true)
   topbar.replaceWith(top)
@@ -96,7 +116,7 @@ export async function navigate(href: string, opts: { push?: boolean; scroll?: nu
   document.documentElement.dataset.islands = "loading"
   const doc = await fetchPage(url)
   if (id !== current) return
-  if (!doc || assets(doc) !== assets(document)) {
+  if (!doc || assets(doc, url.href) !== assets(document, location.href)) {
     location.href = url.href
     return
   }

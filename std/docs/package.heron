@@ -19,6 +19,10 @@ docs: package(version = "1.0", requires = ["std/doc@1"]) {
     /// writing it: the site takes its title, home page and features from
     /// it, and its pages no area holds are the Docs area's.
     subject?: Ref(Any)
+    /// "clean" writes each page as a folder's index.html, linked by the
+    /// folder without .html, as `language/apis/`, for a web server; "files",
+    /// the default, writes flat .html files, which also open from disk.
+    urls?: String
     accept(kind = layout)
     accept(kind = slot)
     accept(kind = lens)
