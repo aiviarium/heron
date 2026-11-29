@@ -1,0 +1,26 @@
+name: Integration
+description: Support for an editor, agent, CI system or other tool
+type: Integration
+labels: [needs triage]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Which editor, agent or tool
+      description: Its name and a link.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What heron should do with it
+      description: What heron should generate for it, read from it or connect to, and what you do by hand today.
+    validations:
+      required: true
+  - type: checkboxes
+    id: work
+    attributes:
+      label: Who does it
+      options:
+        - label: I'd like to write this myself
+        - label: I'd keep it working after it's merged

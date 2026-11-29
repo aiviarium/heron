@@ -1,0 +1,34 @@
+name: Feature
+description: Something heron can't do at all yet. This comes before the pull request.
+type: Feature
+labels: [needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read [CONTRIBUTING.md](https://github.com/aiviarium/heron/blob/main/.github/CONTRIBUTING.md) first. Heron builds only what its spec states, so a new behaviour of the language, a command or a standard package is decided in [heron-specs](https://github.com/aiviarium/heron-specs/issues) before it's built here. Keep one issue to one change. If heron does this already but could do it better, use **Improvement**.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you ran into
+      description: The situation that made you want this, in your own words.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What you propose
+      description: What heron would do that it can't do now, and the part of the spec that states it if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is in and what is left out. Smaller is better.
+  - type: checkboxes
+    id: work
+    attributes:
+      label: Who does it
+      options:
+        - label: I'd like to write this myself

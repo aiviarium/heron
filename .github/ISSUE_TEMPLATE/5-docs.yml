@@ -1,0 +1,21 @@
+name: Documentation
+description: The docs are wrong, missing something or hard to follow
+type: Documentation
+labels: [needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The pages at aiviarium.github.io/heron are built from the spec in [heron-specs](https://github.com/aiviarium/heron-specs/issues), so an issue about what a page says belongs there. Open it here for how the site works or looks, for the README and the other files in this repository, and for docs that heron generates from your own tree.
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: A link to the page, or where you looked.
+  - type: textarea
+    id: what
+    attributes:
+      label: What's wrong or missing
+      description: What you were trying to do and where the docs let you down.
+    validations:
+      required: true

@@ -1,0 +1,44 @@
+# Security updates only, as in the organisation's other repositories: no
+# version updates are opened (open-pull-requests-limit: 0), and Dependabot
+# still opens a pull request for a dependency with a known vulnerability.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    labels: [dependencies]
+    open-pull-requests-limit: 0
+    schedule:
+      interval: weekly
+    groups:
+      go:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    labels: [dependencies]
+    open-pull-requests-limit: 0
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /web
+    labels: [dependencies]
+    open-pull-requests-limit: 0
+    schedule:
+      interval: monthly
+    groups:
+      web:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /editors/vscode
+    labels: [dependencies]
+    open-pull-requests-limit: 0
+    schedule:
+      interval: monthly
+    groups:
+      vscode:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /grammar/tree-sitter-heron
+    labels: [dependencies]
+    open-pull-requests-limit: 0
+    schedule:
+      interval: monthly
