@@ -32,7 +32,7 @@ lanes=(lint web gotest golsp gorace treesitter tree e2e unit1 vscode docs docsle
 #   heron   bin: the heron binary
 #   buf     buf on PATH, for the Go tests of the generated .proto files
 #   vale    Vale on PATH, and the tests that use it never skip
-needs_lint=""
+needs_lint="vale"
 needs_web="web docsweb"
 needs_gotest="vale web heron buf"
 needs_golsp="vale"
@@ -173,6 +173,13 @@ lane_lint() {
   # Unit 1's Go packages never import a later unit's, so their tests in the
   # gotest lane are already unit 1's alone.
   if go list -test -deps ./internal/core/... ./std/... | grep -q '/internal/tools'; then echo "unit 1 imports unit 2"; return 1; fi
+
+  step "Vale: the repository's Markdown, with the organisation's rules (.vale.ini)"
+  # docs/PLAN.md, docs/STATUS.md and the extension's README predate the rules
+  # and aren't checked yet. Any warning fails, as the pull request template asks.
+  local prose
+  prose=$(vale --output=line README.md docs/RELEASING.md .github/*.md)
+  if [ -n "$prose" ]; then echo "$prose"; return 1; fi
 
   step "every lane runs on GitHub: the ci workflow's matrix names them all"
   local m

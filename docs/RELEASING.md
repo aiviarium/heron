@@ -6,7 +6,7 @@ GitHub release. The version is `Version` in
 `internal/core/version/version.go`: the spec version, then the build
 counter after `+`, as `0.6.0+build1`.
 
-## What a release needs
+## Before a release
 
 - **The spec released.** `heron.lock` pins heron-specs at a tag (`ref =
   "v0.6.0"`), not at `main`. A release built against an unreleased spec
@@ -43,7 +43,7 @@ Run workflow) on any branch. It runs every step except publishing and
 uploads the archives as the run's `dist` artifact. `scripts/dist.sh <dir>`
 builds the same archives locally.
 
-## What the workflow does
+## The release workflow
 
 1. **verify**: the tag is `v` + `Version`, it's on `main`, and heron.lock
    pins the spec at a tag.
@@ -59,12 +59,12 @@ builds the same archives locally.
    `SHA256SUMS` and `heron.vsix`, install instructions and the generated
    notes of the commits since the last release.
 
-The asset names carry no version, so
+The asset names have no version in them, so
 `releases/latest/download/heron-linux-amd64.tar.gz` always names the latest
 release, and `scripts/install.sh` relies on it.
 
 ## After it
 
 Raise `Version` to the next build, as `0.6.0+build2`, in the first change
-that's meant for the next release. Nothing else changes: the docs site keeps
-publishing from `main`.
+that's meant for the next release. The Pages workflow, which the release starts,
+adds the release's spec to the docs' version switch under `v/<version>/`.

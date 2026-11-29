@@ -71,7 +71,7 @@ jobs:
       LANE: ${{ matrix.lane }}
       # What the lane needs beyond Go.
       NODE: ${{ !contains(fromJSON('["lint", "golsp", "gorace"]'), matrix.lane) }}
-      VALE: ${{ contains(fromJSON('["gotest", "golsp", "e2e"]'), matrix.lane) }}
+      VALE: ${{ contains(fromJSON('["lint", "gotest", "golsp", "e2e"]'), matrix.lane) }}
       SUMTYPE: ${{ matrix.lane == 'lint' }}
       BROWSERS: ${{ startsWith(matrix.lane, 'docs') && 'chromium firefox webkit' || '' }}
     steps:

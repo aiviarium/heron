@@ -1,0 +1,47 @@
+name: Bug
+description: Something heron does wrong, or something that used to work and doesn't any more
+type: Bug
+labels: [needs triage]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected and what you got. Your own words are best, even if short.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The relevant output, and the smallest tree that shows it if you can share one. Take tokens and private addresses out first.
+      render: text
+  - type: textarea
+    id: version
+    attributes:
+      label: heron version
+      description: What `heron version` prints, or the commit you built from.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: What you were doing
+      options:
+        - Not sure
+        - Checking, linting or formatting a tree
+        - Generating docs or the agent export
+        - Running a task or setup
+        - Using heron serve
+        - Editing, with the language server or the VS Code extension
+        - Generating code, protocol files or API documents
+        - Installing heron
+  - type: dropdown
+    id: system
+    attributes:
+      label: Where heron runs
+      options:
+        - Linux
+        - macOS
+        - Windows
