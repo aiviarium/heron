@@ -54,10 +54,11 @@ builds the same archives locally.
    and windows on amd64 and arm64 (pure Go, CGO off), stamped with the
    commit and build time, into `heron-<os>-<arch>.tar.gz` (`.zip` on
    Windows) and `SHA256SUMS`. The linux/amd64 binary must report the version
-   and a clean commit, and check a small tree.
+   and a clean commit, and check a small tree. `scripts/docs-build.sh` builds
+   the docs of the spec `heron.lock` pins as `docs.tar.gz`.
 4. **publish**: the GitHub release `v<version>`, with the archives,
-   `SHA256SUMS` and `heron.vsix`, install instructions and the generated
-   notes of the commits since the last release.
+   `docs.tar.gz`, `SHA256SUMS` and `heron.vsix`, install instructions and the
+   generated notes of the commits since the last release.
 
 The asset names have no version in them, so
 `releases/latest/download/heron-linux-amd64.tar.gz` always names the latest
@@ -67,4 +68,7 @@ release, and `scripts/install.sh` relies on it.
 
 Raise `Version` to the next build, as `0.6.0+build2`, in the first change
 that's meant for the next release. The Pages workflow, which the release starts,
-adds the release's spec to the docs' version switch under `v/<version>/`.
+unpacks the release's `docs.tar.gz` under `v/<version>/` and adds it to the
+docs' version switch. That build isn't generated again later, so it keeps the
+theme it was released with; `HERON_PAGES_REBUILD=1 scripts/pages.sh` generates
+every version again with the current heron.

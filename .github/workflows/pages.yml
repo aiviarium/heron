@@ -2,8 +2,10 @@
 # the spec package's own site with its lenses (the user lens at the root,
 # contributor/ and explore/) and its agent export, built by scripts/pages.sh. The
 # spec is heron-specs at the commit heron.lock pins, as in CI. Each spec
-# version a published release of heron implements is built under v/<version>/
-# for the version switch; release.yml starts this workflow when it publishes.
+# version a published release of heron implements is under v/<version>/ for
+# the version switch, unpacked from the docs.tar.gz that release.yml attaches
+# to the release, or built here for a release without one; release.yml
+# starts this workflow when it publishes.
 #
 # The repository's Settings > Pages > Source must be "GitHub Actions".
 name: Pages
