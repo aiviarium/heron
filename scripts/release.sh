@@ -33,8 +33,8 @@ if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
   fail "$tag exists already: raise Version in internal/core/version/version.go (the build counter after +) and commit it"
 fi
 
-ref=$(grep '"github.com/aiviarium/heron-specs/heron"' heron.lock | sed -E 's/.*ref = "([^"]*)".*/\1/')
-[[ $ref =~ ^v[0-9] ]] || fail "heron.lock pins the spec at '$ref', not a released tag: tag heron-specs, then scripts/spec-setup.sh --update and commit heron.lock"
+ref=$(grep '"github.com/aiviarium/specs/heron/spec"' heron.lock | sed -E 's/.*ref = "([^"]*)".*/\1/')
+[[ $ref =~ ^(heron/spec/)?v[0-9] ]] || fail "heron.lock pins the spec at '$ref', not a released tag: tag heron/spec/vX.Y.Z and heron/docs/vX.Y.Z in aiviarium/specs, then scripts/spec-setup.sh --update and commit heron.lock"
 echo "release: the spec at $ref"
 
 go test ./internal/core/version/ >/dev/null || fail "internal/core/version's test fails: Version and heron.lock's spec version disagree"

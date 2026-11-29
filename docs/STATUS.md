@@ -4,7 +4,7 @@ Units 1 and 2 against their "Done means", with the remaining open questions
 at the end.
 
 The spec is the sealed package `heron/` of
-[aiviarium/heron-specs](https://github.com/aiviarium/heron-specs), imported
+[aiviarium/specs](https://github.com/aiviarium/specs), imported
 here at 0.6.0 and pinned in `heron.lock`: what the code must do is stated
 there, by domain (`language/`, `cli/`, `tools/`, `product/`). This file is
 a readable summary of where the build stands and links into the spec rather
@@ -30,7 +30,7 @@ untracked or ignored file is needed.
 
 The fixtures are the spec package's examples: every fenced code block of an
 `example` node, keyed by the node's path (`internal/core/fixtures`). Nothing
-is copied into this repository, so changing an example in heron-specs
+is copied into this repository, so changing an example in aiviarium/specs
 changes what the implementation is tested against. Of the 32 blocks, 29 are
 Heron (one of them a prose file), one is the surface grammar in EBNF and two
 are TS (`fixtures/modes.txt`). Every Heron example parses losslessly, every
@@ -202,7 +202,7 @@ links, with Vale's fix as a quick fix and the accept and reject vocabulary
 actions; the spec-aware lints of `std/lint` flag an unlinked term in the
 sample. `heron run setup` pins Vale in `heron.lock` and syncs its packages
 (`e2e-setup.sh`). The spec package imports `std/lint` and has its own
-`.vale.ini`; heron-specs' CI and `heron lint .` here pass with both
+`.vale.ini`; the specs repository's CI and `heron lint .` here pass with both
 providers and nothing silenced.
 
 Gaps:
@@ -222,6 +222,6 @@ and the docs; it's now dedented.
 ## Open questions
 
 The questions still open about what the system does are the spec's, kept in
-heron-specs as `open(…)` nodes on the nodes they're about. A question is
+aiviarium/specs as `open(…)` nodes on the nodes they're about. A question is
 resolved by writing its answer into the spec as rules and removing the
 `open`.

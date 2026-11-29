@@ -12,7 +12,7 @@ set -euo pipefail
 [ $# -eq 1 ] || { echo "usage: scripts/docs-build.sh <out.tar.gz>" >&2; exit 2; }
 out=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 cd "$(dirname "$0")/.."
-spec=$(go run ./internal/core/fixtures/specdir)
+spec=$(go run ./internal/core/fixtures/specdir -docs)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 go build -o "$work/heron" ./cmd/heron

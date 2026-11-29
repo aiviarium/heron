@@ -27,7 +27,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-spec=$(go run ./internal/core/fixtures/specdir)
+spec=$(go run ./internal/core/fixtures/specdir -docs)
 bin=$root/.heron/bin
 mkdir -p "$bin"
 go build -o "$bin/heron" ./cmd/heron

@@ -13,9 +13,9 @@
 # at once; what they read is built first, once (the "needs" below).
 #
 # The spec package comes first: scripts/spec-setup.sh runs `heron run setup`,
-# which installs the version heron.lock pins from aiviarium/heron-specs, or,
-# with HERON_SPECS_DIR set to a checkout such as ../heron-specs/heron, links
-# that checkout in its place.
+# which installs the versions heron.lock pins from aiviarium/specs, or, with
+# HERON_SPECS_DIR set to a checkout such as ../specs/heron/spec,
+# links that checkout in their place.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -247,8 +247,9 @@ lane_tree() {
   "$heron" check . examples/petstore examples/parcels examples/suite web/samples/docs-site
   "$heron" lint . examples/petstore examples/parcels examples/suite web/samples/docs-site
 
-  step "the spec package checks on its own, as it's released"
+  step "the spec package and its docs package check on their own, as they're released"
   "$heron" check "$spec"
+  "$heron" check "$docs"
 }
 
 lane_e2e() {
@@ -353,7 +354,9 @@ start=$(now)
 step "the spec package: heron run setup, or the HERON_SPECS_DIR override"
 scripts/spec-setup.sh
 spec=$(go run ./internal/core/fixtures/specdir)
+docs=$(go run ./internal/core/fixtures/specdir -docs)
 echo "spec: $spec"
+echo "docs: $docs"
 # The needs of the lanes that run, in order.
 order="vale web docsweb heron buf"
 for n in $order; do

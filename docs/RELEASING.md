@@ -8,15 +8,25 @@ counter after `+`, as `0.6.0+build1`.
 
 ## Before a release
 
-- **The spec released.** `heron.lock` pins heron-specs at a tag (`ref =
-  "v0.6.0"`), not at `main`. A release built against an unreleased spec
-  claims a spec version nobody can install. To release the spec, tag
-  heron-specs (`git tag -a v0.6.0 -m "Heron spec 0.6.0"` at the commit to
-  release, then push the tag). Then move the pin here and commit it:
+- **The spec released.** `heron.lock` pins the spec at a tag (`ref =
+  "heron/spec/v0.7.0"`), not at `main`. A release built against an
+  unreleased spec claims a spec version nobody can install. To release the
+  spec, tag the spec package and its docs package in aiviarium/specs at the
+  same commit, then push the tags:
 
   ```sh
-  scripts/spec-setup.sh --update   # pins the newest v0 tag of heron-specs
-  git add heron.lock && git commit -m "Pin the spec at v0.6.0"
+  git tag -a heron/spec/v0.7.0 -m "Heron spec 0.7.0"
+  git tag -a heron/docs/v0.7.0 -m "Heron docs 0.7.0"
+  git push origin heron/spec/v0.7.0 heron/docs/v0.7.0
+  ```
+
+  Tag `authoring/spec` too when the guide changed; with no tag of
+  its own it resolves to the newest plain `v0` tag. Then move the pins here
+  and commit them:
+
+  ```sh
+  scripts/spec-setup.sh --update   # pins each folder's newest v0 tag
+  git add heron.lock && git commit -m "Pin the spec at 0.7.0"
   ```
 
 - **The version.** `Version` starts with the version of the spec that

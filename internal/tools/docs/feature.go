@@ -130,7 +130,7 @@ func renderFeature(c *Ctx) error {
 	if len(reqs) > 0 {
 		// The counts are of every requirement, as the Features page's
 		// are; the lists link those the lens shows.
-		c.Heading(c.Level+1, Anchor(n)+".requirements", label("docs.label.requirements"), "")
+		c.Heading(c.Level+1, Anchor(n)+"--requirements", label("docs.label.requirements"), "")
 		covered := 0
 		var open []*resolve.Node
 		for _, r := range reqs {

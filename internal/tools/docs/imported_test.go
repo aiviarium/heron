@@ -2,7 +2,7 @@ package docs
 
 import "testing"
 
-const splitEntry = "../../../examples/split/docs/shop/index.heron"
+const splitEntry = "../../../examples/split/shop/docs/index.heron"
 
 // A docs tree kept apart from the spec it imports documents that spec
 // where its docs block declares an area on it: the spec's sections get

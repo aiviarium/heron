@@ -4,8 +4,8 @@ contact_links:
     url: https://github.com/aiviarium/heron/security/advisories/new
     about: Report a vulnerability privately. Don't open an issue for it.
   - name: The spec
-    url: https://github.com/aiviarium/heron-specs/issues
-    about: What the language, a command or a standard package should do is decided in heron-specs.
+    url: https://github.com/aiviarium/specs/issues
+    about: What the language, a command or a standard package should do is decided in aiviarium/specs.
   - name: Documentation
     url: https://aiviarium.github.io/heron/
     about: Installing heron, the how-to guides and the language reference.

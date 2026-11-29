@@ -1,7 +1,7 @@
 # The published site on GitHub Pages, https://aiviarium.github.io/heron/:
-# the spec package's own site with its lenses (the user lens at the root,
+# the spec's site, built from its docs package, with its lenses (the user lens at the root,
 # contributor/ and explore/) and its agent export, built by scripts/pages.sh. The
-# spec is heron-specs at the commit heron.lock pins, as in CI. Each spec
+# spec and its docs package are aiviarium/specs at the commit heron.lock pins, as in CI. Each spec
 # version a published release of heron implements is under v/<version>/ for
 # the version switch, unpacked from the docs.tar.gz that release.yml attaches
 # to the release, or built here for a release without one; release.yml
@@ -34,15 +34,15 @@ jobs:
       - name: The spec commit heron.lock pins
         id: lock
         run: |
-          line=$(grep '"github.com/aiviarium/heron-specs/heron"' heron/heron.lock)
+          line=$(grep '"github.com/aiviarium/specs/heron/spec"' heron/heron.lock)
           commit=$(sed -E 's/.*commit = "([0-9a-f]{40})".*/\1/' <<<"$line")
-          [ ${#commit} = 40 ] || { echo "no commit for heron-specs in heron.lock" >&2; exit 1; }
+          [ ${#commit} = 40 ] || { echo "no commit for the spec in heron.lock" >&2; exit 1; }
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
-          repository: aiviarium/heron-specs
+          repository: aiviarium/specs
           ref: ${{ steps.lock.outputs.commit }}
-          path: heron-specs
+          path: specs
       # The Go build cache, kept as the ci workflow keeps its lanes': saved
       # when the Go code changes, else reused.
       - uses: actions/setup-go@v7
@@ -62,7 +62,7 @@ jobs:
       - name: Build the site
         working-directory: heron
         env:
-          HERON_SPECS_DIR: ${{ github.workspace }}/heron-specs/heron
+          HERON_SPECS_DIR: ${{ github.workspace }}/specs/heron/spec
           GH_TOKEN: ${{ github.token }}
         run: |
           scripts/spec-setup.sh

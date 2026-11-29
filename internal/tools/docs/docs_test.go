@@ -48,6 +48,13 @@ func init() {
 	} else {
 		specMissing = err
 	}
+	// The spec's site: its docs package, which imports the spec and sets
+	// the site's areas, depth and theme.
+	if e, err := fixtures.DocsEntry(filepath.Join("..", "..", "..")); err == nil {
+		entries["site"] = e
+	} else if specMissing == nil {
+		specMissing = err
+	}
 }
 
 var specMissing error
