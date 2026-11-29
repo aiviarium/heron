@@ -1,7 +1,7 @@
 // The shop's docs, kept apart from its spec: the pages written for its
 // readers, with the spec it imports as an area of the site. Nothing here
 // enters the spec, so its checks and its agent export never see these pages.
-import = ["std/doc@1", "std/docs@1", "std/impl@1", "std/files@1", "std/json@1", "../../specifications/shop/"]
+import = ["std/doc@1", "std/docs@1", "std/impl@1", "std/files@1", "std/json@1", "../spec/"]
 
 /// The shop's documentation.
 @display("Shop docs")

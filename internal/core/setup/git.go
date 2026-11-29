@@ -223,7 +223,7 @@ func DirChecksum(dir string) (string, error) {
 // resolveTag finds the tag an import names, or the newest tag of its major
 // version, and the commit the tag points at. A repository that versions its
 // folders on their own tags each with the folder's path, as
-// "specifications/heron/v0.7.0": the folder's own tags are used, and the
+// "heron/spec/v0.7.0": the folder's own tags are used, and the
 // plain ones, as "v0.6.0", where it has none of that major.
 func resolveTag(ctx context.Context, root string, g resolve.GitImport, git Git) (tag, commit string, err error) {
 	out, err := git(ctx, root, "ls-remote", "--tags", g.URL)
@@ -285,7 +285,7 @@ func resolveTag(ctx context.Context, root string, g resolve.GitImport, git Git) 
 }
 
 // folderVersion is a tag without the folder's path it starts with, as
-// "v0.7.0" for "specifications/heron/v0.7.0".
+// "v0.7.0" for "heron/spec/v0.7.0".
 func folderVersion(path, tag string) string {
 	if path != "" {
 		if v, ok := strings.CutPrefix(tag, path+"/"); ok {

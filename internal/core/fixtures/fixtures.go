@@ -102,17 +102,17 @@ func (b Block) TemplateName() string {
 
 // SpecPackage is the name the spec package is installed under in
 // .heron/packages/, after its git import
-// "git+https://github.com/aiviarium/specs//specifications/heron@v0".
-const SpecPackage = "github.com/aiviarium/specs/specifications/heron"
+// "git+https://github.com/aiviarium/specs//heron/spec@v0".
+const SpecPackage = "github.com/aiviarium/specs/heron/spec"
 
 // DocsPackage is the name of the spec's docs package, the site's tree, which
 // holds the pages to learn Heron from and imports the spec from the folder
 // SpecPackage is installed in.
-const DocsPackage = "github.com/aiviarium/specs/docs/heron"
+const DocsPackage = "github.com/aiviarium/specs/heron/docs"
 
 // SpecDirEnv names the variable that points at a checkout of the spec
-// package, such as ../specs/specifications/heron, in place of the installed
-// one. The docs package is read from docs/heron in the same checkout.
+// package, such as ../specs/heron/spec, in place of the installed
+// one. The docs package is read from the docs folder beside it.
 const SpecDirEnv = "HERON_SPECS_DIR"
 
 // SpecDir is the folder of the spec package for the repository at root:
@@ -126,19 +126,19 @@ func SpecDir(root string) (string, error) {
 	return packageDir(d, "spec")
 }
 
-// DocsDir is the folder of the docs package: docs/heron beside the
-// specifications folder $HERON_SPECS_DIR is in, or the installed one.
+// DocsDir is the folder of the docs package: the docs folder beside the
+// spec folder $HERON_SPECS_DIR names, or the installed one.
 func DocsDir(root string) (string, error) {
 	d := filepath.Join(root, filepath.FromSlash(resolve.PackagesDir), filepath.FromSlash(DocsPackage))
 	if e := os.Getenv(SpecDirEnv); e != "" {
-		d = filepath.Join(e, "..", "..", "docs", "heron")
+		d = filepath.Join(e, "..", "docs")
 	}
 	return packageDir(d, "docs")
 }
 
 func packageDir(d, what string) (string, error) {
 	if _, err := os.Stat(filepath.Join(d, "index.heron")); err != nil {
-		return "", fmt.Errorf("the %s package isn't at %s: run scripts/spec-setup.sh, which runs heron run setup or links $%s, a checkout such as ../specs/specifications/heron", what, d, SpecDirEnv)
+		return "", fmt.Errorf("the %s package isn't at %s: run scripts/spec-setup.sh, which runs heron run setup or links $%s, a checkout such as ../specs/heron/spec", what, d, SpecDirEnv)
 	}
 	abs, err := filepath.Abs(d)
 	if err != nil {

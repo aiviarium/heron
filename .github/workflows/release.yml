@@ -53,10 +53,10 @@ jobs:
           echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
           echo "heron $version (pre-release: $pre)"
 
-          ref=$(grep '"github.com/aiviarium/specs/specifications/heron"' heron.lock | sed -E 's/.*ref = "([^"]*)".*/\1/')
+          ref=$(grep '"github.com/aiviarium/specs/heron/spec"' heron.lock | sed -E 's/.*ref = "([^"]*)".*/\1/')
           echo "heron.lock pins the spec at $ref"
-          if ! [[ $ref =~ ^(specifications/heron/)?v[0-9] ]]; then
-            msg="heron.lock pins the spec at '$ref', not a released tag: tag specifications/heron/vX.Y.Z and docs/heron/vX.Y.Z in aiviarium/specs, then scripts/spec-setup.sh --update"
+          if ! [[ $ref =~ ^(heron/spec/)?v[0-9] ]]; then
+            msg="heron.lock pins the spec at '$ref', not a released tag: tag heron/spec/vX.Y.Z and heron/docs/vX.Y.Z in aiviarium/specs, then scripts/spec-setup.sh --update"
             [ "$PUBLISH" = true ] && fail "$msg"
             echo "::warning::$msg"
           fi

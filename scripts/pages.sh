@@ -82,12 +82,12 @@ for v in "${order[@]}"; do
   src=$work/spec-$v
   # The docs package's own tag, or the repository's from before the specs
   # and their docs had folders of their own.
-  if git clone -q --depth 1 --branch "docs/heron/v$v" "$specs_repo" "$src" 2>/dev/null; then
-    entry=$src/docs/heron
+  if git clone -q --depth 1 --branch "heron/docs/v$v" "$specs_repo" "$src" 2>/dev/null; then
+    entry=$src/heron/docs
   elif git clone -q --depth 1 --branch "v$v" "$specs_repo" "$src" 2>/dev/null; then
     entry=$src/heron
   else
-    echo "pages: the specs repository has no tag docs/heron/v$v or v$v, which heron ${newest[$v]} implements" >&2; exit 1
+    echo "pages: the specs repository has no tag heron/docs/v$v or v$v, which heron ${newest[$v]} implements" >&2; exit 1
   fi
   mkdir -p "$dir"
   if ! (cd "$dir" && "$bin/heron" generate --entry "$entry" docs >/dev/null 2>"$dir.log"); then

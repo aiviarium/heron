@@ -8,7 +8,7 @@ know they exist.
 The spec is a detached system. It's authored in
 [aiviarium/specs](https://github.com/aiviarium/specs) as the
 sealed package `heron/`, versioned on its own, and never names code. This
-repository imports it, `git+https://github.com/aiviarium/specs//specifications/heron@v0`
+repository imports it, `git+https://github.com/aiviarium/specs//heron/spec@v0`
 pinned in `heron.lock`, and holds only the implementation. It can't amend
 the spec; a change to what the system does is a change to aiviarium/specs
 first. This file is a readable overview of how the build was carried out
@@ -144,7 +144,7 @@ generation target plus renderer registration.
 - No GitHub CI. `scripts/ci.sh` is the whole check and is run locally.
 - The spec package is installed by `scripts/spec-setup.sh` (`heron run
   setup`, from `heron.lock`) under `.heron/packages/`. For local work and CI
-  against a sibling checkout, `HERON_SPECS_DIR=../specs/specifications/heron
+  against a sibling checkout, `HERON_SPECS_DIR=../specs/heron/spec
   scripts/spec-setup.sh` links that checkout in its place, and the Go tests
   and the scripts read the package from `$HERON_SPECS_DIR` when
   it's set. `go run ./internal/core/fixtures/extract -out DIR` writes the

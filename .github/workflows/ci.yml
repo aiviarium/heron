@@ -82,7 +82,7 @@ jobs:
       - name: The spec commit heron.lock pins
         id: lock
         run: |
-          line=$(grep '"github.com/aiviarium/specs/specifications/heron"' heron/heron.lock)
+          line=$(grep '"github.com/aiviarium/specs/heron/spec"' heron/heron.lock)
           commit=$(sed -E 's/.*commit = "([0-9a-f]{40})".*/\1/' <<<"$line")
           [ ${#commit} = 40 ] || { echo "no commit for the spec in heron.lock" >&2; exit 1; }
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
@@ -200,7 +200,7 @@ jobs:
       - name: scripts/ci.sh ${{ matrix.lane }}
         working-directory: heron
         env:
-          HERON_SPECS_DIR: ${{ inputs.spec != 'install' && format('{0}/specs/specifications/heron', github.workspace) || '' }}
+          HERON_SPECS_DIR: ${{ inputs.spec != 'install' && format('{0}/specs/heron/spec', github.workspace) || '' }}
         run: scripts/ci.sh "$LANE"
 
       # The extension the vscode lane packaged, to install from the .vsix;

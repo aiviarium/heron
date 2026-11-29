@@ -21,21 +21,21 @@ func lsRemote(tags ...string) Git {
 }
 
 func TestResolveTagPrefersTheFoldersOwnTags(t *testing.T) {
-	git := lsRemote("v0.6.0", "v0.9.0", "specifications/heron/v0.7.0", "specifications/heron/v0.7.1",
-		"specifications/heron/v1.0.0", "docs/heron/v0.8.0", "specifications/heronx/v0.9.9")
+	git := lsRemote("v0.6.0", "v0.9.0", "heron/spec/v0.7.0", "heron/spec/v0.7.1",
+		"heron/spec/v1.0.0", "heron/docs/v0.8.0", "heron/specx/v0.9.9")
 	cases := []struct {
 		path, ref string
 		major     int
 		want      string
 	}{
-		{"specifications/heron", "", 0, "specifications/heron/v0.7.1"},
-		{"specifications/heron", "", 1, "specifications/heron/v1.0.0"},
-		{"specifications/heron", "v0.7.0", 0, "specifications/heron/v0.7.0"},
+		{"heron/spec", "", 0, "heron/spec/v0.7.1"},
+		{"heron/spec", "", 1, "heron/spec/v1.0.0"},
+		{"heron/spec", "v0.7.0", 0, "heron/spec/v0.7.0"},
 		// A plain tag is still found by name.
-		{"specifications/heron", "v0.6.0", 0, "v0.6.0"},
-		{"docs/heron", "", 0, "docs/heron/v0.8.0"},
+		{"heron/spec", "v0.6.0", 0, "v0.6.0"},
+		{"heron/docs", "", 0, "heron/docs/v0.8.0"},
 		// A folder with no tags of its own takes the plain ones.
-		{"specifications/authoring", "", 0, "v0.9.0"},
+		{"authoring/spec", "", 0, "v0.9.0"},
 		{"", "", 0, "v0.9.0"},
 	}
 	for _, c := range cases {
@@ -52,10 +52,10 @@ func TestResolveTagPrefersTheFoldersOwnTags(t *testing.T) {
 }
 
 func TestFolderVersion(t *testing.T) {
-	if v := folderVersion("specifications/heron", "specifications/heron/v0.7.0"); v != "v0.7.0" {
+	if v := folderVersion("heron/spec", "heron/spec/v0.7.0"); v != "v0.7.0" {
 		t.Errorf("got %s", v)
 	}
-	if v := folderVersion("specifications/heron", "v0.6.0"); v != "v0.6.0" {
+	if v := folderVersion("heron/spec", "v0.6.0"); v != "v0.6.0" {
 		t.Errorf("got %s", v)
 	}
 }

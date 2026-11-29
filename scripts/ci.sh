@@ -14,7 +14,7 @@
 #
 # The spec package comes first: scripts/spec-setup.sh runs `heron run setup`,
 # which installs the versions heron.lock pins from aiviarium/specs, or, with
-# HERON_SPECS_DIR set to a checkout such as ../specs/specifications/heron,
+# HERON_SPECS_DIR set to a checkout such as ../specs/heron/spec,
 # links that checkout in their place.
 set -euo pipefail
 cd "$(dirname "$0")/.."

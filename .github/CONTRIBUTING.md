@@ -7,7 +7,7 @@ gets from an idea to `main`.
 
 | Repository | Holds | Versioned by |
 | --- | --- | --- |
-| [aiviarium/specs](https://github.com/aiviarium/specs) | The sealed package `specifications/heron/`, written in Heron, which specifies the language and the command line and how each tool behaves. It never refers to code. Beside it, `docs/heron/`, the site's getting started, how-tos, concepts and theme, which imports the spec. | its package version and its `specifications/heron/vX.Y.Z` and `docs/heron/vX.Y.Z` tags |
+| [aiviarium/specs](https://github.com/aiviarium/specs) | The sealed package `heron/spec/`, written in Heron, which specifies the language and the command line and how each tool behaves. It never refers to code. Beside it, `heron/docs/`, the site's getting started, how-tos, concepts and theme, which imports the spec. | its package version and its `heron/spec/vX.Y.Z` and `heron/docs/vX.Y.Z` tags |
 | aiviarium/heron (this one) | The `heron` binary and its standard packages, with the docs theme and the VS Code extension. | its product version, which starts with the spec version |
 
 This repository imports the spec as a package and never writes spec content. The package is
@@ -92,7 +92,7 @@ README](../editors/vscode/README.md) lists its settings.
 The root `index.heron` imports the spec by its Git address,
 
 ```heron
-import = ["std/impl@1", "git+https://github.com/aiviarium/specs//specifications/heron@v0"]
+import = ["std/impl@1", "git+https://github.com/aiviarium/specs//heron/spec@v0"]
 ```
 
 and `heron.lock` pins it at a commit. Between releases the pin may be the branch `main`,
@@ -105,10 +105,10 @@ scripts/spec-setup.sh --update   # moves each pin to the newest v0 tag of its fo
 ```
 
 To work against a spec you're changing, point `HERON_SPECS_DIR` at a checkout of the
-package, normally the sibling `../specs/specifications/heron`:
+package, normally the sibling `../specs/heron/spec`:
 
 ```bash
-export HERON_SPECS_DIR=../specs/specifications/heron
+export HERON_SPECS_DIR=../specs/heron/spec
 scripts/spec-setup.sh            # links the checkout at .heron/packages/
 ```
 
@@ -121,7 +121,7 @@ version.
 
 ```bash
 scripts/ci.sh                                   # the whole check, as CI runs it (or: make test)
-HERON_SPECS_DIR=../specs/specifications/heron scripts/ci.sh
+HERON_SPECS_DIR=../specs/heron/spec scripts/ci.sh
 scripts/ci.sh --list                            # its lanes; scripts/ci.sh docs e2e runs those alone
 go test ./...                                   # the Go tests alone, after scripts/spec-setup.sh
 scripts/spec-docs.sh                            # the spec package as its docs site

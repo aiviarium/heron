@@ -7,9 +7,9 @@
 // package the spec from its folder, so each is installed beside the other.
 import = [
   "std/impl@1",
-  "git+https://github.com/aiviarium/specs//specifications/heron@v0",
-  "git+https://github.com/aiviarium/specs//specifications/authoring@v0",
-  "git+https://github.com/aiviarium/specs//docs/heron@v0",
+  "git+https://github.com/aiviarium/specs//heron/spec@v0",
+  "git+https://github.com/aiviarium/specs//authoring/spec@v0",
+  "git+https://github.com/aiviarium/specs//heron/docs@v0",
 ]
 
 project(".") {
