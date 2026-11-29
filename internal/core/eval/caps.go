@@ -13,6 +13,7 @@ type Caps struct {
 	Files     Files
 	Env       Env
 	Clock     Clock
+	Net       Net
 	// Log receives each line of log(…); nil drops them (they are still
 	// recorded as events).
 	Log func(line string)
@@ -48,6 +49,29 @@ type Files interface {
 	// TempDir makes a new directory that belongs to the run.
 	TempDir() (string, error)
 	RemoveAll(path string) error
+	// List returns the files under a folder, at any depth, as slash paths
+	// from it, sorted.
+	List(dir string) ([]string, error)
+}
+
+// Net sends HTTP requests, one at a time and without following redirects.
+type Net interface {
+	Do(ctx context.Context, r Request) (Response, error)
+}
+
+// Request is an HTTP request to send.
+type Request struct {
+	Method  string
+	URL     string
+	Headers map[string]string
+	Body    []byte // nil for none
+}
+
+// Response is the answer to a request.
+type Response struct {
+	Status  int
+	Headers map[string]string // each header's values joined with ", "
+	Body    []byte
 }
 
 // Env is the environment processes inherit.
@@ -75,10 +99,12 @@ const (
 	AccessRun   Access = "run"
 	AccessRead  Access = "read"
 	AccessWrite Access = "write"
+	AccessNet   Access = "net"
 )
 
 // Permit decides whether the tree's code may reach a target: the program
-// run names, or the absolute path read and write name. A non-nil error
+// run names, the absolute path read, write and list name, or the host a
+// request goes to. A non-nil error
 // denies it, and its message becomes the thrown error's. The run's own
 // temp(…) folder is never asked about. Heron's own steps, such as setup's
 // installs, call the capabilities directly and are never asked either.

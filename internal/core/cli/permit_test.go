@@ -103,7 +103,7 @@ func TestRunTakesGrantsFromThePermissionsFile(t *testing.T) {
 		t.Fatalf("every project's grant: %d %q", code, errs)
 	}
 	write("projects.{\n  \"*\" = [\"go:sh\"]\n}\n")
-	if code, _, errs := runHeron(t, dir, "", false, "shell"); code != 2 || !strings.Contains(errs, "the access is run, read or write") {
+	if code, _, errs := runHeron(t, dir, "", false, "shell"); code != 2 || !strings.Contains(errs, "the access is run, read, write or net") {
 		t.Fatalf("a bad grant: %d %q", code, errs)
 	}
 }

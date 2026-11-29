@@ -51,8 +51,8 @@ func Parse(s string) (Grant, error) {
 	switch {
 	case !ok || t == "":
 		return Grant{}, fmt.Errorf("grant %q isn't access:target, as in run:pnpm", s)
-	case a != string(eval.AccessRun) && a != string(eval.AccessRead) && a != string(eval.AccessWrite):
-		return Grant{}, fmt.Errorf("grant %q: the access is run, read or write", s)
+	case a != string(eval.AccessRun) && a != string(eval.AccessRead) && a != string(eval.AccessWrite) && a != string(eval.AccessNet):
+		return Grant{}, fmt.Errorf("grant %q: the access is run, read, write or net", s)
 	}
 	return Grant{Access: a, Target: t}, nil
 }
@@ -240,7 +240,7 @@ func New(root string, grants []Grant) *Policy {
 // Allow implements eval.Permit.
 func (p *Policy) Allow(a eval.Access, target string) error {
 	want := Grant{Access: string(a), Target: target}
-	if a != eval.AccessRun {
+	if a == eval.AccessRead || a == eval.AccessWrite {
 		want.Target = real(target)
 		if p.own(a, want.Target) {
 			return nil
@@ -252,7 +252,7 @@ func (p *Policy) Allow(a eval.Access, target string) error {
 		}
 	}
 	shown := want
-	if a != eval.AccessRun {
+	if a == eval.AccessRead || a == eval.AccessWrite {
 		shown.Target = p.display(want.Target)
 	}
 	if p.allowed[shown] {
@@ -286,6 +286,9 @@ func (p *Policy) covers(g, want Grant) bool {
 		return false
 	case g.Access == string(eval.AccessRun):
 		return g.Target == "*" || g.Target == want.Target
+	case g.Access == string(eval.AccessNet):
+		return g.Target == "*" || strings.EqualFold(g.Target, want.Target) ||
+			strings.HasPrefix(g.Target, "*.") && strings.HasSuffix(strings.ToLower(want.Target), strings.ToLower(g.Target[1:]))
 	case g.Target == "*":
 		return true
 	}

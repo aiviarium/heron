@@ -1,0 +1,30 @@
+// std/csv: comma-separated values, as an embedded language and an encoding
+// code reads and writes, from the Data and Scripting tabs.
+import = ["std/schema@1", "std/types@1"]
+
+csv: package(version = "1.0", requires = ["std/types@1"]) {
+  /// CSV text, as an embedded language.
+  csv: language(grammar = "text.csv")
+
+  /// Text that isn't CSV.
+  DecodeError: error(400) {
+    title = "{message}"
+    message: String
+  }
+
+  /// A value CSV can't hold.
+  EncodeError: error(400) {
+    title = "{message}"
+    message: String
+  }
+
+  /// Reads CSV text whose first row names the columns, as a list of rows of
+  /// a type, or of maps; every cell is a String.
+  @throws(DecodeError)
+  decode(type: Any, text: String): func(Any)
+
+  /// Writes a list of records or maps as CSV, its columns their fields in
+  /// sorted order under a header row.
+  @throws(EncodeError)
+  encode(value: Any): func(String)
+}

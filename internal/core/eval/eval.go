@@ -417,9 +417,34 @@ func (m *Machine) callNode(ctx context.Context, n *resolve.Node, args callArgs, 
 		err = m.errorf(n.Decl, nil, "%s has no body and no implementation is registered for %s", n.Name, key)
 	}
 	m.depth--
-	m.event(Event{Kind: EventCall, Name: n.Path(), Args: vars, Value: v, Err: err})
+	m.event(Event{Kind: EventCall, Name: n.Path(), Args: redact(key, vars), Value: v, Err: err})
 	m.depth++
 	return v, err
+}
+
+// redacted are the parameters of funcs whose values stay out of a run's
+// record, such as a request's headers, which often carry a token.
+var redacted = map[string][]string{"http.request": {"headers"}}
+
+func redact(key string, vars map[string]Value) map[string]Value {
+	names := redacted[key]
+	if len(names) == 0 {
+		return vars
+	}
+	out := make(map[string]Value, len(vars))
+	for k, v := range vars {
+		out[k] = v
+	}
+	for _, name := range names {
+		if mp, ok := out[name].(map[string]Value); ok {
+			hidden := make(map[string]Value, len(mp))
+			for k := range mp {
+				hidden[k] = "‹redacted›"
+			}
+			out[name] = hidden
+		}
+	}
+	return out
 }
 
 // callImpl calls a func built into heron, registered under its path.

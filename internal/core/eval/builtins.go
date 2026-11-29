@@ -25,14 +25,18 @@ var natives map[string]native
 
 func init() {
 	natives = map[string]native{
-		"core.log":    nativeLog,
-		"core.emit":   nativeEmit,
-		"process.run": nativeRun,
-		"files.read":  nativeRead,
-		"files.write": nativeWrite,
-		"files.temp":  nativeTemp,
-		"json.decode": nativeDecode,
-		"json.encode": nativeEncode,
+		"core.log":     nativeLog,
+		"core.emit":    nativeEmit,
+		"process.run":  nativeRun,
+		"files.read":   nativeRead,
+		"files.write":  nativeWrite,
+		"files.temp":   nativeTemp,
+		"json.decode":  nativeDecode,
+		"json.encode":  nativeEncode,
+		"files.list":   nativeList,
+		"http.request": nativeRequest,
+		"csv.decode":   nativeCSVDecode,
+		"csv.encode":   nativeCSVEncode,
 	}
 }
 
