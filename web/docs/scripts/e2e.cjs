@@ -17,12 +17,47 @@ const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascrip
 const dir = path.resolve(process.argv[2])
 // Every page of every lens: the default lens at the root, the others in
 // their folders.
-const pages = fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".html") && !f.startsWith("_assets"))
+const html = fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".html") && !f.startsWith("_assets"))
+// Under clean URLs each flat file name is a page that sends the reader to
+// the page's folder: its target must exist, and it isn't loaded itself.
+const redirectRe = /<meta http-equiv="refresh" content="0; url=([^"]*)">/
+const redirects = {}
+for (const f of html) {
+  const m = fs.readFileSync(path.join(dir, f), "utf8").slice(0, 600).match(redirectRe)
+  if (m) redirects[f] = m[1]
+}
+const pages = html.filter((f) => !(f in redirects))
 const fail = []
+// resolve is the page file a relative link from f leads to.
+const resolve = (f, file) => {
+  if (!file) return f
+  const t = path.posix.normalize(path.posix.join(path.posix.dirname(f), file))
+  return file.endsWith("/") || t === "." ? path.posix.join(t, "index.html") : t
+}
+for (const [f, to] of Object.entries(redirects)) {
+  if (!pages.includes(resolve(f, to.replace(/&amp;/g, "&")))) fail.push(`${f}: redirects to missing page ${to}`)
+}
 const sidebarOf = (f) => (fs.readFileSync(path.join(dir, f), "utf8").match(/<nav class="sidebar"[\s\S]*?<\/nav>/) || [""])[0]
-const url = (f) => "file://" + path.join(dir, f)
+let url = (f) => "file://" + path.join(dir, f)
 
 ;(async () => {
+  const server = http.createServer((req, res) => {
+    // A folder is served by its index.html, as a web server serves one.
+    const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname)
+    const file = path.join(dir, pathname.endsWith("/") ? pathname + "index.html" : pathname)
+    if (!file.startsWith(dir)) return res.writeHead(403).end()
+    fs.readFile(file, (err, body) => {
+      if (err) return res.writeHead(404).end()
+      // Cached as GitHub Pages caches a site: without it Chromium refetches
+      // the stylesheet on every navigation and now and then skips the
+      // view transition.
+      res.writeHead(200, { "content-type": types[path.extname(file)] ?? "application/octet-stream", "cache-control": "public, max-age=600" }).end(body)
+    })
+  })
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  const served = (f) => `http://127.0.0.1:${server.address().port}/${f}`
+  // A clean-URL site links folders, which only a server opens as pages.
+  if (Object.keys(redirects).length) url = served
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined })
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   page.on("pageerror", (e) => fail.push(`script error on ${page.url()}: ${e.message}`))
@@ -52,7 +87,7 @@ const url = (f) => "file://" + path.join(dir, f)
       const i = href.indexOf("#")
       const file = i < 0 ? href : href.slice(0, i)
       const frag = i < 0 ? "" : href.slice(i + 1)
-      const target = file ? path.posix.normalize(path.posix.join(path.posix.dirname(f), file)) : f
+      const target = resolve(f, file)
       if (target.includes("_assets/")) continue
       if (!ids[target]) fail.push(`${f}: link to missing page ${href}`)
       else if (frag && !ids[target].has(decodeURIComponent(frag))) fail.push(`${f}: link to missing anchor ${href}`)
@@ -82,19 +117,6 @@ const url = (f) => "file://" + path.join(dir, f)
   // doesn't keep reliably for file:// pages: now and then a write made by
   // one file:// document never reaches the next one, so the site is served
   // over HTTP for this, as a published site is.
-  const server = http.createServer((req, res) => {
-    const file = path.join(dir, decodeURIComponent(new URL(req.url, "http://localhost").pathname))
-    if (!file.startsWith(dir)) return res.writeHead(403).end()
-    fs.readFile(file, (err, body) => {
-      if (err) return res.writeHead(404).end()
-      // Cached as GitHub Pages caches a site: without it Chromium refetches
-      // the stylesheet on every navigation and now and then skips the
-      // view transition.
-      res.writeHead(200, { "content-type": types[path.extname(file)] ?? "application/octet-stream", "cache-control": "public, max-age=600" }).end(body)
-    })
-  })
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
-  const served = (f) => `http://127.0.0.1:${server.address().port}/${f}`
   const readyServed = async (f) => {
     await page.goto(served(f))
     await page.waitForFunction(() => document.documentElement.dataset.islands === "ready")
@@ -658,7 +680,6 @@ const url = (f) => "file://" + path.join(dir, f)
       if (!seen) fail.push("nav scroll: with nothing kept, the current page's entry isn't in view")
     }
   } else console.log("(no long navigation on this site)")
-  server.close()
   await ready(pages[0])
 
   // Narrow screens: one column, the navigation behind its button.
@@ -768,6 +789,7 @@ const url = (f) => "file://" + path.join(dir, f)
     if (!globalThis[v]) console.log(`(no ${k} on this site)`)
   }
   await browser.close()
+  server.close()
   if (fail.length) {
     console.error(fail.join("\n"))
     process.exit(1)
