@@ -190,8 +190,8 @@ func (s *Site) iconName(n *resolve.Node) string {
 func (s *Site) nodeByAnchor(id string) *resolve.Node {
 	if s.anchors == nil {
 		s.anchors = map[string]*resolve.Node{}
-		s.Tree.Walk(func(n *resolve.Node) {
-			if own(n) && n.Name != "" {
+		s.walk(func(n *resolve.Node) {
+			if s.own(n) && n.Name != "" {
 				if _, ok := s.anchors[Anchor(n)]; !ok {
 					s.anchors[Anchor(n)] = n
 				}

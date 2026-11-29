@@ -269,7 +269,7 @@ func (s *Site) treeTop() (cats, kinds []*resolve.Node) {
 	}
 	var tops []*resolve.Node
 	for _, ch := range s.Tree.Root.Children {
-		if !own(ch) {
+		if !s.own(ch) {
 			continue
 		}
 		if ch.Shape == resolve.ShapeScoped || resolve.IsPackageNode(ch) {
@@ -279,7 +279,7 @@ func (s *Site) treeTop() (cats, kinds []*resolve.Node) {
 		tops = append(tops, ch)
 	}
 	for _, n := range tops {
-		if k := s.Checker.KindOf(n); k != nil && own(n) {
+		if k := s.Checker.KindOf(n); k != nil && s.own(n) {
 			for _, c := range s.Checker.Categories(k) {
 				addCat(c)
 			}

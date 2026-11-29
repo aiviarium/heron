@@ -1,0 +1,21 @@
+// The shop's docs, kept apart from its spec: the pages written for its
+// readers, with the spec it imports as an area of the site. Nothing here
+// enters the spec, so its checks and its agent export never see these pages.
+import = ["std/doc@1", "std/docs@1", "std/impl@1", "../../specifications/shop/"]
+
+/// The shop's documentation.
+@display("Shop docs")
+shop_docs: project(path = ".") {}
+
+| Everything about the shop: a guide to start with, then the spec.
+
+/// Start here.
+@icon("compass")
+start: guide {
+  | Pay for an order as [checkout](#shop.checkout) says, and send it back as
+  | [returns](#shop.returns) does.
+}
+
+docs {
+  area(shop)
+}

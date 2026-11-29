@@ -253,7 +253,7 @@ func (s *Site) shown(n *resolve.Node) bool {
 		// page it's written on.
 		return false
 	}
-	if !own(n) && !s.inConfig(n) {
+	if !s.own(n) && !s.inConfig(n) {
 		return false
 	}
 	if s.hidden(n) {

@@ -64,7 +64,7 @@ func (s *Site) placed(n *resolve.Node) bool {
 			v = true
 		} else {
 			for _, ch := range n.Children {
-				if s.unrendered(ch) || !own(ch) {
+				if s.unrendered(ch) || !s.own(ch) {
 					continue
 				}
 				if s.placed(ch) {

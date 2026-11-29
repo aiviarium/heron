@@ -45,8 +45,8 @@ func (s *Site) featureRequirements(f *resolve.Node) []*resolve.Node {
 		}
 	}
 	walk(f)
-	s.Tree.Walk(func(n *resolve.Node) {
-		if seen[n] || !own(n) {
+	s.walk(func(n *resolve.Node) {
+		if seen[n] || !s.own(n) {
 			return
 		}
 		if s.kindPath(n) != "spec.rule" {
@@ -231,8 +231,8 @@ func (s *Site) showsContractCoverage() bool {
 	}
 	shown := false
 	if s.buildsProduct() {
-		s.Tree.Walk(func(n *resolve.Node) {
-			if !shown && own(n) && s.kindPath(n) == "spec.feature" && s.kept(n) {
+		s.walk(func(n *resolve.Node) {
+			if !shown && s.own(n) && s.kindPath(n) == "spec.feature" && s.kept(n) {
 				_, all := s.contractCoverage(n)
 				shown = all > 0
 			}
@@ -263,8 +263,8 @@ func (s *Site) contractLine(c *Ctx, f *resolve.Node) {
 // hasFeatures reports whether the lens shows a feature of the tree.
 func (s *Site) hasFeatures() bool {
 	found := false
-	s.Tree.Walk(func(n *resolve.Node) {
-		if !found && own(n) && s.kindPath(n) == "spec.feature" && s.kept(n) {
+	s.walk(func(n *resolve.Node) {
+		if !found && s.own(n) && s.kindPath(n) == "spec.feature" && s.kept(n) {
 			found = true
 		}
 	})

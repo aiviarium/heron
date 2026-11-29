@@ -18,7 +18,7 @@ func AsyncAPI(tree *resolve.Tree, c *types.Checker) map[string][]byte {
 	s := New(tree, c, Options{})
 	out := map[string][]byte{}
 	tree.Walk(func(n *resolve.Node) {
-		if n.Name == "" || !own(n) || s.kindPath(n) != "types.api" {
+		if n.Name == "" || !s.own(n) || s.kindPath(n) != "types.api" {
 			return
 		}
 		b, _ := json.MarshalIndent(s.asyncAPI(n), "", "  ")
@@ -195,7 +195,7 @@ func (s *Site) schemaOf(x texpr, ref func(*resolve.Node)) any {
 		}
 		return map[string]any{"oneOf": one}
 	}
-	if t := x.decl; t != nil && own(t) && s.isTypeDecl(t) {
+	if t := x.decl; t != nil && s.own(t) && s.isTypeDecl(t) {
 		ref(t)
 		return refTo("#/components/schemas/" + t.Name)
 	}

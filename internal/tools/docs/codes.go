@@ -92,7 +92,7 @@ func (s *Site) onCommand(n *resolve.Node) bool {
 	}
 	if s.commandThrows == nil {
 		s.commandThrows = map[*resolve.Node]bool{}
-		s.Tree.Walk(func(x *resolve.Node) {
+		s.walk(func(x *resolve.Node) {
 			if s.kindPath(x) == "spec.command" {
 				for _, t := range s.commandErrors(x) {
 					s.commandThrows[t] = true

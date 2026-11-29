@@ -162,7 +162,7 @@ func agentTop(s *Site) *resolve.Node {
 	}
 	var pkg *resolve.Node
 	for _, c := range r.Children {
-		if !own(c) || s.unrendered(c) || c == s.Config.Node {
+		if !s.own(c) || s.unrendered(c) || c == s.Config.Node {
 			continue
 		}
 		if k := s.kindPath(c); k == "docs.lens" || k == "docs.site" {
@@ -190,8 +190,8 @@ func (e *agentExport) siteTitle() string {
 // find returns the node a stable id names.
 func (e *agentExport) find(id string) *resolve.Node {
 	var found *resolve.Node
-	e.s.Tree.Walk(func(n *resolve.Node) {
-		if found == nil && own(n) && n.Name != "" && stableID(n) == id {
+	e.s.walk(func(n *resolve.Node) {
+		if found == nil && e.s.own(n) && n.Name != "" && stableID(n) == id {
 			found = n
 		}
 	})
@@ -203,7 +203,7 @@ func (e *agentExport) find(id string) *resolve.Node {
 func (e *agentExport) children(n *resolve.Node) []*resolve.Node {
 	var out []*resolve.Node
 	for _, ch := range n.Children {
-		if !own(ch) || e.s.unrendered(ch) || ch.Shape == resolve.ShapeStep {
+		if !e.s.own(ch) || e.s.unrendered(ch) || ch.Shape == resolve.ShapeStep {
 			continue
 		}
 		if ch.Name == "" && ch.Shape != resolve.ShapeAnon {
@@ -270,7 +270,7 @@ func (e *agentExport) assign() {
 // placeholder stands for the link to a node the export holds, until the
 // file it's written in is known.
 func (e *agentExport) placeholder(n *resolve.Node) string {
-	if n == nil || !own(n) || e.s.hidden(n) {
+	if n == nil || !e.s.own(n) || e.s.hidden(n) {
 		return ""
 	}
 	return e.ph('N', n)
@@ -519,7 +519,7 @@ func (e *agentExport) fileFor(n *resolve.Node) string {
 		if f, ok := e.fileOf[x]; ok {
 			return f
 		}
-		if !own(x) {
+		if !e.s.own(x) {
 			return ""
 		}
 	}
@@ -1507,7 +1507,7 @@ func (e *agentExport) generic(n *resolve.Node) string {
 // valueMD is an expression as written, a reference as a link.
 func (e *agentExport) valueMD(x ast.Expr, site resolve.Site) string {
 	if pe, ok := x.(ast.PathExpr); ok {
-		if t := e.s.refTarget(pe.Path().N, site); t != nil && own(t) {
+		if t := e.s.refTarget(pe.Path().N, site); t != nil && e.s.own(t) {
 			return e.s.mdLink(t, stableID(t))
 		}
 	}
@@ -1525,7 +1525,7 @@ func (e *agentExport) derived(n *resolve.Node) string {
 		sort.SliceStable(ns, func(i, j int) bool { return stableID(ns[i]) < stableID(ns[j]) })
 		var keep []*resolve.Node
 		for _, x := range ns {
-			if own(x) && !e.s.hidden(x) {
+			if e.s.own(x) && !e.s.hidden(x) {
 				keep = append(keep, x)
 			}
 		}
@@ -1602,7 +1602,7 @@ func (e *agentExport) linkedTerms(n, unit *resolve.Node) (out []*resolve.Node) {
 			}
 			site.N.Walk(func(y *syntax.Node) bool {
 				if y.Kind == syntax.Path {
-					if t := e.s.Checker.Refs[y]; t != nil && e.s.kindPath(t) == "spec.term" && own(t) && t != x {
+					if t := e.s.Checker.Refs[y]; t != nil && e.s.kindPath(t) == "spec.term" && e.s.own(t) && t != x {
 						out = append(out, t)
 					}
 					return false
@@ -1826,13 +1826,13 @@ func (e *agentExport) writePack(n *resolve.Node) AgentFile {
 	out := map[*resolve.Node]bool{}
 	for _, it := range u.items {
 		for _, t := range e.outLinks(it.node) {
-			if !e.inPack(t) && own(t) && t.Name != "" && e.s.kindPath(t) != "spec.term" {
+			if !e.inPack(t) && e.s.own(t) && t.Name != "" && e.s.kindPath(t) != "spec.term" {
 				out[t] = true
 			}
 		}
 	}
 	var ext []*resolve.Node
-	e.s.Tree.Walk(func(x *resolve.Node) {
+	e.s.walk(func(x *resolve.Node) {
 		if out[x] {
 			ext = append(ext, x)
 		}
@@ -1939,7 +1939,7 @@ func (e *agentExport) featureMap(n *resolve.Node, indent string) string {
 	var walk func(n *resolve.Node)
 	walk = func(n *resolve.Node) {
 		for _, ch := range n.Children {
-			if !own(ch) || s.hidden(ch) {
+			if !e.s.own(ch) || s.hidden(ch) {
 				continue
 			}
 			if s.kindPath(ch) != "spec.feature" {

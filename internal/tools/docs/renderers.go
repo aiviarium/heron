@@ -145,7 +145,7 @@ func (c *Ctx) referenceKinds(n *resolve.Node) {
 		switch {
 		case s.schemaURL(k) != "":
 			h = `<a class="ref" href="` + attr(s.schemaURL(k)) + `">` + h + `</a>`
-		case own(k) && s.URL(k) != "":
+		case c.Site.own(k) && s.URL(k) != "":
 			h = s.linkHTML(k, h, "")
 		}
 		if s.Checker.IsCategory(k) {

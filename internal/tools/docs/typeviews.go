@@ -52,7 +52,7 @@ func innerType(x texpr) (texpr, string) {
 // fields of its own that the path hasn't met yet.
 func (s *Site) nestable(x texpr, stack []*resolve.Node) bool {
 	t := x.decl
-	if t == nil || !own(t) || !s.isTypeDecl(t) || s.kindPath(t) == "types.enum" || s.kindPath(t) == "types.union" {
+	if t == nil || !s.own(t) || !s.isTypeDecl(t) || s.kindPath(t) == "types.enum" || s.kindPath(t) == "types.union" {
 		return false
 	}
 	for _, st := range stack {
