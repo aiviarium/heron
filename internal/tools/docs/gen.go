@@ -138,6 +138,7 @@ func Register(r *registry.Registry) {
 	registerAsyncAPI(r)
 	registerRPC(r)
 	registerAgents(r)
+	registerDev(r)
 	registerChanges(r)
 	if err := r.SetGenerator(registry.Generator{Path: "site.config", Target: "docs", Generate: func(ctx context.Context, in any) ([]registry.GeneratedFile, error) {
 		gi := in.(*gen.Input)
@@ -177,6 +178,9 @@ func buildSite(ctx context.Context, r *registry.Registry, t *resolve.Tree, c *ty
 		versions = loaded.Versions
 	}
 	ls := NewLenses(t, c, Options{Registry: r, Versions: versions, Releases: loaded.Releases, URL: url})
+	if in, ok := ctx.Value(inputsKey{}).(*inputs); ok {
+		in.add(t, ls)
+	}
 	var files []File
 	var cards []MountCard
 	root := ls.Default()
