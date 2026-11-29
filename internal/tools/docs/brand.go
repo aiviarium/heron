@@ -32,3 +32,17 @@ func (s *Site) favicon() string {
 	}
 	return out
 }
+
+// lockup is the theme's large logo for a home page's heading, labelled
+// with the heading's text, or "".
+func (s *Site) lockup(alt string) string {
+	th := s.Theme
+	if th == nil || th.Lockup == "" {
+		return ""
+	}
+	a := s.Opts.Assets
+	if th.LockupLight == "" {
+		return `<img class="lockup" src="` + attr(a+th.Lockup) + `" alt="` + attr(alt) + `">`
+	}
+	return `<img class="lockup mark-dark" src="` + attr(a+th.Lockup) + `" alt="` + attr(alt) + `"><img class="lockup mark-light" src="` + attr(a+th.LockupLight) + `" alt="` + attr(alt) + `">`
+}

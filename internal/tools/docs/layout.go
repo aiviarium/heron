@@ -227,7 +227,9 @@ func (s *Site) document(p *Page, f *Fragment) string {
 	} else if p.Area != nil && p != s.Home && len(s.Areas) > 1 && !s.isSitePage(p) && p.Area.Key == "reference" {
 		b.WriteString(`<nav class="crumbs" aria-label="` + attr(label("docs.label.breadcrumb")) + `"><ol><li>` + esc(p.Area.Title) + `</li></ol></nav>`)
 	}
-	if !hero {
+	if l := s.lockup(p.Title); !hero && p == s.Home && l != "" {
+		b.WriteString(`<h1 class="page-title has-lockup">` + l + `</h1>`)
+	} else if !hero {
 		b.WriteString(`<h1 class="page-title">` + s.nodeIcon(p.Node, "icon title-icon") + strings.Replace(p.icon, `class="icon"`, `class="icon title-icon"`, 1) + esc(p.Title) + s.kindTag(p.Node) + `</h1>`)
 	}
 	b.WriteString(s.slotHTML(nil, "before", ""))
@@ -266,6 +268,9 @@ func (s *Site) document(p *Page, f *Fragment) string {
 	b.WriteString(`</div>`)
 	b.WriteString(`<script src="` + attr(s.Opts.Data) + `" defer></script>`)
 	b.WriteString(`<script src="` + a + `docs.js?v=` + assetVersion("docs.js") + `" defer></script>`)
+	if s.Theme != nil && s.Theme.JS != nil {
+		b.WriteString(`<script type="module" src="` + a + `theme/theme.js?v=` + contentVersion(s.Theme.JS) + `"></script>`)
+	}
 	b.WriteString(`</body></html>`)
 	return relink(b.String(), s.rootRel(p.File))
 }

@@ -30,9 +30,16 @@ type ThemeManifest struct {
 	// backgrounds.
 	Icon      string `json:"icon,omitempty"`
 	IconLight string `json:"iconLight,omitempty"`
-	// CSS are stylesheets, in order. Their url()s resolve against the
-	// package's folder.
+	// Lockup is the large logo a home page's heading shows; LockupLight,
+	// if set, its version for the light theme.
+	Lockup      string `json:"lockup,omitempty"`
+	LockupLight string `json:"lockupLight,omitempty"`
+	// CSS are stylesheets, in order, bundled with what they @import and
+	// the files their url()s name.
 	CSS []string `json:"css,omitempty"`
+	// Scripts are JavaScript or TypeScript modules, in order, bundled with
+	// what they import into theme/theme.js.
+	Scripts []string `json:"scripts,omitempty"`
 }
 
 // ThemeFont is one font face of a theme.
@@ -55,6 +62,8 @@ type Theme struct {
 	Name    string
 	Version string
 	CSS     []byte
+	// JS is the bundled scripts, or nil.
+	JS []byte
 	// Logo is the logo's path under the assets prefix, or "", and
 	// LogoLight its version for the light theme; Wordmark says the logo
 	// holds the site's name.
@@ -65,7 +74,10 @@ type Theme struct {
 	// prefix, or "".
 	Icon      string
 	IconLight string
-	Files     []Asset
+	// Lockup and LockupLight are the home heading's logo, or "".
+	Lockup      string
+	LockupLight string
+	Files       []Asset
 }
 
 // LoadTheme finds a theme package and reads it. spec is "npm:<name>@<major>",
@@ -133,13 +145,29 @@ func LoadTheme(spec, dir string) (*Theme, error) {
 		}
 		css.WriteString(themeTokensCSS(set))
 	}
-	for _, c := range m.CSS {
-		_, b, err := file(c)
+	for _, list := range [][]string{m.CSS, m.Scripts} {
+		for _, c := range list {
+			if _, _, err := file(c); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if len(m.CSS) > 0 {
+		b, assets, err := bundleTheme(spec, pkgDir, "theme.css", m.CSS, true)
 		if err != nil {
 			return nil, err
 		}
 		css.Write(b)
-		css.WriteString("\n")
+		th.Files = append(th.Files, assets...)
+	}
+	if len(m.Scripts) > 0 {
+		b, assets, err := bundleTheme(spec, pkgDir, "theme.js", m.Scripts, false)
+		if err != nil {
+			return nil, err
+		}
+		th.JS = b
+		th.Files = append(th.Files, assets...)
+		th.Files = append(th.Files, Asset{Path: "theme/theme.js", Content: b, Type: mimeOf("theme.js")})
 	}
 	css.WriteString("}\n")
 	th.CSS = []byte(css.String())
@@ -163,7 +191,7 @@ func LoadTheme(spec, dir string) (*Theme, error) {
 	for _, ic := range []struct {
 		src string
 		dst *string
-	}{{m.Icon, &th.Icon}, {m.IconLight, &th.IconLight}} {
+	}{{m.Icon, &th.Icon}, {m.IconLight, &th.IconLight}, {m.Lockup, &th.Lockup}, {m.LockupLight, &th.LockupLight}} {
 		if ic.src == "" {
 			continue
 		}

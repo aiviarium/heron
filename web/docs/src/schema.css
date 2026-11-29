@@ -70,14 +70,14 @@ table.flat tr:target td { background: var(--h-bg-soft); }
   .schema-table td:first-child { white-space: normal; }
 }
 
-/* The top bar's mark: Heron's icon, its version for light backgrounds in
-   the light theme; a theme's logo the same way. */
-.logo .mark-light { display: none; }
-[data-theme="light"] .logo .mark-dark { display: none; }
-[data-theme="light"] .logo .mark-light { display: inline-block; }
+/* A theme's logo, in the top bar and on a mounted site's card: its
+   version for light backgrounds in the light theme. */
+.logo .mark-light, .site-card .mark-light, .has-lockup .mark-light { display: none; }
+[data-theme="light"] :is(.logo, .site-card, .has-lockup) .mark-dark { display: none; }
+[data-theme="light"] :is(.logo, .site-card, .has-lockup) .mark-light { display: inline-block; }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .logo .mark-dark { display: none; }
-  :root:not([data-theme="dark"]) .logo .mark-light { display: inline-block; }
+  :root:not([data-theme="dark"]) :is(.logo, .site-card, .has-lockup) .mark-dark { display: none; }
+  :root:not([data-theme="dark"]) :is(.logo, .site-card, .has-lockup) .mark-light { display: inline-block; }
 }
 .logo img.mark { width: 20px; height: 20px; }
 .logo.wordmark img.mark { width: auto; height: 22px; }

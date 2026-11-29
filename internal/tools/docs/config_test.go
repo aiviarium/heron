@@ -93,7 +93,7 @@ func TestTheme(t *testing.T) {
 		`@font-face { font-family: "Fraunces"; src: url("fonts/fraunces-latin-600-normal.woff2") format("woff2"); font-weight: 600;`,
 		"--h-accent: #5fd4c4;", "--h-font-display: Fraunces", "--h-radius-card: 12px;",
 		"[data-theme=\"light\"] {\n  --h-accent: #0b6e64;",
-		"font-family: var(--h-font-display)",
+		"font-family:var(--h-font-display)",
 	} {
 		if !strings.Contains(css, want) {
 			t.Errorf("theme.css lacks %q:\n%s", want, css)

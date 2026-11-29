@@ -791,6 +791,10 @@ body[data-layout="hero"] .aside { display: none; }
 body[data-layout="hero"] .page { max-width: 60rem; width: 100%; justify-self: center; padding-top: var(--h-space-16); padding-bottom: var(--h-space-16); }
 .home-hero { text-align: center; max-width: 44rem; margin: 0 auto; }
 .home-title { margin: 0; font-family: var(--h-font-display, inherit); font-size: clamp(2.25rem, 5vw, 3.5rem); line-height: 1.1; letter-spacing: -0.02em; font-weight: var(--h-font-weight-semibold); color: var(--h-text); }
+.home-title.has-lockup { line-height: 0; }
+.home-title .lockup { height: clamp(4rem, 9vw, 6.5rem); width: auto; max-width: 100%; }
+.page-title.has-lockup { line-height: 0; }
+.page-title .lockup { height: 3.5rem; width: auto; max-width: 100%; }
 .home-tagline { margin: var(--h-space-4) 0 0; font-size: clamp(1.125rem, 2vw, 1.375rem); line-height: 1.45; color: var(--h-text-secondary); }
 .home-hero .lead { margin: var(--h-space-5) auto 0; max-width: 36rem; color: var(--h-text-secondary); }
 .home-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--h-space-3); margin-top: var(--h-space-8); }
@@ -804,6 +808,7 @@ body[data-layout="hero"] .page { max-width: 60rem; width: 100%; justify-self: ce
 .site-card { display: flex; flex-direction: column; height: 100%; padding: var(--h-space-5); border: 1px solid var(--h-border); border-radius: var(--h-radius-card); background: var(--h-bg-raised); color: var(--h-text); text-decoration: none; transition: border-color var(--h-motion-fast) var(--h-motion-ease), translate var(--h-motion-fast) var(--h-motion-ease); }
 .site-card:hover { border-color: var(--h-border-strong); translate: 0 -1px; }
 .site-card-title { font-size: 1.125rem; font-weight: var(--h-font-weight-semibold); }
+.site-card-logo { display: block; height: 28px; width: auto; }
 .site-card-text { margin-top: var(--h-space-2); line-height: var(--h-font-line-prose); color: var(--h-text-secondary); }
 .site-card-path { margin-top: auto; padding-top: var(--h-space-4); font-family: var(--h-font-mono, monospace); font-size: 0.8125rem; color: var(--h-text-faint); }
 .site-card:hover .site-card-path { color: var(--h-text); }

@@ -13,6 +13,9 @@ import (
 // MountCard is a mounted site as the home page shows it.
 type MountCard struct {
 	Path, Title, Text string
+	// Logo and LogoLight are the mounted site's theme logo, from its own
+	// folder, or "".
+	Logo, LogoLight string
 }
 
 // homeOf is the tree's `home { … }`, or nil.
@@ -63,7 +66,12 @@ func fieldStrings(n *resolve.Node, name string) []string {
 // renderHomeKind writes a `home { … }` as the home page: tagline, prose,
 // actions, its blocks, then the mounted sites.
 func (s *Site) renderHomeKind(c *Ctx, hn *resolve.Node) error {
-	c.W(`<div class="home-hero"><h1 class="home-title">`, esc(displayName(s, hn)), `</h1>`)
+	title := esc(displayName(s, hn))
+	cls := "home-title"
+	if l := s.lockup(displayName(s, hn)); l != "" {
+		title, cls = l, "home-title has-lockup"
+	}
+	c.W(`<div class="home-hero"><h1 class="`, cls, `">`, title, `</h1>`)
 	if t := fieldString(hn, "tagline"); t != "" {
 		c.W(`<p class="home-tagline">`, esc(t), `</p>`)
 	}
@@ -107,7 +115,16 @@ func (s *Site) renderHomeKind(c *Ctx, hn *resolve.Node) error {
 	if len(s.Opts.Mounts) > 0 {
 		c.W(`<section class="site-cards"><h2 class="site-cards-title">`, esc(label("docs.heading.sites")), `</h2><ul>`)
 		for _, m := range s.Opts.Mounts {
-			c.W(`<li><a class="site-card" href="`, attr(lensRel(s.Opts.Lens, nil)+m.Path+"/"), `"><span class="site-card-title">`, esc(m.Title), `</span>`)
+			base := lensRel(s.Opts.Lens, nil) + m.Path + "/"
+			c.W(`<li><a class="site-card" href="`, attr(base), `">`)
+			switch {
+			case m.Logo != "" && m.LogoLight != "":
+				c.W(`<span class="site-card-title"><img class="site-card-logo mark-dark" src="`, attr(base+m.Logo), `" alt="`, attr(m.Title), `"><img class="site-card-logo mark-light" src="`, attr(base+m.LogoLight), `" alt="`, attr(m.Title), `"></span>`)
+			case m.Logo != "":
+				c.W(`<span class="site-card-title"><img class="site-card-logo" src="`, attr(base+m.Logo), `" alt="`, attr(m.Title), `"></span>`)
+			default:
+				c.W(`<span class="site-card-title">`, esc(m.Title), `</span>`)
+			}
 			if m.Text != "" {
 				c.W(`<span class="site-card-text">`, esc(m.Text), `</span>`)
 			}

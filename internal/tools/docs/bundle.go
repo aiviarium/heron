@@ -1,0 +1,66 @@
+package docs
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/evanw/esbuild/pkg/api"
+)
+
+// bundleTheme bundles a theme's stylesheets or scripts, in order, into one
+// file named out, with what they import and the files they reference,
+// which are returned beside it under their hashed names.
+func bundleTheme(spec, dir, out string, entries []string, css bool) ([]byte, []Asset, error) {
+	var stdin strings.Builder
+	loader := api.LoaderJS
+	for _, e := range entries {
+		if css {
+			fmt.Fprintf(&stdin, "@import %q;\n", "./"+filepath.ToSlash(e))
+			loader = api.LoaderCSS
+		} else {
+			fmt.Fprintf(&stdin, "import %q;\n", "./"+filepath.ToSlash(e))
+		}
+	}
+	files := map[string]api.Loader{}
+	for _, x := range []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".woff", ".woff2", ".ttf", ".otf"} {
+		files[x] = api.LoaderFile
+	}
+	r := api.Build(api.BuildOptions{
+		Stdin:             &api.StdinOptions{Contents: stdin.String(), ResolveDir: dir, Sourcefile: out, Loader: loader},
+		Bundle:            true,
+		Outfile:           filepath.Join(dir, out),
+		AssetNames:        "[name]-[hash]",
+		Loader:            files,
+		Format:            api.FormatESModule,
+		Target:            api.ES2020,
+		MinifyWhitespace:  true,
+		MinifySyntax:      true,
+		MinifyIdentifiers: !css,
+		LegalComments:     api.LegalCommentsEndOfFile,
+		Write:             false,
+		LogLevel:          api.LogLevelSilent,
+	})
+	if len(r.Errors) > 0 {
+		m := r.Errors[0]
+		if l := m.Location; l != nil {
+			return nil, nil, fmt.Errorf("theme %s: %s:%d: %s", spec, l.File, l.Line, m.Text)
+		}
+		return nil, nil, fmt.Errorf("theme %s: %s", spec, m.Text)
+	}
+	var main []byte
+	var assets []Asset
+	for _, f := range r.OutputFiles {
+		rel, err := filepath.Rel(dir, f.Path)
+		if err != nil {
+			return nil, nil, err
+		}
+		rel = filepath.ToSlash(rel)
+		if rel == out {
+			main = f.Contents
+			continue
+		}
+		assets = append(assets, Asset{Path: "theme/" + rel, Content: f.Contents, Type: mimeOf(rel)})
+	}
+	return main, assets, nil
+}

@@ -211,7 +211,14 @@ func buildSite(ctx context.Context, r *registry.Registry, t *resolve.Tree, c *ty
 			files = append(files, f)
 		}
 		ms := mls.Default()
-		cards = append(cards, MountCard{Path: m.Path, Title: ms.title(), Text: ms.description(ms.Home)})
+		card := MountCard{Path: m.Path, Title: ms.title(), Text: ms.description(ms.Home)}
+		if th := ms.Theme; th != nil && th.Logo != "" && th.Wordmark {
+			card.Logo, card.LogoLight = "_assets/"+th.Logo, ""
+			if th.LogoLight != "" {
+				card.LogoLight = "_assets/" + th.LogoLight
+			}
+		}
+		cards = append(cards, card)
 	}
 	for _, s := range ls.sites {
 		s.Opts.Mounts = cards
