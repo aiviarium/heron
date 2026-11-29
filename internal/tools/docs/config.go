@@ -24,6 +24,8 @@ type Config struct {
 	Slots   []*Slot
 	// Depth is how many levels of sections get pages of their own.
 	Depth int
+	// Subject is the imported package the site presents, or nil.
+	Subject *resolve.Node
 	// Areas are the docs block's `area(…)` nodes, in the order written.
 	Areas []*AreaDecl
 }
@@ -74,6 +76,8 @@ func (s *Site) readConfig() {
 			if c.Decl.File != nil {
 				s.Config.ThemeDir = c.Decl.File.ID.Dir()
 			}
+		case c.Name == "subject" && c.Value != nil:
+			s.Config.Subject = s.refTarget(c.Value.Syntax(), c.Decl)
 		case c.Name == "depth" && c.Value != nil:
 			if v, err := strconv.Atoi(strings.TrimSpace(c.Value.Syntax().Text())); err == nil && v > 0 {
 				s.Config.Depth = v

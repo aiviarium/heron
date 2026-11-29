@@ -126,12 +126,21 @@ func checkVisibleText(t *testing.T, name string, s *Site) {
 		local := map[string]bool{}
 		// The tree's files and its macros' template files.
 		src := append(append([]*resolve.File(nil), s.Tree.Files...), s.Tree.Templates...)
-		for _, imp := range s.Tree.Imports {
-			// A project shows the names of the spec package it implements.
-			if imp.Tree != nil && imp.Tree.Entry != nil && !imp.Tree.Entry.ID.IsStd() {
+		// A project shows the names of the spec package it implements, and
+		// a docs tree the text of the packages its subject imports.
+		seen := map[*resolve.Tree]bool{}
+		var imports func(t *resolve.Tree)
+		imports = func(t *resolve.Tree) {
+			for _, imp := range t.Imports {
+				if imp.Tree == nil || seen[imp.Tree] || imp.Tree.Entry == nil || imp.Tree.Entry.ID.IsStd() {
+					continue
+				}
+				seen[imp.Tree] = true
 				src = append(append(src, imp.Tree.Files...), imp.Tree.Templates...)
+				imports(imp.Tree)
 			}
 		}
+		imports(s.Tree)
 		for _, f := range src {
 			for _, w := range wordRe.FindAllString(f.Src, -1) {
 				local[strings.ToLower(w)] = true

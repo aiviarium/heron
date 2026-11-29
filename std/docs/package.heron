@@ -15,6 +15,10 @@ docs: package(version = "1.0", requires = ["std/doc@1"]) {
     /// Components, commands, use cases and screens get pages at any
     /// depth.
     depth?: Int
+    /// The package the site presents, when the tree imports it rather than
+    /// writing it: the site takes its title, home page and features from
+    /// it, and its pages no area holds are the Docs area's.
+    subject?: Ref(Any)
     accept(kind = layout)
     accept(kind = slot)
     accept(kind = lens)

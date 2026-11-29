@@ -440,7 +440,7 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 		bb := b
 		b = link
 		b.WriteString(`<a href="` + attr(s.href(q.File)) + `"` + cur + `>`)
-		if q.Layout == "op" {
+		if q.Layout == "op" && (q.Method != "" || len(q.BindMethods) > 0) {
 			b.WriteString(`<span class="m m-` + strings.ToLower(attr(q.Method)) + `"`)
 			for _, bm := range q.BindMethods {
 				b.WriteString(` data-m-` + bm[0] + `="` + attr(bm[1]) + `"`)

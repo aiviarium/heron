@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/aiviarium/heron/internal/core/ast"
@@ -620,22 +621,52 @@ func (c *Ctx) httpIndex(n *resolve.Node) {
 		}
 		groups[res] = append(groups[res], op)
 	}
-	// One table, a row heading each group, so the columns line up.
-	c.W(`<div class="table-wrap"><table class="ops"><colgroup><col class="method-col"><col class="path-col"><col></colgroup><tbody>`)
+	// One table, a row heading each group, so the columns line up; a
+	// column no op fills is left out.
+	route := func(op *resolve.Node) (string, string) {
+		m, p := httpRoute(s, op)
+		if m == "" {
+			if w := wsRoute(op); w != "" {
+				m, p = "WS", w
+			}
+		}
+		return m, p
+	}
+	hasMethod, hasPath := false, false
+	for _, ops := range groups {
+		for _, op := range ops {
+			m, p := route(op)
+			hasMethod = hasMethod || m != ""
+			hasPath = hasPath || p != ""
+		}
+	}
+	cols := 1
+	c.W(`<div class="table-wrap"><table class="ops"><colgroup>`)
+	if hasMethod {
+		c.W(`<col class="method-col">`)
+		cols++
+	}
+	if hasPath {
+		c.W(`<col class="path-col">`)
+		cols++
+	}
+	c.W(`<col></colgroup><tbody>`)
 	for _, res := range order {
 		if res != "" && len(order) > 1 {
 			id := Anchor(n) + "." + res
 			*c.outline = append(*c.outline, Heading{ID: id, Title: res, Level: 2})
-			c.W(`<tr class="ops-group" id="`, attr(id), `"><th colspan="3">`, esc(res), `</th></tr>`)
+			c.W(`<tr class="ops-group" id="`, attr(id), `"><th colspan="`, strconv.Itoa(cols), `">`, esc(res), `</th></tr>`)
 		}
 		for _, op := range groups[res] {
-			m, p := httpRoute(s, op)
-			if m == "" {
-				if w := wsRoute(op); w != "" {
-					m, p = "WS", w
-				}
+			m, p := route(op)
+			c.W(`<tr>`)
+			if hasMethod {
+				c.W(`<td class="method-col">`, methodHTML(m), `</td>`)
 			}
-			c.W(`<tr><td class="method-col">`, methodHTML(m), `</td><td><code class="path">`, esc(p), `</code></td><td class="op-cell">`)
+			if hasPath {
+				c.W(`<td><code class="path">`, esc(p), `</code></td>`)
+			}
+			c.W(`<td class="op-cell">`)
 			c.Link(op, displayName(s, op))
 			c.W(deprecatedBadge(op))
 			if t := firstSentence(inlineParagraph(s.proseHTML(op))); t != "" {
