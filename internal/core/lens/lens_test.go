@@ -33,7 +33,7 @@ func messages(res *check.Result) string {
 	return strings.Join(out, "\n")
 }
 
-const tree = `import = ["std/doc@1", "std/docs@1"]
+const tree = `import = ["std/doc@1", "std/site@1"]
 
 intro: section {
   | Everyone reads this.
@@ -88,7 +88,7 @@ agent: lens {
   show = [guide]
 }
 
-docs {
+site {
   LENSES
 }
 `
@@ -250,12 +250,12 @@ func TestAuthoredExamplesCheck(t *testing.T) {
 	}
 }
 
-// std/docs's step is the kind of a how-to's child, with the packages
+// std/site's step is the kind of a how-to's child, with the packages
 // imported in either order.
 func TestStepResolvesByParent(t *testing.T) {
 	for _, imports := range []string{
-		`["std/doc@1", "std/docs@1"]`,
-		`["std/docs@1", "std/doc@1"]`,
+		`["std/doc@1", "std/site@1"]`,
+		`["std/site@1", "std/doc@1"]`,
 	} {
 		src := "import = " + imports + `
 shopper: actor {{ Someone who buys. }}
@@ -276,7 +276,7 @@ buy: usecase(shopper) {
 			t.Fatalf("%s: %s", imports, messages(res))
 		}
 		k1 := res.Checker.KindOf(res.Tree.Root.Child("pay").Child("open"))
-		if k1 == nil || k1.Path() != "docs.step" {
+		if k1 == nil || k1.Path() != "site.step" {
 			t.Errorf("%s: how-to step is %v", imports, k1)
 		}
 		if st := res.Tree.Root.Child("buy").Child("1"); st == nil || st.Shape != resolve.ShapeStep {
@@ -285,7 +285,7 @@ buy: usecase(shopper) {
 	}
 }
 
-// A lens's fields are checked against std/docs's declaration, and a tree's
+// A lens's fields are checked against std/site's declaration, and a tree's
 // own lens of a standard name is the one its docs block and marks use.
 func TestLensFieldsAndOverride(t *testing.T) {
 	res := checkSrc(t, strings.Replace(withLenses("lenses = [user, explore]"), "format = LensFormat.HTML", "format = LensFormat.PDF", 1))
@@ -314,11 +314,11 @@ user: lens {
 	}
 }
 
-// Without an override, user, contributor and explore are std/docs's.
+// Without an override, user, contributor and explore are std/site's.
 func TestStandardLensesInStd(t *testing.T) {
 	res := checkSrc(t, withLenses("lenses = [user, contributor, explore]"))
 	for _, l := range lens.SiteOf(res.Tree, res.Checker).Lenses {
-		if !l.Node.Decl.File.ID.IsStd() || l.Node.Parent == nil || l.Node.Parent.Name != "docs" {
+		if !l.Node.Decl.File.ID.IsStd() || l.Node.Parent == nil || l.Node.Parent.Name != "site" {
 			t.Errorf("%s is declared at %s", l.Name, l.Node.Decl.File.ID)
 		}
 	}
@@ -331,7 +331,7 @@ func TestStandardLensesInStd(t *testing.T) {
 
 // Two marked runs in a row are two runs, each with its own mark.
 func TestMarkSplitsRun(t *testing.T) {
-	src := `import = ["std/doc@1", "std/docs@1"]
+	src := `import = ["std/doc@1", "std/site@1"]
 
 refunds: section {
   @lens(user)
@@ -356,9 +356,9 @@ refunds: section {
 	}
 }
 
-// std/docs's step stands only in a how-to or a tutorial.
+// std/site's step stands only in a how-to or a tutorial.
 func TestStepOnlyInTasks(t *testing.T) {
-	res := checkSrc(t, `import = ["std/doc@1", "std/docs@1"]
+	res := checkSrc(t, `import = ["std/doc@1", "std/site@1"]
 
 s: section {
   one: step {{ Do it. }}
@@ -373,7 +373,7 @@ s: section {
 // insertion of a fact that's gone and a link that resolves nowhere are
 // errors.
 func TestAuthoredPageChecks(t *testing.T) {
-	base := `import = ["std/doc@1", "std/docs@1"]
+	base := `import = ["std/doc@1", "std/site@1"]
 
 cli: section {
   sync(@option dry_run: Bool = false): command("kite sync") {{ Syncs. }}
@@ -409,7 +409,7 @@ page: guide {
 	}
 }
 
-const mdTree = `import = ["std/doc@1", "std/docs@1"]
+const mdTree = `import = ["std/doc@1", "std/site@1"]
 
 @lens(user)
 for_users: section {
@@ -422,7 +422,7 @@ for_users: section {
 
 LENSES
 
-docs {
+site {
   SITE
 }
 `
@@ -431,7 +431,7 @@ func mdSrc(lenses, site string) string {
 	return strings.Replace(strings.Replace(mdTree, "LENSES", lenses, 1), "SITE", site, 1)
 }
 
-// std/docs's agent lens is written as Markdown, reads no lens marks and
+// std/site's agent lens is written as Markdown, reads no lens marks and
 // has the default budget; a docs block can't list a Markdown lens, no lens
 // of the site may take the agent lens's prefix, and a budget is at least
 // 500 tokens.

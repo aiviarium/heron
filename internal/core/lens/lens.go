@@ -1,4 +1,4 @@
-// Package lens is std/docs's Go side: the lenses a docs site builds, what
+// Package lens is std/site's Go side: the lenses a docs site builds, what
 // each one shows, sums up or leaves out, the `@lens(…)` restrictions on
 // nodes and prose blocks, and the checks on them. The checker and the docs
 // generator read the same model, so what a lens shows can't drift between
@@ -19,13 +19,13 @@ import (
 	"github.com/aiviarium/heron/internal/core/types"
 )
 
-// The std/docs and std/doc declarations the model reads.
+// The std/site and std/doc declarations the model reads.
 const (
-	KindLens   = "docs.lens"
-	KindSite   = "docs.site"
+	KindLens   = "site.lens"
+	KindSite   = "site.config"
 	Annotation = "doc.lens"
 	// Authored is the category of the authored kinds.
-	Authored = "docs.authored"
+	Authored = "site.authored"
 	// ExploreName is the lens that shows everything, whatever `@lens(…)`
 	// says.
 	ExploreName = "explore"
@@ -220,7 +220,7 @@ type Site struct {
 
 // DocsNode returns the tree's docs block, or nil.
 func DocsNode(t *resolve.Tree, c *types.Checker) *resolve.Node {
-	d := t.Root.Child("docs")
+	d := t.Root.Child("site")
 	if d == nil || project.KindPath(c, d) != KindSite {
 		return nil
 	}
@@ -228,7 +228,7 @@ func DocsNode(t *resolve.Tree, c *types.Checker) *resolve.Node {
 }
 
 // SiteOf reads the lenses a tree's docs block chooses. Without a choice,
-// the site is std/docs's explore lens at the root.
+// the site is std/site's explore lens at the root.
 func SiteOf(t *resolve.Tree, c *types.Checker) *Site {
 	s := &Site{Docs: DocsNode(t, c)}
 	if s.Docs != nil {
@@ -266,9 +266,9 @@ func SiteOf(t *resolve.Tree, c *types.Checker) *Site {
 }
 
 // Agent returns the lens the agent export is written through: the lens
-// named agent in the tree's scope, its own before std/docs's, or a
+// named agent in the tree's scope, its own before std/site's, or a
 // Markdown lens of everything but the authored pages when the tree
-// imports no std/docs.
+// imports no std/site.
 func Agent(t *resolve.Tree, c *types.Checker) *Lens {
 	if n := t.Root.Child(AgentName); n != nil && IsLens(c, n) {
 		return Read(c, n)
@@ -294,7 +294,7 @@ func Agent(t *resolve.Tree, c *types.Checker) *Lens {
 	return &Lens{Name: AgentName, Title: "Agents", Format: Markdown, NoMarks: true, Budget: DefaultBudget, Prefix: "agents"}
 }
 
-// stdLens finds a lens std/docs ships, by name, among the tree's imports.
+// stdLens finds a lens std/site ships, by name, among the tree's imports.
 func stdLens(t *resolve.Tree, name string) *resolve.Node {
 	for _, p := range t.Imports {
 		if p.Tree == nil {
@@ -688,7 +688,7 @@ func Check(t *resolve.Tree, c *types.Checker, examples ExampleChecker) (diag.Lis
 		return true
 	})
 	if d := DocsNode(t, c); d != nil {
-		// Lenses declared in the docs block, which amends std/docs's.
+		// Lenses declared in the docs block, which amends std/site's.
 		for _, n := range d.Children {
 			if IsLens(c, n) && n.Decl.File != nil && !n.Decl.File.ID.IsStd() {
 				lensNodes = append(lensNodes, n)

@@ -8,19 +8,19 @@ import (
 	"github.com/aiviarium/heron/internal/core/resolve"
 )
 
-// The authored kinds of std/docs (guide, howto, concept and tutorial)
+// The authored kinds of std/site (guide, howto, concept and tutorial)
 // are pages written for a lens's readers. Each renders as a page: its
 // prose, its examples as code blocks titled by their names, and a how-to's
 // or a tutorial's steps as one numbered list.
 
-// authoredKinds are the kinds of std/docs's authored pages.
-var authoredKinds = map[string]bool{"docs.guide": true, "docs.howto": true, "docs.concept": true, "docs.tutorial": true}
+// authoredKinds are the kinds of std/site's authored pages.
+var authoredKinds = map[string]bool{"site.guide": true, "site.howto": true, "site.concept": true, "site.tutorial": true}
 
 func addAuthoredRenderers() {
 	for k := range authoredKinds {
 		builtins[k] = renderAuthored
 	}
-	builtins["docs.step"] = renderStep
+	builtins["site.step"] = renderStep
 	builtins["spec.example"] = renderExample
 }
 
@@ -73,7 +73,7 @@ func (c *Ctx) stepsAndChildren() error {
 	sort.SliceStable(items, func(i, j int) bool { return items[i].at < items[j].at })
 	open := false
 	for _, it := range items {
-		isStep := it.node != nil && s.kindPath(it.node) == "docs.step"
+		isStep := it.node != nil && s.kindPath(it.node) == "site.step"
 		if isStep && !open {
 			c.W(`<ol class="steps">`)
 			open = true

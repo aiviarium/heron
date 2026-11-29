@@ -169,7 +169,7 @@ func agentTop(s *Site) *resolve.Node {
 		if !s.own(c) || s.unrendered(c) || c == s.Config.Node {
 			continue
 		}
-		if k := s.kindPath(c); k == "docs.lens" || k == "docs.site" {
+		if k := s.kindPath(c); k == "site.lens" || k == "site.config" {
 			continue
 		}
 		if !resolve.IsPackageNode(c) || pkg != nil {
@@ -219,7 +219,7 @@ func (e *agentExport) children(n *resolve.Node) []*resolve.Node {
 		if ch.Name == "" && ch.Shape != resolve.ShapeAnon {
 			continue
 		}
-		if k := e.s.kindPath(ch); k == "docs.site" || k == "docs.lens" || ch == e.s.Config.Node {
+		if k := e.s.kindPath(ch); k == "site.config" || k == "site.lens" || ch == e.s.Config.Node {
 			continue
 		}
 		if e.s.hidden(ch) {

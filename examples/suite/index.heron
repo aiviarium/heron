@@ -2,7 +2,7 @@
 // of the area switcher at the top of the sidebar, and the help pages they
 // share are a tab of their own. The docs tests and screenshots use it for
 // the site's areas.
-import = ["std/doc@1", "std/impl@1", "std/docs@1"]
+import = ["std/doc@1", "std/impl@1", "std/site@1"]
 
 /// The suite's repository, whose name titles the site.
 @display("Suite")
@@ -77,7 +77,7 @@ help: section {
 }
 
 // The products are areas of the switcher; the help pages are a tab.
-docs {
+site {
   lenses = [user, contributor, explore]
   area<menu>(notes)
   area<menu>(calendar)

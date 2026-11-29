@@ -69,7 +69,7 @@ func writeTree(t *testing.T, files map[string]string) string {
 // font, logo and CSS in the theme layer, written into _assets/theme/.
 func TestTheme(t *testing.T) {
 	sample, _ := filepath.Abs("../../../web/samples/docs-theme")
-	src := "import = [\"std/doc@1\", \"std/docs@1\"]\n\nguide: section {\n  | Read me.\n}\n\ndocs {\n  theme = \"npm:@heron/sample-docs-theme@1\"\n}\n"
+	src := "import = [\"std/doc@1\", \"std/site@1\"]\n\nguide: section {\n  | Read me.\n}\n\nsite {\n  theme = \"npm:@heron/sample-docs-theme@1\"\n}\n"
 	dir := writeTree(t, map[string]string{"index.heron": src})
 	os.MkdirAll(filepath.Join(dir, "node_modules", "@heron"), 0o755)
 	if err := os.Symlink(sample, filepath.Join(dir, "node_modules", "@heron", "sample-docs-theme")); err != nil {
@@ -135,7 +135,7 @@ func TestTheme(t *testing.T) {
 
 // A changelog lists its sections as entries on its own page.
 func TestChangelogLayout(t *testing.T) {
-	src := "import = [\"std/doc@1\", \"std/docs@1\"]\n\nchanges: section {\n  v1_1: section {\n    | Adds search.\n  }\n  v1_0: section {\n    | The first release.\n  }\n}\n\ndocs {\n  layout(\"changelog\") {\n    sections = [changes]\n  }\n}\n"
+	src := "import = [\"std/doc@1\", \"std/site@1\"]\n\nchanges: section {\n  v1_1: section {\n    | Adds search.\n  }\n  v1_0: section {\n    | The first release.\n  }\n}\n\nsite {\n  layout(\"changelog\") {\n    sections = [changes]\n  }\n}\n"
 	dir := writeTree(t, map[string]string{"index.heron": src})
 	s := site(t, filepath.Join(dir, "index.heron"))
 	p := s.PageByFile("changes.html")

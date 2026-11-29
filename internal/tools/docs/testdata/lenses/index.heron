@@ -1,6 +1,6 @@
 // A small product spec with authored pages and every lens, for the lens
 // and authored-kind tests and the docs screenshots.
-import = ["std/schema@1", "std/doc@1", "std/types@1", "std/http@1", "std/docs@1"]
+import = ["std/schema@1", "std/doc@1", "std/types@1", "std/http@1", "std/site@1"]
 
 kite: package(version = "1.4.0") {
   @lens(user)
@@ -238,7 +238,7 @@ kite: package(version = "1.4.0") {
   }
 }
 
-docs {
+site {
   depth = 3
   lenses = [user, contributor, explore]
 }

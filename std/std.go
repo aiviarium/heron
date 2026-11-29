@@ -8,5 +8,5 @@ import "embed"
 // FS holds every standard package as <name>/package.heron and the files it
 // includes, such as doc/package.heron for std/doc.
 //
-//go:embed */*.heron docs/icons
+//go:embed */*.heron site/icons
 var FS embed.FS

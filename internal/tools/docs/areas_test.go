@@ -63,7 +63,7 @@ func TestSiteAreas(t *testing.T) {
 
 // apiScopeTree has a folder that describes one API, its errors in a
 // section of their own, beside a section a reader reads through.
-const apiScopeTree = `import = ["std/doc@1", "std/types@1", "std/docs@1"]
+const apiScopeTree = `import = ["std/doc@1", "std/types@1", "std/site@1"]
 
 include = ["./store_api/"]
 
@@ -80,7 +80,7 @@ guide: section {
   }
 }
 
-docs {
+site {
   lenses = [user, contributor, explore]
 }
 `
@@ -141,7 +141,7 @@ func TestAPIScopesAndNavIcons(t *testing.T) {
 
 // gapsTree has an intent gap, a goal nothing serves, and a feature with
 // two rules about a part, one an error carries out.
-const gapsTree = `import = ["std/doc@1", "std/types@1", "std/lint@1", "std/docs@1"]
+const gapsTree = `import = ["std/doc@1", "std/types@1", "std/lint@1", "std/site@1"]
 
 writer: actor {{ Someone who keeps notes. }}
 
@@ -177,7 +177,7 @@ notes: feature(kept, writer) {
   }
 }
 
-docs {
+site {
   lenses = [user, contributor, explore]
 }
 `

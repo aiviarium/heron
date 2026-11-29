@@ -1,12 +1,9 @@
-// std/docs: how the docs generator is configured, from the Development
-// tools tab's "Styling and extending the docs": the theme, the layout each
-// section uses and the components each slot shows. A tree enters it once,
-// as `docs { … }`.
+// std/site: the site generator's configuration, page kinds and lenses. A tree enters it as `site { … }`.
 import = ["std/schema@1", "std/types@1", "std/doc@1", "std/grammar@1"]
 
-docs: package(version = "1.0", requires = ["std/doc@1"]) {
-  /// The docs generator's configuration.
-  site: kind {
+site: package(version = "1.0", requires = ["std/doc@1"]) {
+  /// The site generator's configuration.
+  config: kind {
     /// The theme package: `npm:<name>@<major>`, found in node_modules, or
     /// a folder such as "./theme". Its tokens, fonts, logo and CSS go in a
     /// `theme` layer after the built-in theme.
@@ -86,8 +83,8 @@ docs: package(version = "1.0", requires = ["std/doc@1"]) {
     path: String
   }
 
-  /// The docs of the tree, entered as `docs { … }`.
-  docs<export>: site
+  /// The site of the tree, entered as `site { … }`.
+  site<export>: config
 
   /// The layout the pages of some sections use: "docs", "api",
   /// "changelog" or "landing".
@@ -153,7 +150,7 @@ docs: package(version = "1.0", requires = ["std/doc@1"]) {
     /// Authored pages shown first.
     entry?: List(Ref(Any))
     /// How many levels of sections get pages of their own in the lens, in
-    /// place of the docs block's `depth`.
+    /// place of the site block's `depth`.
     depth?: Int
     /// The URL path segment the lens is served under; "" for the default.
     prefix: String
@@ -269,7 +266,7 @@ docs: package(version = "1.0", requires = ["std/doc@1"]) {
     accept(kind = svg_icon)
   }
 
-  /// The icons std/docs offers, from Lucide (ISC license, icons/LICENSE).
+  /// The icons std/site offers, from Lucide (ISC license, icons/LICENSE).
   lucide: icon_set {
     arrow_right_left: svg_icon { file = "./icons/arrow-right-left.svg" }
     bell: svg_icon { file = "./icons/bell.svg" }

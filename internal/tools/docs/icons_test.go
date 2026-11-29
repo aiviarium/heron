@@ -11,7 +11,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/resolve"
 )
 
-const iconTree = `import = ["std/doc@1", "std/docs@1"]
+const iconTree = `import = ["std/doc@1", "std/site@1"]
 
 @icon("compass")
 area: section {
@@ -53,7 +53,7 @@ func writeIconTree(t *testing.T, src string) string {
 	return filepath.Join(dir, "index.heron")
 }
 
-// An icon mark names an icon a package declares: std/docs's set, or the
+// An icon mark names an icon a package declares: std/site's set, or the
 // tree's own, which the checker reads from its SVG file.
 func TestIconsCheck(t *testing.T) {
 	entry := writeIconTree(t, strings.Replace(iconTree, `@icon("compass")`, `@icon("compas")`, 1)+"\nbroken: svg_icon { file = \"./nope.svg\" }\n")

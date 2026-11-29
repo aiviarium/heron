@@ -271,7 +271,7 @@ F: error(500) {
 // annotation that carries two of one group is an error, wherever they're
 // written, and flags of different groups or of none go together.
 func TestFlagGroupOnce(t *testing.T) {
-	got := messages(t, map[string]string{"index.heron": `import = ["std/types@1", "std/http@1", "std/docs@1"]
+	got := messages(t, map[string]string{"index.heron": `import = ["std/types@1", "std/http@1", "std/site@1"]
 
 who: actor<person, system> {{ Both. }}
 one<person>: actor<agent> {{ On the name and the kind. }}
@@ -286,7 +286,7 @@ store: api {
   @http<get, post>("/x")
   x(): op(String)
 }
-docs {
+site {
   area<tab, menu>(store)
 }
 `})

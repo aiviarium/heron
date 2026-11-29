@@ -172,7 +172,7 @@ func TestGeneratedExamples(t *testing.T) {
 				}
 				d := filepath.Join(dir, strings.ReplaceAll(form.file, ".", "_"))
 				os.MkdirAll(d, 0o755)
-				idx := "import = [\"std/doc@1\", \"std/docs@1\", \"std/grammar@1\", \"std/types@1\", \"std/schema@1\"]\n\n"
+				idx := "import = [\"std/doc@1\", \"std/site@1\", \"std/grammar@1\", \"std/types@1\", \"std/schema@1\"]\n\n"
 				if form.file == "index.heron" {
 					idx += form.src + "\n"
 				} else {

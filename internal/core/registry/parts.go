@@ -8,7 +8,7 @@ import (
 )
 
 // Transports and generation adapters are registered by the path of the
-// declaration they implement, such as "docs.site"; a later registration
+// declaration they implement, such as "site.config"; a later registration
 // under the same path replaces the earlier one.
 
 // Transport implements std/apis' Transport interface for an op's requests.
