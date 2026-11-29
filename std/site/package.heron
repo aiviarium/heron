@@ -20,6 +20,12 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
     /// folder without .html, as `language/apis/`, for a web server; "files",
     /// the default, writes flat .html files, which also open from disk.
     urls?: String
+    /// The absolute address the site's root is served at, as
+    /// "https://example.com/shop/": canonical links, og:url and the sitemap
+    /// use it.
+    url?: String
+    /// An image shown when a page is shared, relative to this file.
+    image?: String
     accept(kind = layout)
     accept(kind = slot)
     accept(kind = lens)

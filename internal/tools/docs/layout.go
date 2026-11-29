@@ -184,6 +184,7 @@ func (s *Site) document(p *Page, f *Fragment) string {
 	// The canvas takes the theme's scheme before the stylesheet arrives.
 	b.WriteString(`<meta name="color-scheme" content="dark light">`)
 	b.WriteString(`<title>` + esc(title) + `</title>`)
+	b.WriteString(s.headMeta(p, title))
 	b.WriteString(s.favicon())
 	b.WriteString(canvasStyle())
 	b.WriteString(themeScript)

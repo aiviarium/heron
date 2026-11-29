@@ -1,6 +1,7 @@
 package docs
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -26,6 +27,10 @@ type Config struct {
 	Depth int
 	// URLs is the docs block's urls: URLsClean or URLsFiles.
 	URLs string
+	// URL is the site block's url, ending in "/", or "".
+	URL string
+	// Image is the social image's path on disk, or "".
+	Image string
 	// Subject is the imported package the site presents, or nil.
 	Subject *resolve.Node
 	// Areas are the docs block's `area(…)` nodes, in the order written.
@@ -80,6 +85,14 @@ func (s *Site) readConfig() {
 			}
 		case c.Name == "urls" && c.Value != nil:
 			s.Config.URLs, _ = resolve.StringValue(c.Value.Syntax())
+		case c.Name == "url" && c.Value != nil:
+			if u, _ := resolve.StringValue(c.Value.Syntax()); u != "" {
+				s.Config.URL = strings.TrimSuffix(u, "/") + "/"
+			}
+		case c.Name == "image" && c.Value != nil && c.Decl.File != nil:
+			if p, _ := resolve.StringValue(c.Value.Syntax()); p != "" {
+				s.Config.Image = filepath.Join(c.Decl.File.ID.Dir(), p)
+			}
 		case c.Name == "subject" && c.Value != nil:
 			s.Config.Subject = s.refTarget(c.Value.Syntax(), c.Decl)
 		case c.Name == "depth" && c.Value != nil:

@@ -258,7 +258,7 @@ func (l *Lenses) Files() ([]File, error) {
 			out = append(out, f)
 		}
 	}
-	return out, nil
+	return append(out, l.crawlFiles()...), nil
 }
 
 // markTags are the titles of the lenses a mark names, as explore shows

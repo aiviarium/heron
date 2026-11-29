@@ -111,6 +111,13 @@ func (s *Site) files(withAssets bool) ([]File, error) {
 		for _, a := range s.Assets() {
 			out = append(out, File{Path: "_assets/" + a.Path, Content: a.Content})
 		}
+		if s.Config.Image != "" {
+			b, err := os.ReadFile(s.Config.Image)
+			if err != nil {
+				return nil, fmt.Errorf("site image: %w", err)
+			}
+			out = append(out, File{Path: s.imagePath(), Content: b})
+		}
 	}
 	return out, nil
 }

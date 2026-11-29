@@ -121,5 +121,5 @@ func relink(h, up string) string {
 // redirect is the page left at a flat file name, leading to its folder.
 func redirect(to string) []byte {
 	to = attr(to)
-	return []byte(`<!doctype html><meta charset="utf-8"><link rel="canonical" href="` + to + `"><meta http-equiv="refresh" content="0; url=` + to + `"><script>location.replace("` + to + `"+location.hash)</script><a href="` + to + `">` + to + `</a>`)
+	return []byte(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><link rel="canonical" href="` + to + `"><meta http-equiv="refresh" content="0; url=` + to + `"><script>location.replace("` + to + `"+location.hash)</script><a href="` + to + `">` + to + `</a>`)
 }
