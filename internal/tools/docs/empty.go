@@ -10,11 +10,11 @@ import (
 // and its col with it.
 
 var (
-	tableRe = regexp.MustCompile(`(?s)<table\b[^>]*>.*?</table>`)
-	rowRe   = regexp.MustCompile(`(?s)<tr\b[^>]*>.*?</tr>`)
-	cellRe  = regexp.MustCompile(`(?s)<(td|th)\b[^>]*>(.*?)</(?:td|th)>`)
-	colRe   = regexp.MustCompile(`<col\b[^>]*>`)
-	anyTagRe   = regexp.MustCompile(`<[^>]*>`)
+	tableRe  = regexp.MustCompile(`(?s)<table\b[^>]*>.*?</table>`)
+	rowRe    = regexp.MustCompile(`(?s)<tr\b[^>]*>.*?</tr>`)
+	cellRe   = regexp.MustCompile(`(?s)<(td|th)\b[^>]*>(.*?)</(?:td|th)>`)
+	colRe    = regexp.MustCompile(`<col\b[^>]*>`)
+	anyTagRe = regexp.MustCompile(`<[^>]*>`)
 )
 
 // dropEmptyColumns leaves out of every table in h the columns whose body
