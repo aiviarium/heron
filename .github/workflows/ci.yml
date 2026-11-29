@@ -5,7 +5,7 @@
 # scripts/spec-setup.sh reads it and runs `scripts/ci.sh <lane>`. The `ci`
 # job passes when every lane did: it's the status to require.
 #
-# The spec: aiviarium/heron-specs checked out at the commit heron.lock pins,
+# The spec: aiviarium/specs checked out at the commit heron.lock pins,
 # linked in through HERON_SPECS_DIR, so CI doesn't depend on the lock's tag
 # being on GitHub. Run it by hand with spec = install to take the lock-based
 # path instead (`heron run setup` fetches the pinned tag from git).
@@ -82,18 +82,18 @@ jobs:
       - name: The spec commit heron.lock pins
         id: lock
         run: |
-          line=$(grep '"github.com/aiviarium/heron-specs/heron"' heron/heron.lock)
+          line=$(grep '"github.com/aiviarium/specs/specifications/heron"' heron/heron.lock)
           commit=$(sed -E 's/.*commit = "([0-9a-f]{40})".*/\1/' <<<"$line")
-          [ ${#commit} = 40 ] || { echo "no commit for heron-specs in heron.lock" >&2; exit 1; }
+          [ ${#commit} = 40 ] || { echo "no commit for the spec in heron.lock" >&2; exit 1; }
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "heron-specs at $commit"
+          echo "aiviarium/specs at $commit"
           echo "playwright=$(node -p 'require("./heron/web/package.json").devDependencies.playwright')" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         if: inputs.spec != 'install'
         with:
-          repository: aiviarium/heron-specs
+          repository: aiviarium/specs
           ref: ${{ steps.lock.outputs.commit }}
-          path: heron-specs
+          path: specs
 
       # The Go build cache is the lane's own (see above), not setup-go's,
       # whose key never changes with the code.
@@ -200,7 +200,7 @@ jobs:
       - name: scripts/ci.sh ${{ matrix.lane }}
         working-directory: heron
         env:
-          HERON_SPECS_DIR: ${{ inputs.spec != 'install' && format('{0}/heron-specs/heron', github.workspace) || '' }}
+          HERON_SPECS_DIR: ${{ inputs.spec != 'install' && format('{0}/specs/specifications/heron', github.workspace) || '' }}
         run: scripts/ci.sh "$LANE"
 
       # The extension the vscode lane packaged, to install from the .vsix;

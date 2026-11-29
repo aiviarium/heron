@@ -122,8 +122,14 @@ func sortedKeys[V any](m map[string]V) []string {
 // the diagnostics index lists it by code with a link to its section.
 func TestDiagnosticsRender(t *testing.T) {
 	t.Parallel() // a session and site of its own; the slow tests run at once
-	s := site(t, entries["spec"])
-	n := s.Tree.Find("heron.language.core_format.conflicts.errors.declared_twice")
+	s := site(t, entries["site"])
+	// The spec is the site's import, so its nodes are its package's.
+	var n *resolve.Node
+	for _, p := range s.Tree.Imports {
+		if p.Tree != nil && n == nil {
+			n = p.Tree.Find("heron.language.core_format.conflicts.errors.declared_twice")
+		}
+	}
 	if n == nil {
 		t.Fatal("no declared_twice diagnostic")
 	}

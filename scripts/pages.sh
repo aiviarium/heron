@@ -11,7 +11,7 @@
 #
 # The root is the spec heron.lock pins, the latest. Each spec version that a
 # release of heron implements also gets its build under v/<version>/: the
-# spec at its tag in heron-specs, so the version switch can open the docs of
+# spec at its tag in the specs repository, so the version switch can open the docs of
 # the release a reader uses. The releases are heron's published GitHub
 # releases (gh), or the v*+build* tags of the repository without gh;
 # HERON_PAGES_RELEASES lists them instead, as "0.6.0+build1 0.7.0+build1",
@@ -33,9 +33,9 @@ out=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
 root=$PWD
 heron_repo=https://github.com/aiviarium/heron
-specs_repo=https://github.com/aiviarium/heron-specs
+specs_repo=https://github.com/aiviarium/specs
 
-spec=$(go run ./internal/core/fixtures/specdir)
+spec=$(go run ./internal/core/fixtures/specdir -docs)
 bin=$root/.heron/bin
 mkdir -p "$bin"
 go build -o "$bin/heron" ./cmd/heron
@@ -80,16 +80,23 @@ for v in "${order[@]}"; do
   fi
   rm -rf "$dir/.heron"
   src=$work/spec-$v
-  git clone -q --depth 1 --branch "v$v" "$specs_repo" "$src" 2>/dev/null ||
-    { echo "pages: heron-specs has no tag v$v, which heron ${newest[$v]} implements" >&2; exit 1; }
+  # The docs package's own tag, or the repository's from before the specs
+  # and their docs had folders of their own.
+  if git clone -q --depth 1 --branch "docs/heron/v$v" "$specs_repo" "$src" 2>/dev/null; then
+    entry=$src/docs/heron
+  elif git clone -q --depth 1 --branch "v$v" "$specs_repo" "$src" 2>/dev/null; then
+    entry=$src/heron
+  else
+    echo "pages: the specs repository has no tag docs/heron/v$v or v$v, which heron ${newest[$v]} implements" >&2; exit 1
+  fi
   mkdir -p "$dir"
-  if ! (cd "$dir" && "$bin/heron" generate --entry "$src/heron" docs >/dev/null 2>"$dir.log"); then
+  if ! (cd "$dir" && "$bin/heron" generate --entry "$entry" docs >/dev/null 2>"$dir.log"); then
     echo "pages: this heron can't generate the spec $v ($(head -1 "$dir.log")); generating it with heron ${newest[$v]}"
     h=$work/heron-${newest[$v]}
     git clone -q --depth 1 --branch "v${newest[$v]}" "$heron_repo" "$h"
     (cd "$h" && go build -o "$h/bin/heron" ./cmd/heron)
     rm -rf "$dir/.heron"
-    (cd "$dir" && "$h/bin/heron" generate --entry "$src/heron" docs >/dev/null)
+    (cd "$dir" && "$h/bin/heron" generate --entry "$entry" docs >/dev/null)
   fi
   mkdir -p "$work/.heron/docs/v"
   cp -r "$dir/.heron/docs" "$work/.heron/docs/v/$v"

@@ -79,7 +79,7 @@ fi
 # Heron's own spec, the package this repository imports, as the language's
 # documentation site.
 if want spec; then
-  spec=$(go run ./internal/core/fixtures/specdir)
+  spec=$(go run ./internal/core/fixtures/specdir -docs)
   mkdir -p "$tmp/spec"
   (cd "$tmp/spec" && "$tmp/heron" generate --entry "$spec" docs >/dev/null)
   test -f "$tmp/spec/.heron/docs/index.html"

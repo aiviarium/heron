@@ -14,9 +14,9 @@ func TestVersionMatchesSpec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`"github.com/aiviarium/heron-specs/heron" = \{ version = "([^"]+)"`).FindStringSubmatch(string(src))
+	m := regexp.MustCompile(`"github.com/aiviarium/specs/specifications/heron" = \{ version = "([^"]+)"`).FindStringSubmatch(string(src))
 	if m == nil {
-		t.Fatal("heron.lock pins no heron-specs version")
+		t.Fatal("heron.lock pins no version of the spec")
 	}
 	if Spec() != m[1] || !strings.HasPrefix(Version, m[1]+"+") {
 		t.Errorf("Version %q and Spec %q; heron.lock pins the spec at %q", Version, Spec(), m[1])

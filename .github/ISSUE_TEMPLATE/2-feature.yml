@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Read [CONTRIBUTING.md](https://github.com/aiviarium/heron/blob/main/.github/CONTRIBUTING.md) first. Heron builds only what its spec states, so a new behaviour of the language, a command or a standard package is decided in [heron-specs](https://github.com/aiviarium/heron-specs/issues) before it's built here. Keep one issue to one change. If heron does this already but could do it better, use **Improvement**.
+        Read [CONTRIBUTING.md](https://github.com/aiviarium/heron/blob/main/.github/CONTRIBUTING.md) first. Heron builds only what its spec states, so a new behaviour of the language, a command or a standard package is decided in [aiviarium/specs](https://github.com/aiviarium/specs/issues) before it's built here. Keep one issue to one change. If heron does this already but could do it better, use **Improvement**.
   - type: textarea
     id: problem
     attributes:

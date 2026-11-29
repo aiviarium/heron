@@ -1,20 +1,22 @@
 // The Heron implementation's tree: the spec it implements, imported as a
-// sealed package from aiviarium/heron-specs at the version heron.lock pins,
-// and the repository as its root project. Nothing here amends the spec;
-// `heron run setup` installs it before the tree checks. The spec imports
-// the authoring guide it adopts from the folder beside its own, so the
-// guide's package is installed beside it too: importing it adds nothing.
+// sealed package from aiviarium/specs at the version heron.lock pins, its
+// docs package, the site's tree, whose examples the tests run too, and the
+// repository as its root project. Nothing here amends the spec;
+// `heron run setup` installs them before the tree checks. The spec imports
+// the authoring guide it adopts from the folder beside its own, and the docs
+// package the spec from its folder, so each is installed beside the other.
 import = [
   "std/impl@1",
-  "git+https://github.com/aiviarium/heron-specs//heron@v0",
-  "git+https://github.com/aiviarium/heron-specs//authoring@v0",
+  "git+https://github.com/aiviarium/specs//specifications/heron@v0",
+  "git+https://github.com/aiviarium/specs//specifications/authoring@v0",
+  "git+https://github.com/aiviarium/specs//docs/heron@v0",
 ]
 
 project(".") {
   implements = [heron]
 
   /// Installs the spec package heron.lock pins (all pins move to the newest
-  /// v0 tag with --update) and writes the generated files. For local work
+  /// v0 tag of each package's folder with --update) and writes the generated files. For local work
   /// against a sibling checkout of the spec, scripts/spec-setup.sh links
   /// the checkout HERON_SPECS_DIR names in its place instead.
   setup(update: Bool = false): task do {

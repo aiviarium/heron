@@ -1,5 +1,6 @@
 // Package fixtures reads the parser and checker fixtures from the spec
-// package's example nodes. The spec, imported from aiviarium/heron-specs,
+// package's example nodes, and its docs package's. Both, imported from
+// aiviarium/specs,
 // is their only source: every fenced code block in the `|` lines of a
 // `name: example { … }` node is one fixture, keyed by the node's path, so
 // changing an example changes what the implementation is tested against.
@@ -101,11 +102,17 @@ func (b Block) TemplateName() string {
 
 // SpecPackage is the name the spec package is installed under in
 // .heron/packages/, after its git import
-// "git+https://github.com/aiviarium/heron-specs//heron@v0".
-const SpecPackage = "github.com/aiviarium/heron-specs/heron"
+// "git+https://github.com/aiviarium/specs//specifications/heron@v0".
+const SpecPackage = "github.com/aiviarium/specs/specifications/heron"
+
+// DocsPackage is the name of the spec's docs package, the site's tree, which
+// holds the pages to learn Heron from and imports the spec from the folder
+// SpecPackage is installed in.
+const DocsPackage = "github.com/aiviarium/specs/docs/heron"
 
 // SpecDirEnv names the variable that points at a checkout of the spec
-// package, such as ../heron-specs/heron, in place of the installed one.
+// package, such as ../specs/specifications/heron, in place of the installed
+// one. The docs package is read from docs/heron in the same checkout.
 const SpecDirEnv = "HERON_SPECS_DIR"
 
 // SpecDir is the folder of the spec package for the repository at root:
@@ -116,14 +123,37 @@ func SpecDir(root string) (string, error) {
 	if d == "" {
 		d = filepath.Join(root, filepath.FromSlash(resolve.PackagesDir), filepath.FromSlash(SpecPackage))
 	}
+	return packageDir(d, "spec")
+}
+
+// DocsDir is the folder of the docs package: docs/heron beside the
+// specifications folder $HERON_SPECS_DIR is in, or the installed one.
+func DocsDir(root string) (string, error) {
+	d := filepath.Join(root, filepath.FromSlash(resolve.PackagesDir), filepath.FromSlash(DocsPackage))
+	if e := os.Getenv(SpecDirEnv); e != "" {
+		d = filepath.Join(e, "..", "..", "docs", "heron")
+	}
+	return packageDir(d, "docs")
+}
+
+func packageDir(d, what string) (string, error) {
 	if _, err := os.Stat(filepath.Join(d, "index.heron")); err != nil {
-		return "", fmt.Errorf("the spec package isn't at %s: run scripts/spec-setup.sh, which runs heron run setup or links $%s, a checkout such as ../heron-specs/heron", d, SpecDirEnv)
+		return "", fmt.Errorf("the %s package isn't at %s: run scripts/spec-setup.sh, which runs heron run setup or links $%s, a checkout such as ../specs/specifications/heron", what, d, SpecDirEnv)
 	}
 	abs, err := filepath.Abs(d)
 	if err != nil {
 		return "", err
 	}
 	return filepath.EvalSymlinks(abs)
+}
+
+// DocsEntry is the docs package's index.heron, the site's entry point.
+func DocsEntry(root string) (string, error) {
+	d, err := DocsDir(root)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(d, "index.heron"), nil
 }
 
 // SpecEntry is the spec package's index.heron, which its tree checks from.
@@ -136,11 +166,15 @@ func SpecEntry(root string) (string, error) {
 }
 
 // Load reads the fixtures of the repository at root: the code blocks of
-// the spec package's example nodes, by key, each in the mode
+// the example nodes of the spec package and of its docs package, by key, each in the mode
 // fixtures/modes.txt gives it or else its fence's default. A modes entry
 // that names no block is an error.
 func Load(root string) ([]Block, error) {
-	dir, err := SpecDir(root)
+	spec, err := SpecDir(root)
+	if err != nil {
+		return nil, err
+	}
+	docs, err := DocsDir(root)
 	if err != nil {
 		return nil, err
 	}
@@ -149,10 +183,15 @@ func Load(root string) ([]Block, error) {
 	if err != nil {
 		return nil, err
 	}
-	blocks, err := FromPackage(dir)
-	if err != nil {
-		return nil, err
+	var blocks []Block
+	for _, dir := range []string{spec, docs} {
+		b, err := FromPackage(dir)
+		if err != nil {
+			return nil, err
+		}
+		blocks = append(blocks, b...)
 	}
+	sort.SliceStable(blocks, func(i, j int) bool { return blocks[i].Key() < blocks[j].Key() })
 	used := map[string]bool{}
 	for i := range blocks {
 		b := &blocks[i]

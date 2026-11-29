@@ -12,7 +12,7 @@ same diagnostics while you edit.
 
 This repository holds the `heron` binary, its standard packages, the docs theme and the VS
 Code extension. What Heron does is specified apart from it, in Heron, in
-[aiviarium/heron-specs](https://github.com/aiviarium/heron-specs).
+[aiviarium/specs](https://github.com/aiviarium/specs).
 
 Heron is at 0.x. A release can still change the language and the standard packages in ways
 that make a tree that checked before fail, so pin the release a project uses.
@@ -71,9 +71,9 @@ The documentation is at [aiviarium.github.io/heron](https://aiviarium.github.io/
 site Heron builds from its own spec. The version switch at the top opens the docs of a
 release.
 
-- [Getting started](https://aiviarium.github.io/heron/heron.learn.getting_started.html)
+- [Getting started](https://aiviarium.github.io/heron/heron_docs.learn.getting_started.html)
   installs `heron` and builds a first tree and its site.
-- [How-to guides](https://aiviarium.github.io/heron/heron.learn.howtos.html) take one task
+- [How-to guides](https://aiviarium.github.io/heron/heron_docs.learn.howtos.html) take one task
   each, from installing to giving agents the spec.
 - [Language](https://aiviarium.github.io/heron/heron.language.html) is the reference for the
   format, schemas, markup, data, APIs, specifications and scripting.
@@ -87,7 +87,7 @@ release.
 ## Contributing and security
 
 [CONTRIBUTING.md](.github/CONTRIBUTING.md) says how Heron is built from its spec and how
-changes get in. A change to what Heron does starts in heron-specs, and a pull request starts
+changes get in. A change to what Heron does starts in aiviarium/specs, and a pull request starts
 with an issue. [SECURITY.md](.github/SECURITY.md) says what `heron` runs and how to report a
 vulnerability.
 

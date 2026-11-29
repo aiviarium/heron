@@ -1,7 +1,8 @@
 // Command specdir prints the folder of the spec package the repository
 // reads: $HERON_SPECS_DIR, or the one installed under .heron/packages/.
+// With -docs, the folder of its docs package, the site's tree.
 //
-//	go run ./internal/core/fixtures/specdir [-root DIR]
+//	go run ./internal/core/fixtures/specdir [-root DIR] [-docs]
 package main
 
 import (
@@ -14,8 +15,13 @@ import (
 
 func main() {
 	root := flag.String("root", ".", "repository root")
+	docs := flag.Bool("docs", false, "print the docs package's folder")
 	flag.Parse()
-	d, err := fixtures.SpecDir(*root)
+	dir := fixtures.SpecDir
+	if *docs {
+		dir = fixtures.DocsDir
+	}
+	d, err := dir(*root)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

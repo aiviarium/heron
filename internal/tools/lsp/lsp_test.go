@@ -118,7 +118,7 @@ func spellings(t *testing.T, path, link, linkTarget string) []string {
 
 // specSet is the spec package as the repository installs it, under
 // .heron/packages/ (scripts/spec-setup.sh puts it there).
-const specSet = ".heron/packages/github.com/aiviarium/heron-specs/heron"
+const specSet = ".heron/packages/github.com/aiviarium/specs/specifications/heron"
 
 // Every file of the sample repository and of the spec package opens with zero
 // diagnostics, whatever URI spelling and order reach it, through an entry
