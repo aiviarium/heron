@@ -1,0 +1,141 @@
+# A release of heron, on pushing its tag v<version> (scripts/release.sh makes
+# it): the version heron reports, internal/core/version's Version, must be
+# the tag's, and heron.lock must pin the spec at a released tag, not a branch.
+#
+# Then the whole check runs on the tagged commit, as CI (ci.yml), with the
+# spec installed the way a user's project installs it, from heron.lock;
+# scripts/dist.sh builds the archives for every platform; and the GitHub
+# release v<version> is published with them, SHA256SUMS and the VS Code
+# extension the check packaged (heron.vsix). scripts/install.sh installs from
+# the latest release's assets. A version with a pre-release part, as
+# 0.7.0-rc.1+build1, is published as a pre-release, which `latest` skips.
+#
+# Run it by hand (workflow_dispatch) to rehearse a release on any branch: it
+# checks, builds and uploads the archives as the run's `dist` artifact, and
+# publishes nothing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The version, the tag and the spec pin agree
+        id: version
+        env:
+          PUBLISH: ${{ github.event_name == 'push' }}
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          version=$(sed -n 's/^var Version = "\(.*\)"$/\1/p' internal/core/version/version.go)
+          [ -n "$version" ] || fail "no Version in internal/core/version/version.go"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case ${version%%+*} in *-*) pre=true ;; *) pre=false ;; esac
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+          echo "heron $version (pre-release: $pre)"
+
+          ref=$(grep '"github.com/aiviarium/heron-specs/heron"' heron.lock | sed -E 's/.*ref = "([^"]*)".*/\1/')
+          echo "heron.lock pins the spec at $ref"
+          if ! [[ $ref =~ ^v[0-9] ]]; then
+            msg="heron.lock pins the spec at '$ref', not a released tag: tag heron-specs, then scripts/spec-setup.sh --update"
+            [ "$PUBLISH" = true ] && fail "$msg"
+            echo "::warning::$msg"
+          fi
+
+          if [ "$PUBLISH" = true ]; then
+            [ "$GITHUB_REF_NAME" = "v$version" ] || fail "the tag is $GITHUB_REF_NAME, but heron reports $version: the tag must be v$version"
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || fail "$GITHUB_REF_NAME isn't on main"
+          fi
+
+  check:
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+    with:
+      spec: install
+
+  build:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: scripts/dist.sh
+        run: scripts/dist.sh dist
+      - name: The linux/amd64 binary reports the version and checks a tree
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          tar -C "$RUNNER_TEMP" -xzf dist/heron-linux-amd64.tar.gz
+          heron=$RUNNER_TEMP/heron-linux-amd64/heron
+          "$heron" version
+          [ "$("$heron" version | head -1)" = "heron $VERSION" ] || { echo "::error::the binary doesn't report heron $VERSION"; exit 1; }
+          case "$("$heron" version | sed -n 's/^commit //p')" in *-dirty | unknown) echo "::error::the binary's commit isn't clean"; exit 1 ;; esac
+          mkdir "$RUNNER_TEMP/tree" && cd "$RUNNER_TEMP/tree"
+          printf 'import = ["std/doc@1"]\n\nhello: section {\n  | Installed from a release.\n}\n' > index.heron
+          "$heron" check
+      - uses: actions/upload-artifact@v5
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [verify, check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: dist
+          path: dist
+      - uses: actions/download-artifact@v5
+        with:
+          name: heron-vsix
+          path: dist
+      - name: The GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        run: |
+          cat > notes.md <<EOF
+          Heron $VERSION, implementing the Heron spec ${VERSION%%+*}.
+
+          Install on Linux or macOS:
+
+          \`\`\`sh
+          curl -fsSL https://raw.githubusercontent.com/$GH_REPO/main/scripts/install.sh | HERON_VERSION=$VERSION sh
+          \`\`\`
+
+          or take the archive for your platform below and check it against \`SHA256SUMS\`.
+          The VS Code extension is \`heron.vsix\`: \`code --install-extension heron.vsix\`.
+          EOF
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --verify-tag --title "Heron $VERSION" --notes-file notes.md --generate-notes "${flags[@]}"
