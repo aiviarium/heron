@@ -8,10 +8,10 @@ import (
 	"github.com/aiviarium/heron/internal/core/resolve"
 )
 
-// Config is what a tree's `docs { … }` block (std/docs) sets: the theme,
+// Config is what a tree's `site { … }` block (std/site) sets: the theme,
 // the layout of each section, and the slots.
 type Config struct {
-	// Node is the docs node, or nil when the tree doesn't import std/docs.
+	// Node is the docs node, or nil when the tree doesn't import std/site.
 	Node *resolve.Node
 	// Theme is the theme package as written, such as
 	// "npm:@acme/heron-theme@2" or "./theme".
@@ -66,8 +66,8 @@ var pageSlots = map[string]bool{"header": true, "sidebar": true, "before": true,
 // readConfig reads the docs node of a tree.
 func (s *Site) readConfig() {
 	s.Config = Config{Layouts: map[*resolve.Node]string{}, Depth: 2}
-	d := s.Tree.Root.Child("docs")
-	if d == nil || s.kindPath(d) != "docs.site" {
+	d := s.Tree.Root.Child("site")
+	if d == nil || s.kindPath(d) != "site.config" {
 		return
 	}
 	s.Config.Node = d
@@ -86,7 +86,7 @@ func (s *Site) readConfig() {
 			if v, err := strconv.Atoi(strings.TrimSpace(c.Value.Syntax().Text())); err == nil && v > 0 {
 				s.Config.Depth = v
 			}
-		case s.kindPath(c) == "docs.layout":
+		case s.kindPath(c) == "site.layout":
 			name, _ := argString(kindArgs(c), 0, "name")
 			l := layoutNames[name]
 			if l == "" {
@@ -105,7 +105,7 @@ func (s *Site) readConfig() {
 					s.Config.Layouts[t] = l
 				}
 			}
-		case s.kindPath(c) == "docs.area":
+		case s.kindPath(c) == "site.area":
 			e := namedArg(kindArgs(c), "node")
 			if e == nil {
 				e = positionalArg(kindArgs(c), 0)
@@ -116,7 +116,7 @@ func (s *Site) readConfig() {
 			if t := s.refTarget(e.Syntax(), c.Decl); t != nil {
 				s.Config.Areas = append(s.Config.Areas, &AreaDecl{Node: t, Menu: hasFlagName(kindFlags(c), "menu")})
 			}
-		case s.kindPath(c) == "docs.slot":
+		case s.kindPath(c) == "site.slot":
 			args := kindArgs(c)
 			name, _ := argString(args, 0, "name")
 			sl := &Slot{Name: name, Node: c}

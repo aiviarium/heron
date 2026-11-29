@@ -12,7 +12,7 @@ import (
 // and a quoted reference that names nothing are reported; and an
 // unquoted value is a syntax error that keeps the element.
 func TestElementsCheck(t *testing.T) {
-	_, ds := checkDir(t, map[string]string{"index.heron": `import = ["std/doc@1", "std/docs@1"]
+	_, ds := checkDir(t, map[string]string{"index.heron": `import = ["std/doc@1", "std/site@1"]
 
 people: section {
   desk: actor<system> {{ The console. }}

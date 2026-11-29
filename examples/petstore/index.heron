@@ -8,7 +8,7 @@ import = [
   "std/process@1",
   "std/json@1",
   "std/impl@1",
-  "std/docs@1",
+  "std/site@1",
   "std/lint@1",
 ]
 
@@ -47,7 +47,7 @@ petstore {
 // How the docs are generated, as the Development tools tab's Styling
 // shows: the store api in the reference's layout, the orders as a landing
 // page, and a word in every page's sidebar and after every rule.
-docs {
+site {
   layout("api") {
     sections = [store]
   }

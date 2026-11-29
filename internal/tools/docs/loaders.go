@@ -16,7 +16,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/types"
 )
 
-// Release is one entry of the releases page, as std/docs' Release.
+// Release is one entry of the releases page, as std/site' Release.
 type Release struct {
 	Version string `json:"version"`
 	Date    string `json:"date,omitempty"`
@@ -49,7 +49,7 @@ const loadersCache = ".heron/cache/docs-loaders.json"
 // heron serve reads it instead of running the loaders on every edit.
 func RunLoaders(ctx context.Context, tree *resolve.Tree, c *types.Checker, r *registry.Registry, dir string) (Loaded, []string, error) {
 	var out Loaded
-	d := tree.Root.Child("docs")
+	d := tree.Root.Child("site")
 	if d == nil {
 		return out, nil, nil
 	}

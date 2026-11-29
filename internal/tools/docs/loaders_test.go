@@ -55,14 +55,14 @@ func TestLoaders(t *testing.T) {
 	os.RemoveAll(filepath.Join(filepath.Dir(splitEntry), ".heron"))
 }
 
-const failingLoader = `import = ["std/types@1", "std/docs@1", "std/process@1"]
+const failingLoader = `import = ["std/types@1", "std/site@1", "std/process@1"]
 
 shell_versions: func(List(String)) do {
   let p = run("sh", args = ["-c", "echo 9.9"])
   return [p.stdout]
 }
 
-docs {
+site {
   versions = shell_versions
 }
 `

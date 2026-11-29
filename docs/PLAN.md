@@ -456,13 +456,13 @@ s.DataJS()                        // the search index, hover cards and island st
   (`--entry` picks the tree); released builds live under
   `.heron/docs/v/<version>/` and `versions.json` lists them for the switch.
 
-### Styling and extending the docs (`std/docs`)
+### Styling and extending the docs (`std/site`)
 
-A tree imports `std/docs@1` and writes the Styling tab's block; `s.Config`
-holds what it set (the spec package's `language/std/docs.heron` and `tools/docs.heron`):
+A tree imports `std/site@1` and writes the Styling tab's block; `s.Config`
+holds what it set (the spec package's `language/std/site.heron` and `tools/docs.heron`):
 
 ```text
-docs {
+site {
   theme = "npm:@acme/heron-theme@2"     // or a folder, "./theme"
   layout("landing") { sections = [guide] }   // docs | api | changelog | landing
   slot("header") { status(level = 1) {{ Beta }} }  // header | sidebar | before | after

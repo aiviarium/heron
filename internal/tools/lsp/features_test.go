@@ -456,7 +456,7 @@ refunds: section {
 // a hover shows the icon's picture.
 func TestIconCompletionAndHover(t *testing.T) {
 	f := newFixture(t)
-	src := strings.Replace(indexSrc, `import = ["std/doc@1", "std/types@1"]`, `import = ["std/doc@1", "std/types@1", "std/docs@1"]`, 1)
+	src := strings.Replace(indexSrc, `import = ["std/doc@1", "std/types@1"]`, `import = ["std/doc@1", "std/types@1", "std/site@1"]`, 1)
 	src = strings.Replace(src, "guide: section {", "@icon(\"book-o\")\nguide: section {", 1)
 	f.c.Replace(f.indexURI, src)
 	l := complete(t, f.c, f.indexURI, lsptest.At(src, `"book-o"`, 0, 7), "")

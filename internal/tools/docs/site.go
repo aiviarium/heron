@@ -120,7 +120,7 @@ type Site struct {
 	Tree    *resolve.Tree
 	Checker *types.Checker
 	Opts    Options
-	// Config is what the tree's `docs { … }` block sets.
+	// Config is what the tree's `site { … }` block sets.
 	Config Config
 	// Theme is the theme package the docs block names, if it loaded;
 	// ThemeErr says why it didn't.

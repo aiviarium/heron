@@ -96,4 +96,4 @@ vulnerability.
 Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or the
 [MIT license](LICENSE-MIT), at your option. Contributions are licensed the same way.
 
-The icons under [`std/docs/icons`](std/docs/icons) are from [Lucide](https://lucide.dev), under its ISC license.
+The icons under [`std/site/icons`](std/site/icons) are from [Lucide](https://lucide.dev), under its ISC license.

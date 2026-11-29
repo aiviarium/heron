@@ -118,7 +118,7 @@ generate docs` on the package, every link and island, `scripts/e2e-docs.sh`)
 is proven from stage 1–2 on.
 
 Gap: the standard packages are embedded as one set, so the unit-1 binary
-still carries unit 2's `std/lint` and `std/docs` sources. They check, and
+still carries unit 2's `std/lint` and `std/site` sources. They check, and
 the spec package can import `std/lint`, but without unit 2 no prose provider runs, so
 `heron lint` at stage 1 is the core lints only.
 

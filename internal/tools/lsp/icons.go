@@ -82,7 +82,7 @@ func declaredIn(ic *icon.Icon) string {
 	}
 	id := string(ic.Node.Decl.File.ID)
 	if strings.HasPrefix(id, "std:") {
-		return ", from std/docs"
+		return ", from std/site"
 	}
 	return ""
 }

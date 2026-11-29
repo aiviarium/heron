@@ -13,7 +13,7 @@ import (
 // and data.js the ones search shows, and no other.
 
 // The theme's own icons: one per callout, the same on every site, by the
-// names std/docs's set gives them.
+// names std/site's set gives them.
 var themeIcons = map[string]string{
 	"note":    "info",
 	"tip":     "lightbulb",

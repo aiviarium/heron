@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const homeSrc = `import = ["std/doc@1", "std/docs@1"]
+const homeSrc = `import = ["std/doc@1", "std/site@1"]
 
 /// The first line of a doc comment
 /// and its second line.
@@ -17,7 +17,7 @@ overview: section {
   | Hello.
 }
 
-docs {
+site {
   depth = 3
 }
 `
@@ -38,7 +38,7 @@ func TestHomeAndDocComments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{`data-kind="docs.site"`, "Depth"} {
+	for _, bad := range []string{`data-kind="site.config"`, "Depth"} {
 		if strings.Contains(home.HTML, bad) {
 			t.Errorf("the home page shows the docs block (%s):\n%s", bad, home.HTML)
 		}

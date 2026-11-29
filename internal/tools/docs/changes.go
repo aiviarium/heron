@@ -15,7 +15,7 @@ import (
 )
 
 // Change is one node that differs between two versions of a tree, as
-// std/docs' Change.
+// std/site' Change.
 type Change struct {
 	Change string `json:"change"` // "added", "removed" or "changed"
 	Path   string `json:"path"`
@@ -98,14 +98,14 @@ func signatures(res *check.Result) map[string]signature {
 	return out
 }
 
-// registerChanges backs std/docs' changes(from, to): the changes between
+// registerChanges backs std/site' changes(from, to): the changes between
 // the trees at two entry points, each a file or a folder's index.heron, a
 // relative one from the project's root, read with the run's permissions.
 func registerChanges(r *registry.Registry) {
-	r.MustAddFunc(registry.Func{Name: "docs.changes", Summary: "the changes between two versions of a tree", Call: func(ctx context.Context, c *registry.FuncCall) (any, error) {
+	r.MustAddFunc(registry.Func{Name: "site.changes", Summary: "the changes between two versions of a tree", Call: func(ctx context.Context, c *registry.FuncCall) (any, error) {
 		m := eval.MachineOf(ctx)
 		if m == nil {
-			return nil, fmt.Errorf("docs.changes: called outside a run")
+			return nil, fmt.Errorf("site.changes: called outside a run")
 		}
 		load := func(arg string) (*check.Result, error) {
 			p, _ := c.Args[arg].(string)

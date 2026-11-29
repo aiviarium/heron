@@ -1,4 +1,4 @@
-// Package icon is the Go side of icons: std/docs's `svg_icon` nodes, the
+// Package icon is the Go side of icons: std/site's `svg_icon` nodes, the
 // `@icon("name")` marks on nodes and kinds, and the checks on them. The
 // checker, the docs generator and the language server read the same
 // model, so a name the checker accepts is one the docs can draw.
@@ -26,7 +26,7 @@ import (
 
 // The std declarations the model reads.
 const (
-	KindIcon = "docs.svg_icon"
+	KindIcon = "site.svg_icon"
 )
 
 // Icon is an icon a package declares.
@@ -312,7 +312,7 @@ func Check(t *resolve.Tree, c *types.Checker) diag.List {
 		if near := Nearest(set.Names(), name, 3); len(near) > 0 {
 			hint = "; did you mean " + strings.Join(near, ", ") + "?"
 		} else if len(set.byName) == 0 {
-			hint = "; no package the tree imports declares icons: import std/docs for its set"
+			hint = "; no package the tree imports declares icons: import std/site for its set"
 		}
 		errAt(&ds, site, "icon", "no icon %s%s", name, hint)
 	})
