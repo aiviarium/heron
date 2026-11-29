@@ -83,9 +83,10 @@ func PinGitImports(ctx context.Context, root string, imports []resolve.GitImport
 		// A pin at a version tag holds for the import's major version; one
 		// at a branch, as before a package's first release, holds by its
 		// commit.
-		major, tagged := resolve.TagMajor(pin.Ref)
+		at := folderVersion(g.Path, pin.Ref)
+		major, tagged := resolve.TagMajor(at)
 		holds := ok && pin.URL == g.URL && pin.Path == g.Path && pin.Commit != "" &&
-			(pin.Ref == g.Ref || g.Ref == "" && (!tagged || major == g.Major))
+			(at == g.Ref || g.Ref == "" && (!tagged || major == g.Major))
 		if holds && (!update || g.Ref != "") {
 			continue
 		}
@@ -220,7 +221,10 @@ func DirChecksum(dir string) (string, error) {
 }
 
 // resolveTag finds the tag an import names, or the newest tag of its major
-// version, and the commit the tag points at.
+// version, and the commit the tag points at. A repository that versions its
+// folders on their own tags each with the folder's path, as
+// "specifications/heron/v0.7.0": the folder's own tags are used, and the
+// plain ones, as "v0.6.0", where it has none of that major.
 func resolveTag(ctx context.Context, root string, g resolve.GitImport, git Git) (tag, commit string, err error) {
 	out, err := git(ctx, root, "ls-remote", "--tags", g.URL)
 	if err != nil {
@@ -239,26 +243,56 @@ func resolveTag(ctx context.Context, root string, g resolve.GitImport, git Git) 
 			commits[name] = f[0]
 		}
 	}
+	prefix := ""
+	if g.Path != "" {
+		prefix = g.Path + "/"
+	}
 	if g.Ref != "" {
-		if c, ok := commits[g.Ref]; ok {
-			return g.Ref, c, nil
+		for _, name := range []string{prefix + g.Ref, g.Ref} {
+			if c, ok := commits[name]; ok {
+				return name, c, nil
+			}
 		}
 		return "", "", fmt.Errorf("%s has no tag %s", g.URL, g.Ref)
 	}
-	var best []int
-	for name := range commits {
-		if m, ok := resolve.TagMajor(name); !ok || m != g.Major {
-			continue
+	newest := func(own bool) (tag string) {
+		var best []int
+		for name := range commits {
+			v := name
+			if own {
+				var ok bool
+				if v, ok = strings.CutPrefix(name, prefix); !ok || prefix == "" {
+					continue
+				}
+			}
+			if m, ok := resolve.TagMajor(v); !ok || m != g.Major {
+				continue
+			}
+			n := versionNumbers(v)
+			if best == nil || newer(n, best) || equal(n, best) && name > tag {
+				best, tag = n, name
+			}
 		}
-		v := versionNumbers(name)
-		if best == nil || newer(v, best) || equal(v, best) && name > tag {
-			best, tag = v, name
-		}
+		return tag
+	}
+	if tag = newest(true); tag == "" {
+		tag = newest(false)
 	}
 	if tag == "" {
-		return "", "", fmt.Errorf("%s has no tag of version %d, as v%d.0.0", g.URL, g.Major, g.Major)
+		return "", "", fmt.Errorf("%s has no tag of version %d, as %sv%d.0.0", g.URL, g.Major, prefix, g.Major)
 	}
 	return tag, commits[tag], nil
+}
+
+// folderVersion is a tag without the folder's path it starts with, as
+// "v0.7.0" for "specifications/heron/v0.7.0".
+func folderVersion(path, tag string) string {
+	if path != "" {
+		if v, ok := strings.CutPrefix(tag, path+"/"); ok {
+			return v
+		}
+	}
+	return tag
 }
 
 func versionNumbers(tag string) []int {
