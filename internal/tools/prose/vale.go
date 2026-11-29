@@ -53,12 +53,16 @@ type ValeConfig struct {
 	// StylesPath and Vocab come from the .vale.ini.
 	StylesPath string
 	Vocab      []string
+	// runKey is key's value for this run, once computed.
+	runKey string
 }
 
 // Binary finds the Vale binary: HERON_VALE, then PATH, then the Go bin
-// directory `go install` puts it in.
+// directory `go install` puts it in. HERON_VALE=off turns Vale off.
 func Binary() string {
-	if p := os.Getenv("HERON_VALE"); p != "" {
+	if p := os.Getenv("HERON_VALE"); p == "off" {
+		return ""
+	} else if p != "" {
 		return p
 	}
 	if p, err := exec.LookPath("vale"); err == nil {
@@ -173,7 +177,7 @@ func (c *ValeConfig) readIni() {
 // accepting a word re-lints.
 func (c *ValeConfig) key(bin string) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00%s\x00%s\x00%v\x00", bin, c.Config, c.MinLevel, c.Skip)
+	fmt.Fprintf(h, "%s\x00%s\x00%s\x00%v\x00%s\x00", bin, c.Config, c.MinLevel, c.Skip, builtinKey())
 	if b, err := os.ReadFile(c.Config); err == nil {
 		h.Write(b)
 	}
@@ -202,7 +206,8 @@ func prepareVale(in any) (string, func([]*registry.ProseRegion) []registry.Prose
 	if cfg == nil || bin == "" {
 		return "", nil
 	}
-	return cfg.key(bin), func(regions []*registry.ProseRegion) []registry.ProseFinding {
+	cfg.runKey = cfg.key(bin)
+	return cfg.runKey, func(regions []*registry.ProseRegion) []registry.ProseFinding {
 		return runVale(bin, cfg, regions)
 	}
 }
@@ -380,7 +385,11 @@ func severity(s string) diag.Severity {
 func vale(bin string, cfg *ValeConfig, text string) ([]valeAlert, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "--output=JSON", "--ext=.html", "--no-exit", "--config="+cfg.Config)
+	config, err := cfg.valeConfig(bin)
+	if err != nil {
+		return nil, fmt.Errorf("preparing the styles: %v", err)
+	}
+	cmd := exec.CommandContext(ctx, bin, "--output=JSON", "--ext=.html", "--no-exit", "--config="+config)
 	cmd.Dir = filepath.Dir(cfg.Config)
 	cmd.Stdin = strings.NewReader(text)
 	var stdout, stderr bytes.Buffer
@@ -419,7 +428,11 @@ func valeFix(bin string, cfg *ValeConfig, a valeAlert) []string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "fix", string(b), "--config="+cfg.Config)
+	config, err := cfg.valeConfig(bin)
+	if err != nil {
+		return nil
+	}
+	cmd := exec.CommandContext(ctx, bin, "fix", string(b), "--config="+config)
 	cmd.Dir = filepath.Dir(cfg.Config)
 	out, err := cmd.Output()
 	if err != nil {

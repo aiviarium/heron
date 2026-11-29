@@ -287,6 +287,8 @@ var (
 	itemRe    = regexp.MustCompile(`^([-*+]|\d+[.)])( \[[ xX]\])? +`)
 	quoteRe   = regexp.MustCompile(`^> ?`)
 	dividerRe = regexp.MustCompile(`^(-{3,}|\*{3,}|_{3,})\s*$`)
+	// tableRuleRe is a table's delimiter row, as `| --- | :-: |`.
+	tableRuleRe = regexp.MustCompile(`^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$`)
 )
 
 // line projects one line of text. An empty line ends the paragraph; a line
@@ -305,6 +307,10 @@ func (p *projector) line(elems []syntax.Elem, para bool) {
 		}
 	}
 	if len(es) == 0 {
+		p.close()
+		return
+	}
+	if tableRule(es) {
 		p.close()
 		return
 	}
@@ -343,6 +349,20 @@ func (p *projector) line(elems []syntax.Elem, para bool) {
 		p.inline(e)
 		prevEnd = end
 	}
+}
+
+// tableRule reports whether a line is a table's delimiter row, however
+// its text is split into tokens.
+func tableRule(es []syntax.Elem) bool {
+	var b strings.Builder
+	for _, e := range es {
+		t, ok := e.(*syntax.Token)
+		if !ok {
+			return false
+		}
+		b.WriteString(t.Text)
+	}
+	return tableRuleRe.MatchString(b.String())
 }
 
 // inline projects one element of a line.
@@ -411,6 +431,28 @@ func (p *projector) inline(e syntax.Elem) {
 			return
 		}
 		p.mask(p.file.Src[s:open], s, "tag")
+		if rest := p.file.Src[open:end]; strings.HasPrefix(strings.TrimLeft(rest, " \t"), "\n") {
+			// A block element, its content on lines of its own: read as
+			// the paragraphs, lists and tables it holds.
+			var body []syntax.Elem
+			var closing syntax.Elem
+			for ; i < len(n.Children); i++ {
+				if n.Children[i].ElemKind() == syntax.TagClose {
+					closing = n.Children[i]
+					continue
+				}
+				body = append(body, n.Children[i])
+			}
+			p.close()
+			p.lines(body)
+			p.close()
+			if closing != nil {
+				cs, ce := closing.Span()
+				p.mask(p.file.Src[cs:ce], cs, "tag")
+				p.close()
+			}
+			return
+		}
 		for ; i < len(n.Children); i++ {
 			c := n.Children[i]
 			if c.ElemKind() == syntax.Newline {
