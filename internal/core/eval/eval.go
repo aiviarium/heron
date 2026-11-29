@@ -23,6 +23,9 @@ type Machine struct {
 	// Dir is where relative paths in run, read and write start: the
 	// project's root.
 	Dir string
+	// Permit, when set, decides what run, read and write may reach; nil
+	// allows everything.
+	Permit Permit
 	// OnEvent, when set, receives what the run did, in order: the run
 	// record is written from these.
 	OnEvent func(Event)

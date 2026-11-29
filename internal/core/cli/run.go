@@ -16,6 +16,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/diag"
 	"github.com/aiviarium/heron/internal/core/eval"
 	"github.com/aiviarium/heron/internal/core/eval/host"
+	"github.com/aiviarium/heron/internal/core/permit"
 	"github.com/aiviarium/heron/internal/core/project"
 	"github.com/aiviarium/heron/internal/core/records"
 	"github.com/aiviarium/heron/internal/core/registry"
@@ -28,7 +29,7 @@ func runCommand(r *registry.Registry) registry.Command {
 	return registry.Command{
 		Name:    "run",
 		Summary: "Runs a task by its path, with its params as options",
-		Usage:   "[--json] [--yes] [--undo-on-failure] [--entry file] <task> [--param value…]",
+		Usage:   "[--json] [--yes] [--undo-on-failure] [--allow grant] [--entry file] <task> [--param value…]",
 		Run:     func(env *registry.Env, args []string) int { return runTask(env, args, r) },
 	}
 }
@@ -43,6 +44,7 @@ type runOpts struct {
 	json, yes, undo bool
 	entry, task     string
 	params          []string
+	allow           []string
 }
 
 func parseRunArgs(args []string) (runOpts, error) {
@@ -60,6 +62,11 @@ func parseRunArgs(args []string) (runOpts, error) {
 			o.yes = true
 		case a == "--undo-on-failure":
 			o.undo = true
+		case a == "--allow" && i+1 < len(args):
+			i++
+			o.allow = append(o.allow, args[i])
+		case strings.HasPrefix(a, "--allow="):
+			o.allow = append(o.allow, strings.TrimPrefix(a, "--allow="))
 		case a == "--entry" && i+1 < len(args):
 			i++
 			o.entry = args[i]
@@ -143,11 +150,25 @@ func runTask(env *registry.Env, args []string, r *registry.Registry) int {
 
 	m := eval.New(res.Tree, res.Checker, r, host.Caps(func(l string) { fmt.Fprintln(env.Stderr, l) }))
 	m.Dir = env.Dir
+	current := task.Path()
+	policy, err := runPolicy(filepath.Dir(string(ids[0])), o.allow)
+	if err != nil {
+		return fail(exitUsage, "%v", err)
+	}
+	if tty {
+		policy.Ask = func(g permit.Grant) bool {
+			fmt.Fprintf(env.Stderr, "Allow %s to %s %s? [y/N] ", current, g.Access, g.Target)
+			line, _ := in.ReadString('\n')
+			a := strings.ToLower(strings.TrimSpace(line))
+			return a == "y" || a == "yes"
+		}
+	}
+	m.Permit = policy
 	defer m.Close()
 	rec := records.NewRunRecorder(task.Path(), string(ids[0]), vars, nil)
 	m.OnEvent = rec.OnEvent
 	ctx := context.Background()
-	code, result, runErr := runOrder(ctx, m, res.Checker, order, task, vars, o.undo, rec, env.Stderr)
+	code, result, runErr := runOrder(ctx, m, res.Checker, order, task, vars, o.undo, rec, env.Stderr, func(p string) { current = p })
 	store := records.Open(filepath.Dir(string(ids[0])), records.Config{}, r)
 	if _, err := store.Write(records.RunKind, rec.Data(result, runErr, code)); err != nil {
 		fmt.Fprintf(env.Stderr, "heron run: the run wasn't recorded: %v\n", err)
@@ -162,7 +183,7 @@ func runTask(env *registry.Env, args []string, r *registry.Registry) int {
 // runOrder runs the tasks in order, the asked one last, and undoes the
 // finished ones on a failure when asked to.
 func runOrder(ctx context.Context, m *eval.Machine, c *types.Checker, order []*resolve.Node, task *resolve.Node,
-	vars map[string]eval.Value, undo bool, rec *records.RunRecorder, w io.Writer) (int, eval.Value, error) {
+	vars map[string]eval.Value, undo bool, rec *records.RunRecorder, w io.Writer, onTask func(string)) (int, eval.Value, error) {
 	var done []*resolve.Node
 	var result eval.Value
 	for _, t := range order {
@@ -172,13 +193,14 @@ func runOrder(ctx context.Context, m *eval.Machine, c *types.Checker, order []*r
 			args.Named = vars
 			role = "task"
 		}
+		onTask(t.Path())
 		rec.StartTask(t.Path(), role)
 		v, err := m.Call(ctx, t, args)
 		rec.FinishTask(v, err)
 		if err != nil {
 			fmt.Fprintf(w, "heron run: %s failed: %v\n", t.Path(), err)
 			if undo {
-				undoAll(ctx, m, c, done, rec, w)
+				undoAll(ctx, m, c, done, rec, w, onTask)
 			}
 			return exitFailed, nil, fmt.Errorf("%s failed: %w", t.Path(), err)
 		}
@@ -241,10 +263,11 @@ func writeResult(w io.Writer, v eval.Value, asJSON bool) {
 }
 
 // undoAll runs the @undo task of every task that finished, newest first.
-func undoAll(ctx context.Context, m *eval.Machine, c *types.Checker, done []*resolve.Node, rec *records.RunRecorder, w io.Writer) {
+func undoAll(ctx context.Context, m *eval.Machine, c *types.Checker, done []*resolve.Node, rec *records.RunRecorder, w io.Writer, onTask func(string)) {
 	for i := len(done) - 1; i >= 0; i-- {
 		for _, u := range annotationRefs(done[i], "undo") {
 			fmt.Fprintf(w, "heron run: undoing %s with %s\n", done[i].Path(), u.Path())
+			onTask(u.Path())
 			rec.StartTask(u.Path(), "undo")
 			v, err := m.Call(ctx, u, eval.Args{})
 			rec.FinishTask(v, err)
@@ -552,4 +575,29 @@ func installGitPackages(env *registry.Env, entry resolve.FileID, params []string
 		fmt.Fprintf(env.Stderr, "heron run: pinned and installed %s\n", name)
 	}
 	return err
+}
+
+// runPolicy is what the run's code may reach: the project's own files and
+// the grants of --allow, HERON_ALLOW and the permissions file, never any
+// file of the tree.
+func runPolicy(root string, allow []string) (*permit.Policy, error) {
+	var grants []permit.Grant
+	for _, a := range append(allow, os.Getenv(permit.EnvVar)) {
+		gs, err := permit.ParseList(a)
+		if err != nil {
+			return nil, err
+		}
+		grants = append(grants, gs...)
+	}
+	file := permit.File()
+	gs, err := permit.ReadFile(file, root)
+	if err != nil {
+		return nil, err
+	}
+	p := permit.New(root, append(grants, gs...))
+	p.Hint = "pass --allow, set " + permit.EnvVar
+	if file != "" {
+		p.Hint += " or list it in " + file
+	}
+	return p, nil
 }

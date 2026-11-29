@@ -8,6 +8,9 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 go build -tags "${HERON_TAGS:-}" -o "$tmp/heron" ./cmd/heron
 heron() { "$tmp/heron" "$@"; }
 fail() { echo "e2e-tasks: $*" >&2; exit 1; }
+# The sample's tasks run sh, which needs a grant; nothing of the person's
+# own configuration is read.
+export HERON_CONFIG_DIR="$tmp/config" HERON_ALLOW=run:sh
 
 repo="$tmp/repo"
 mkdir -p "$repo"
@@ -142,5 +145,9 @@ assert roles == [("migrate", "needed", "ok"), ("seed", "needed", "ok"), ("verify
                  ("unmigrate", "undo", "ok")], roles
 assert last["exit"] == 1 and "status 3" in last["error"], last["error"]
 EOF
+
+echo "-- a program needs a grant"
+code=0; HERON_ALLOW= heron run verify </dev/null 2>"$tmp/err" || code=$?
+[ $code -eq 1 ] && grep -q "not allowed: run:sh" "$tmp/err" || fail "sh ran without a grant: $code $(cat "$tmp/err")"
 
 echo "e2e-tasks: ok"

@@ -13,6 +13,9 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 go build -tags "${HERON_TAGS:-}" -o "$tmp/heron" ./cmd/heron
 heron() { "$tmp/heron" "$@"; }
 fail() { echo "e2e-setup: $*" >&2; exit 1; }
+# The sample's setup runs pnpm, which needs a grant; nothing of the
+# person's own configuration is read.
+export HERON_CONFIG_DIR="$tmp/config" HERON_ALLOW=run:pnpm
 
 # The external project the sample pins, as a local git repository with the
 # tag the sample names, so the test needs no network.
@@ -144,5 +147,9 @@ grep -q "max_widgets<export>: Int = 5" ".heron/packages/$pkg/package.heron" || f
 echo "edited" >>".heron/packages/$pkg/package.heron"
 heron run setup >/dev/null 2>&1 || fail "setup didn't repair an edited install"
 grep -q "edited" ".heron/packages/$pkg/package.heron" && fail "the edited install was kept"
+
+echo "-- a pulled project's setup can't run a program without a grant"
+code=0; HERON_ALLOW= heron run setup </dev/null >"$tmp/out9" 2>&1 || code=$?
+[ $code -eq 1 ] && grep -q "not allowed: run:pnpm" "$tmp/out9" || { cat "$tmp/out9"; fail "pnpm ran without a grant: $code"; }
 
 echo "e2e-setup: ok"

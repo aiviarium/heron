@@ -65,3 +65,23 @@ type FixedClock time.Time
 
 // Now returns the fixed time.
 func (c FixedClock) Now() time.Time { return time.Time(c) }
+
+// Access is what code asks to do with a target: start a program, or read
+// or write a path.
+type Access string
+
+// The accesses a Permit decides on.
+const (
+	AccessRun   Access = "run"
+	AccessRead  Access = "read"
+	AccessWrite Access = "write"
+)
+
+// Permit decides whether the tree's code may reach a target: the program
+// run names, or the absolute path read and write name. A non-nil error
+// denies it, and its message becomes the thrown error's. The run's own
+// temp(…) folder is never asked about. Heron's own steps, such as setup's
+// installs, call the capabilities directly and are never asked either.
+type Permit interface {
+	Allow(access Access, target string) error
+}
