@@ -14,13 +14,14 @@ import (
 // or a tutorial's steps as one numbered list.
 
 // authoredKinds are the kinds of std/site's authored pages.
-var authoredKinds = map[string]bool{"site.guide": true, "site.howto": true, "site.concept": true, "site.tutorial": true}
+var authoredKinds = map[string]bool{"site.guide": true, "site.howto": true, "site.concept": true, "site.tutorial": true, "site.page": true, "site.article": true}
 
 func addAuthoredRenderers() {
 	for k := range authoredKinds {
 		builtins[k] = renderAuthored
 	}
 	builtins["site.step"] = renderStep
+	builtins["site.blog"] = renderBlog
 	builtins["spec.example"] = renderExample
 }
 
@@ -28,6 +29,9 @@ func renderAuthored(c *Ctx) error {
 	n := c.Node
 	c.W(`<article class="authored" id="`, attr(Anchor(n)), `" data-kind="`, attr(c.Site.kindPath(n)), `">`)
 	c.title("")
+	if c.Site.kindPath(n) == "site.article" {
+		c.W(c.Site.byline(n))
+	}
 	if err := c.stepsAndChildren(); err != nil {
 		return err
 	}

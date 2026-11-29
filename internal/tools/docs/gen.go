@@ -16,9 +16,13 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/aiviarium/heron/internal/core/check"
+	"github.com/aiviarium/heron/internal/core/diag"
 	"github.com/aiviarium/heron/internal/core/gen"
 	"github.com/aiviarium/heron/internal/core/lens"
 	"github.com/aiviarium/heron/internal/core/registry"
+	"github.com/aiviarium/heron/internal/core/resolve"
+	"github.com/aiviarium/heron/internal/core/types"
 )
 
 // The built theme and islands, from web/docs (`pnpm --filter @heron/docs
@@ -102,6 +106,9 @@ func (s *Site) files(withAssets bool) ([]File, error) {
 			return nil, err
 		}
 		out = append(out, File{Path: s.outPath(p.File), Content: []byte(h)})
+		if withAssets && s.Config.URL != "" && p.Node != nil && s.kindPath(p.Node) == "site.blog" {
+			out = append(out, File{Path: s.feedPath(p), Content: s.feed(p)})
+		}
 		if o := s.outPath(p.File); o != p.File {
 			out = append(out, File{Path: p.File, Content: redirect(s.pageLink(p.File))})
 		}
@@ -134,18 +141,7 @@ func Register(r *registry.Registry) {
 	registerChanges(r)
 	if err := r.SetGenerator(registry.Generator{Path: "site.config", Target: "docs", Generate: func(ctx context.Context, in any) ([]registry.GeneratedFile, error) {
 		gi := in.(*gen.Input)
-		loaded, warnings, err := RunLoaders(ctx, gi.Tree, gi.Checker, r, gi.Dir)
-		if err != nil {
-			return nil, err
-		}
-		for _, w := range warnings {
-			fmt.Fprintln(os.Stderr, "heron generate: "+w)
-		}
-		versions := releasedVersions(filepath.Join(gi.Dir, OutDir))
-		if loaded.HasVersions {
-			versions = loaded.Versions
-		}
-		files, err := NewLenses(gi.Tree, gi.Checker, Options{Registry: r, Versions: versions, Releases: loaded.Releases}).Files()
+		files, _, err := buildSite(ctx, r, gi.Tree, gi.Checker, gi.Dir, filepath.Join(gi.Dir, OutDir), "", 0)
 		if err != nil {
 			return nil, err
 		}
@@ -153,22 +149,6 @@ func Register(r *registry.Registry) {
 		for _, f := range files {
 			out = append(out, registry.GeneratedFile{Path: OutDir + "/" + f.Path, Content: f.Content, Ignored: true})
 		}
-		// The agent export, in the site under the agent lens's prefix,
-		// and llms.txt at the site's root leading into it.
-		agents, err := Agents(gi.Tree, gi.Checker, AgentOptions{})
-		if err != nil {
-			return nil, err
-		}
-		prefix := lens.Agent(gi.Tree, gi.Checker).Prefix
-		if prefix == "" {
-			prefix = "agents"
-		}
-		for _, f := range agents {
-			out = append(out, registry.GeneratedFile{Path: OutDir + "/" + prefix + "/" + f.Path, Content: f.Content, Ignored: true})
-		}
-		out = append(out, registry.GeneratedFile{Path: OutDir + "/" + LLMsTxt, Content: LLMsFor(agents, prefix+"/"), Ignored: true})
-		vj, _ := json.Marshal(versions)
-		out = append(out, registry.GeneratedFile{Path: OutDir + "/versions.json", Content: append(vj, '\n'), Ignored: true})
 		manifest, err := removeStale(filepath.Join(gi.Dir, OutDir), out)
 		if err != nil {
 			return nil, err
@@ -178,6 +158,86 @@ func Register(r *registry.Registry) {
 	}}); err != nil {
 		panic(err)
 	}
+}
+
+// buildSite renders a checked tree's site, its mounted sites in their
+// folders, its agent export and llms.txt, at paths from the site's root.
+// out is the folder it's written to, whose released builds the version
+// switch offers; url is the site URL where the tree sets none.
+func buildSite(ctx context.Context, r *registry.Registry, t *resolve.Tree, c *types.Checker, dir, out, url string, depth int) ([]File, *Lenses, error) {
+	loaded, warnings, err := RunLoaders(ctx, t, c, r, dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, w := range warnings {
+		fmt.Fprintln(os.Stderr, "heron generate: "+w)
+	}
+	versions := releasedVersions(out)
+	if loaded.HasVersions {
+		versions = loaded.Versions
+	}
+	ls := NewLenses(t, c, Options{Registry: r, Versions: versions, Releases: loaded.Releases, URL: url})
+	var files []File
+	var cards []MountCard
+	root := ls.Default()
+	for _, m := range root.Config.Mounts {
+		if depth > 4 {
+			return nil, nil, fmt.Errorf("mount %s: mounts nest more than 4 deep", m.Path)
+		}
+		entry := m.Entry
+		if st, err := os.Stat(entry); err == nil && st.IsDir() {
+			entry = filepath.Join(entry, "index.heron")
+		}
+		id, err := resolve.Canonical(entry)
+		if err != nil {
+			return nil, nil, fmt.Errorf("mount %s: %w", m.Path, err)
+		}
+		res := check.NewSession().Check(id)
+		for _, d := range res.Diags {
+			if d.Severity == diag.Error {
+				return nil, nil, fmt.Errorf("mount %s: %s: %s", m.Path, d.File, d.Message)
+			}
+		}
+		murl := ""
+		if root.Config.URL != "" {
+			murl = root.Config.URL + m.Path + "/"
+		}
+		mfiles, mls, err := buildSite(ctx, r, res.Tree, res.Checker, filepath.Dir(entry), filepath.Join(out, m.Path), murl, depth+1)
+		if err != nil {
+			return nil, nil, fmt.Errorf("mount %s: %w", m.Path, err)
+		}
+		for _, f := range mfiles {
+			f.Path = m.Path + "/" + f.Path
+			files = append(files, f)
+		}
+		ms := mls.Default()
+		cards = append(cards, MountCard{Path: m.Path, Title: ms.title(), Text: ms.description(ms.Home)})
+	}
+	for _, s := range ls.sites {
+		s.Opts.Mounts = cards
+	}
+	pages, err := ls.Files()
+	if err != nil {
+		return nil, nil, err
+	}
+	files = append(files, pages...)
+	// The agent export, under the agent lens's prefix, and llms.txt at
+	// the site's root leading into it.
+	agents, err := Agents(t, c, AgentOptions{})
+	if err != nil {
+		return nil, nil, err
+	}
+	prefix := lens.Agent(t, c).Prefix
+	if prefix == "" {
+		prefix = "agents"
+	}
+	for _, f := range agents {
+		files = append(files, File{Path: prefix + "/" + f.Path, Content: f.Content})
+	}
+	files = append(files, File{Path: LLMsTxt, Content: LLMsFor(agents, prefix+"/")})
+	vj, _ := json.Marshal(versions)
+	files = append(files, File{Path: "versions.json", Content: append(vj, '\n')})
+	return files, ls, nil
 }
 
 // asyncAPIDir is where `heron generate asyncapi` writes its documents.

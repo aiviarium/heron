@@ -26,6 +26,10 @@ type ThemeManifest struct {
 	// Wordmark says the logo holds the site's name, as a lockup does, so
 	// the top bar keeps the title for screen readers alone.
 	Wordmark bool `json:"wordmark,omitempty"`
+	// Icon is the page icon; IconLight, if set, its version for light
+	// backgrounds.
+	Icon      string `json:"icon,omitempty"`
+	IconLight string `json:"iconLight,omitempty"`
 	// CSS are stylesheets, in order. Their url()s resolve against the
 	// package's folder.
 	CSS []string `json:"css,omitempty"`
@@ -57,6 +61,10 @@ type Theme struct {
 	Logo      string
 	LogoLight string
 	Wordmark  bool
+	// Icon and IconLight are the page icon's paths under the assets
+	// prefix, or "".
+	Icon      string
+	IconLight string
 	Files     []Asset
 }
 
@@ -151,6 +159,20 @@ func LoadTheme(spec, dir string) (*Theme, error) {
 		}
 		th.Files = append(th.Files, Asset{Path: "theme/" + p, Content: b, Type: mimeOf(p)})
 		th.LogoLight = "theme/" + p
+	}
+	for _, ic := range []struct {
+		src string
+		dst *string
+	}{{m.Icon, &th.Icon}, {m.IconLight, &th.IconLight}} {
+		if ic.src == "" {
+			continue
+		}
+		p, b, err := file(ic.src)
+		if err != nil {
+			return nil, err
+		}
+		th.Files = append(th.Files, Asset{Path: "theme/" + p, Content: b, Type: mimeOf(p)})
+		*ic.dst = "theme/" + p
 	}
 	th.Files = append([]Asset{{Path: "theme/theme.css", Content: th.CSS, Type: mimeOf("theme.css")}}, th.Files...)
 	return th, nil

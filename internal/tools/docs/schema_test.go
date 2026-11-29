@@ -316,25 +316,20 @@ func TestSchemaAgentExport(t *testing.T) {
 	mustHave(t, "index", by[AgentIndex], "## Schema", "(_schema.ui.md)")
 }
 
-// Without a theme the top bar shows Heron's icon and pages link its 16 px
-// icon, each in its version for light backgrounds; a theme's logo and its
-// light version replace the mark, the title kept for screen readers where
-// the logo holds the name.
+// Without a theme the top bar shows the title alone and pages link no
+// icon; a theme's logo and icon, each with its light version, brand the
+// site, the title kept for screen readers where the logo holds the name.
 func TestBrandMarks(t *testing.T) {
 	t.Parallel()
 	f := siteFiles(t, site(t, schemaTree))
-	mustHave(t, "mark", f["Server.html"],
-		`<img class="mark mark-dark" src="_assets/heron-icon.svg"`, `<img class="mark mark-light" src="_assets/heron-icon-light.svg"`,
-		`<link rel="icon" type="image/svg+xml" href="_assets/heron-16.svg">`, `href="_assets/heron-16-light.svg" media="(prefers-color-scheme: light)"`)
-	for _, a := range []string{"_assets/heron-icon.svg", "_assets/heron-16-light.svg"} {
-		if f[a] == "" {
-			t.Errorf("%s isn't written", a)
-		}
+	if p := f["Server.html"]; strings.Contains(p, `<img class="mark`) || strings.Contains(p, `rel="icon"`) {
+		t.Errorf("a site without a theme shows a mark or an icon")
 	}
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, ThemeFile), []byte(`{"logo": "a.svg", "logoLight": "b.svg", "wordmark": true}`), 0o644)
-	os.WriteFile(filepath.Join(dir, "a.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 0o644)
-	os.WriteFile(filepath.Join(dir, "b.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 0o644)
+	os.WriteFile(filepath.Join(dir, ThemeFile), []byte(`{"logo": "a.svg", "logoLight": "b.svg", "wordmark": true, "icon": "i.svg", "iconLight": "j.svg"}`), 0o644)
+	for _, n := range []string{"a.svg", "b.svg", "i.svg", "j.svg"} {
+		os.WriteFile(filepath.Join(dir, n), []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 0o644)
+	}
 	th, err := LoadTheme(dir, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -345,6 +340,7 @@ func TestBrandMarks(t *testing.T) {
 	if cls != "logo wordmark" || !strings.Contains(mark, `src="_assets/theme/a.svg"`) || !strings.Contains(mark, `class="mark mark-light" src="_assets/theme/b.svg"`) {
 		t.Errorf("the theme's logo shows as %q %q", cls, mark)
 	}
+	mustHave(t, "icon", s.favicon(), `<link rel="icon" href="_assets/theme/i.svg">`, `href="_assets/theme/j.svg" media="(prefers-color-scheme: light)"`)
 }
 
 // An overloaded kind has one page with each of its signatures; an error's

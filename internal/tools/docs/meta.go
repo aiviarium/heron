@@ -12,6 +12,9 @@ func (s *Site) pageURL(p *Page) string {
 		return ""
 	}
 	link := strings.TrimPrefix(s.pageLink(p.File), "./")
+	if link == "index.html" || strings.HasSuffix(link, "/index.html") {
+		link = strings.TrimSuffix(link, "index.html")
+	}
 	if l := s.Opts.Lens; l != nil && l.Prefix != "" {
 		link = l.Prefix + "/" + link
 	}
@@ -47,8 +50,16 @@ func (s *Site) imagePath() string { return "_assets/" + filepath.Base(s.Config.I
 
 // description is a page's first sentence, or the home page's.
 func (s *Site) description(p *Page) string {
-	if d := plainText(s.pageSentence(p)); d != "" {
-		return d
+	hn := s.homeOf()
+	if p != s.Home || hn == nil {
+		if d := plainText(s.pageSentence(p)); d != "" {
+			return d
+		}
+	}
+	if hn != nil {
+		if d := plainText(firstSentence(inlineParagraph(s.proseHTML(hn)))); d != "" {
+			return d
+		}
 	}
 	if n := s.homeNode(); n != nil {
 		return plainText(firstSentence(inlineParagraph(s.proseHTML(n))))
@@ -82,6 +93,15 @@ func (s *Site) headMeta(p *Page, title string) string {
 		card = "summary_large_image"
 	}
 	meta("name", "twitter:card", card)
+	if blog := s.blogOf(p); blog != nil {
+		if d := s.lenses; d != nil {
+			if u := d.Default().feedURL(blog); u != "" {
+				b.WriteString(`<link rel="alternate" type="application/atom+xml" title="` + attr(displayName(s, blog)) + `" href="` + attr(u) + `">`)
+			}
+		} else if u := s.feedURL(blog); u != "" {
+			b.WriteString(`<link rel="alternate" type="application/atom+xml" title="` + attr(displayName(s, blog)) + `" href="` + attr(u) + `">`)
+		}
+	}
 	if s.Config.URL != "" {
 		cs, cp := s.canonical(p)
 		u := cs.pageURL(cp)
@@ -115,5 +135,8 @@ func (l *Lenses) crawlFiles() []File {
 	}
 	b.WriteString("</urlset>\n")
 	robots := "User-agent: *\nAllow: /\nSitemap: " + d.Config.URL + "sitemap.xml\n"
+	for _, m := range d.Config.Mounts {
+		robots += "Sitemap: " + d.Config.URL + m.Path + "/sitemap.xml\n"
+	}
 	return []File{{Path: "sitemap.xml", Content: []byte(b.String())}, {Path: "robots.txt", Content: []byte(robots)}}
 }

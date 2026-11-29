@@ -113,7 +113,8 @@
       "errors": "Errors",
       "notifications": "Notifications",
       "input": "Input",
-      "output": "Output"
+      "output": "Output",
+      "sites": "Sites"
     },
     "label": {
       "base_path": "Base path",

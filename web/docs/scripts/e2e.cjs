@@ -27,6 +27,14 @@ for (const f of html) {
   if (m) redirects[f] = m[1]
 }
 const pages = html.filter((f) => !(f in redirects))
+// The version switch shows where the site offers another version.
+const versioned = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, "versions.json"), "utf8")).length > 0
+  } catch {
+    return false
+  }
+})()
 const fail = []
 // resolve is the page file a relative link from f leads to.
 const resolve = (f, file) => {
@@ -309,27 +317,27 @@ let url = (f) => "file://" + path.join(dir, f)
     await p.setViewportSize({ width: 1440, height: 900 })
     await p.goto(served(linkTo))
     await p.waitForFunction(() => document.documentElement.dataset.islands === "ready")
-    const c = await p.evaluate(() => {
+    const c = await p.evaluate((versioned) => {
       const bad = []
       const tab = document.querySelector(".tabs a[aria-current]")
       if (tab && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(tab, "::after").backgroundColor)) bad.push("the current tab has no mark")
-      for (const [sel, what] of [[".lens-trigger", "the lens switcher"], [".search-btn", "search"], ["[data-island=theme]", "the theme switch"], [".version .select-trigger", "the version switch"]]) {
+      for (const [sel, what] of [[".lens-trigger", "the lens switcher"], [".search-btn", "search"], ["[data-island=theme]", "the theme switch"], ...(versioned ? [[".version .select-trigger", "the version switch"]] : [])]) {
         const e = document.querySelector(sel)
         if (sel === ".lens-trigger" && !document.querySelector(".lens-switch")) continue
         if (!e) { bad.push(`${what} isn't there`); continue }
         if (getComputedStyle(e).borderTopWidth === "0px") bad.push(`${what} has no visible edge at rest`)
       }
       return bad
-    })
+    }, versioned)
     for (const m of c) fail.push(`top bar: ${m}`)
     // The lens switch: a dropdown right before the version switch, whose
     // options the keyboard opens.
     if (await p.$(".lens-switch")) {
       const order = await p.evaluate(() => {
-        const l = document.querySelector(".lens-switch"), v = document.querySelector(".version")
+        const l = document.querySelector(".lens-switch"), v = document.querySelector(".version") ?? document.querySelector("[data-island=theme]")
         return l.nextElementSibling === v
       })
-      if (!order) fail.push("lens: the lens switch isn't right before the version switch")
+      if (!order) fail.push("lens: the lens switch isn't right before the version switch, or the theme switch without one")
       await p.focus(".lens-trigger")
       await p.waitForFunction(() => document.activeElement?.matches(".lens-trigger"), null, { timeout: 5000 }).catch(() => {})
       await p.keyboard.press("ArrowDown")
@@ -693,7 +701,7 @@ let url = (f) => "file://" + path.join(dir, f)
 
   // A theme package: its stylesheet loads in the theme layer and wins over
   // the built-in theme, its font loads, and its logo replaces the mark.
-  if (await has('link[href$="theme/theme.css"]')) {
+  if (await has('link[href*="theme/theme.css"]')) {
     // What the theme sets is checked: its accent, its font, its logo.
     const themeCSS = fs.readFileSync(path.join(dir, "_assets/theme/theme.css"), "utf8")
     const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--h-accent").trim())
@@ -709,11 +717,8 @@ let url = (f) => "file://" + path.join(dir, f)
     if (!font) fail.push("theme: the theme's font doesn't load")
   }
 
-  // Without a theme's logo, the top bar shows Heron's icon.
-  if (!(await has('link[href$="theme/theme.css"]'))) {
-    const mark = await page.$eval(".logo img.mark", (i) => i.complete && i.naturalWidth > 0).catch(() => false)
-    if (!mark) fail.push("mark: Heron's icon doesn't load in the top bar")
-  }
+  // Without a theme, the top bar shows the title alone, with no brand.
+  if (!(await has('link[href*="theme/theme.css"]')) && (await has(".logo img.mark"))) fail.push("mark: a site without a theme shows a mark")
 
   // Tabs over part of a page, as a kind's example or a type's views: the
   // arrow keys move between them, and an anchor in a hidden tab opens it.
@@ -745,8 +750,9 @@ let url = (f) => "file://" + path.join(dir, f)
     if (/class="slot slot-[a-z]+"><\/div>/.test(src)) fail.push(`${f}: an empty slot`)
   }
 
-  // The version switch is there with the current build selected.
-  if (!(await has("[data-island=version] select"))) fail.push("version: no switch")
+  // The version switch is there where the site offers another version.
+  if (versioned && !(await has("[data-island=version] select"))) fail.push("version: no switch")
+  if (!versioned && (await has("[data-island=version]"))) fail.push("version: a switch with nothing to switch to")
 
   for (const f of pages) {
     const src = fs.readFileSync(path.join(dir, f), "utf8")

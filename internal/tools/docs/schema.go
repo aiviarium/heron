@@ -68,6 +68,9 @@ func (s *Site) importsSchema() bool {
 // annotation, a flag or a category: its own first, then the core, then its
 // imports, each once.
 func (s *Site) schemaPackages() []*schemaPkg {
+	if s.Config.NoReference {
+		return nil
+	}
 	c := s.Checker
 	var out []*schemaPkg
 	seen := map[*resolve.Node]bool{}

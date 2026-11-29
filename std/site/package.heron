@@ -26,10 +26,13 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
     url?: String
     /// An image shown when a page is shared, relative to this file.
     image?: String
+    /// Whether the site writes the schema reference; true unless set.
+    reference?: Bool
     accept(kind = layout)
     accept(kind = slot)
     accept(kind = lens)
     accept(kind = area)
+    accept(kind = mount)
     /// The lenses the site builds, in the order the lens switcher lists
     /// them: the default one at the site's root and the others under their
     /// prefix. Unset, the site builds `explore` alone, at its root.
@@ -107,6 +110,10 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
     accept(prose)
     accept(category = block)
   }
+
+  /// A site built from the tree at `entry`, relative to this file, into
+  /// the folder `path` of this one, and shown as a card on the home page.
+  mount(path: String, entry: String): kind
 
   /// A top-level node of the tree that gets a site area of its own, with
   /// its own navigation; its title and icon come from the node's @display
@@ -258,6 +265,49 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
     accept(kind = spec.example)
   }
 
+  /// The site's home page: its heading, tagline, prose, blocks and
+  /// actions, then a card for each mounted site.
+  @icon("house")
+  home: kind(heading = true) {
+    tagline?: String
+    accept(prose)
+    accept(category = doc.block)
+    accept(kind = action)
+    accept(kind = spec.example)
+  }
+
+  /// A button on the home page, labelled with its display name, leading
+  /// to the page of `to` or to the address `href`.
+  action: kind {
+    to?: Ref(Any)
+    href?: String
+  }
+
+  /// A page that's none of the others: an about page, a policy.
+  @icon("file-text")
+  page: kind(in = [authored, doc.block], heading = true) {
+    accept(prose)
+    accept(category = doc.block)
+    accept(kind = spec.example)
+  }
+
+  /// A page published on a date, as "2026-11-29", by its authors.
+  @icon("newspaper")
+  article: kind(in = [authored, doc.block], heading = true) {
+    date: String
+    authors?: List(String)
+    accept(prose)
+    accept(category = doc.block)
+    accept(kind = spec.example)
+  }
+
+  /// A page that lists its articles, newest first, with a feed of them.
+  @icon("rss")
+  blog: kind(in = [authored, doc.block], heading = true) {
+    accept(prose)
+    accept(kind = article)
+  }
+
   /// An icon a node can show in the docs, by `@icon("name")`: a
   /// monochrome SVG drawn in `currentColor`, read from `file`, relative to
   /// the file that declares it. Its name is the node's name with each `_`
@@ -301,6 +351,7 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
     graduation_cap: svg_icon { file = "./icons/graduation-cap.svg" }
     hash: svg_icon { file = "./icons/hash.svg" }
     history: svg_icon { file = "./icons/history.svg" }
+    house: svg_icon { file = "./icons/house.svg" }
     info: svg_icon { file = "./icons/info.svg" }
     key_round: svg_icon { file = "./icons/key-round.svg" }
     languages: svg_icon { file = "./icons/languages.svg" }
@@ -315,6 +366,7 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
     message_square: svg_icon { file = "./icons/message-square.svg" }
     milestone: svg_icon { file = "./icons/milestone.svg" }
     network: svg_icon { file = "./icons/network.svg" }
+    newspaper: svg_icon { file = "./icons/newspaper.svg" }
     notebook_pen: svg_icon { file = "./icons/notebook-pen.svg" }
     octagon_alert: svg_icon { file = "./icons/octagon-alert.svg" }
     package: svg_icon { file = "./icons/package.svg" }
@@ -323,6 +375,7 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
     puzzle: svg_icon { file = "./icons/puzzle.svg" }
     radio: svg_icon { file = "./icons/radio.svg" }
     route: svg_icon { file = "./icons/route.svg" }
+    rss: svg_icon { file = "./icons/rss.svg" }
     scale: svg_icon { file = "./icons/scale.svg" }
     search: svg_icon { file = "./icons/search.svg" }
     server: svg_icon { file = "./icons/server.svg" }
