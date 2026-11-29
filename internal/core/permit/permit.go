@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/aiviarium/heron/internal/core/check"
@@ -94,6 +95,26 @@ func File() string {
 //	  "*" = ["run:git"]
 //	}
 func ReadFile(file, root string) ([]Grant, error) {
+	all, err := readAll(file)
+	if err != nil {
+		return nil, err
+	}
+	root = real(root)
+	var out []Grant
+	for _, e := range all {
+		if e.key == "*" || real(expand(e.key, "")) == root {
+			out = append(out, e.grants...)
+		}
+	}
+	return out, nil
+}
+
+type entry struct {
+	key    string
+	grants []Grant
+}
+
+func readAll(file string) ([]entry, error) {
 	if file == "" {
 		return nil, nil
 	}
@@ -115,12 +136,8 @@ func ReadFile(file, root string) ([]Grant, error) {
 		return nil, nil
 	}
 	m := eval.New(res.Tree, res.Checker, registry.New(), eval.Caps{})
-	root = real(root)
-	var out []Grant
+	var out []entry
 	for _, c := range n.Children {
-		if c.Name != "*" && real(expand(c.Name, "")) != root {
-			continue
-		}
 		v, err := m.Value(context.Background(), c)
 		if err != nil {
 			return nil, fmt.Errorf("%s: projects.%q: %w", file, c.Name, err)
@@ -129,16 +146,65 @@ func ReadFile(file, root string) ([]Grant, error) {
 		if !ok {
 			return nil, fmt.Errorf("%s: projects.%q isn't a list of grants", file, c.Name)
 		}
+		e := entry{key: c.Name}
 		for _, x := range list {
 			s, _ := x.(string)
 			g, err := Parse(s)
 			if err != nil {
 				return nil, fmt.Errorf("%s: projects.%q: %w", file, c.Name, err)
 			}
-			out = append(out, g)
+			e.grants = append(e.grants, g)
 		}
+		out = append(out, e)
 	}
 	return out, nil
+}
+
+// Remember adds a grant for a project's root to a permissions file,
+// making the file when there's none. The file is written again from its
+// entries, so comments in it aren't kept.
+func Remember(file, root string, g Grant) error {
+	if file == "" {
+		return errors.New("there's no configuration folder to keep the permissions file in")
+	}
+	all, err := readAll(file)
+	if err != nil {
+		return err
+	}
+	root = real(root)
+	i := -1
+	for j, e := range all {
+		if e.key != "*" && real(expand(e.key, "")) == root {
+			i = j
+		}
+	}
+	if i < 0 {
+		all = append(all, entry{key: root})
+		i = len(all) - 1
+	}
+	for _, have := range all[i].grants {
+		if have == g {
+			return nil
+		}
+	}
+	all[i].grants = append(all[i].grants, g)
+	var b strings.Builder
+	b.WriteString("// What each project's tasks may reach beyond its own files, by the\n")
+	b.WriteString("// project's root; \"*\" is every project. heron run's \"always\" answers\n")
+	b.WriteString("// add to it, and it's yours to edit.\n")
+	b.WriteString("projects.{\n")
+	for _, e := range all {
+		var gs []string
+		for _, g := range e.grants {
+			gs = append(gs, strconv.Quote(g.String()))
+		}
+		fmt.Fprintf(&b, "  %s = [%s]\n", strconv.Quote(e.key), strings.Join(gs, ", "))
+	}
+	b.WriteString("}\n")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(file, []byte(b.String()), 0o644)
 }
 
 // Policy is the permit of one run: the project's own files, less its .git

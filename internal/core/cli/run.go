@@ -156,11 +156,20 @@ func runTask(env *registry.Env, args []string, r *registry.Registry) int {
 		return fail(exitUsage, "%v", err)
 	}
 	if tty {
+		root := filepath.Dir(string(ids[0]))
 		policy.Ask = func(g permit.Grant) bool {
-			fmt.Fprintf(env.Stderr, "Allow %s to %s %s? [y/N] ", current, g.Access, g.Target)
+			fmt.Fprintf(env.Stderr, "Allow %s to %s %s? [y/N/always] ", current, g.Access, g.Target)
 			line, _ := in.ReadString('\n')
-			a := strings.ToLower(strings.TrimSpace(line))
-			return a == "y" || a == "yes"
+			switch strings.ToLower(strings.TrimSpace(line)) {
+			case "y", "yes":
+				return true
+			case "a", "always":
+				if err := permit.Remember(permit.File(), root, g); err != nil {
+					fmt.Fprintf(env.Stderr, "heron run: the grant wasn't kept: %v\n", err)
+				}
+				return true
+			}
+			return false
 		}
 	}
 	m.Permit = policy
@@ -547,7 +556,12 @@ func isTTY(r io.Reader) bool {
 		return false
 	}
 	st, err := f.Stat()
-	return err == nil && st.Mode()&os.ModeCharDevice != 0
+	if err != nil || st.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	// The null device is a character device too, but nobody answers there.
+	null, err := os.Stat(os.DevNull)
+	return err != nil || !os.SameFile(st, null)
 }
 
 // installGitPackages is setup's step before the check: it installs the git
