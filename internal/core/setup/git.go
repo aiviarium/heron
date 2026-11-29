@@ -93,7 +93,9 @@ func PinGitImports(ctx context.Context, root string, imports []resolve.GitImport
 		if err != nil {
 			return pinned, err
 		}
-		if holds && pin.Commit == commit {
+		// The same commit at another ref still moves the pin: a package's
+		// first release tags the commit its branch pin already names.
+		if holds && pin.Commit == commit && pin.Ref == ref {
 			continue
 		}
 		next := Pin{URL: g.URL, Path: g.Path, Ref: ref, Commit: commit}
