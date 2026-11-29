@@ -17,6 +17,37 @@ The implementation of Heron: the `heron` binary, its standard packages, the
 docs theme and the VS Code extension. What Heron does is specified apart from this repository, in
 [aiviarium/heron-specs](https://github.com/aiviarium/heron-specs).
 
+## Install
+
+Each release on the [releases page](https://github.com/aiviarium/heron/releases)
+has `heron` for Linux, macOS and Windows, on amd64 and arm64, with
+`SHA256SUMS` and the VS Code extension, `heron.vsix`. On Linux or macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/aiviarium/heron/main/scripts/install.sh | sh
+```
+
+installs the latest release to `~/.local/bin`, after checking its checksum;
+`HERON_VERSION=0.6.0+build1` picks a release and `HERON_INSTALL_DIR` the
+directory. On Windows, unpack `heron-windows-amd64.zip` and put `heron.exe`
+on `PATH`. The binary has the standard packages built in: a project needs
+`heron` and Git, for the packages it imports from Git, and nothing else.
+
+In another project's CI, pin the release so its checks don't change under it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/aiviarium/heron/main/scripts/install.sh | HERON_VERSION=0.6.0+build1 sh
+echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+```
+
+With Go, `go install github.com/aiviarium/heron/cmd/heron@main` builds the
+tip of `main`. Go ignores the release tags, whose `+build` part is build
+metadata to it, so it can't install a release by its version.
+
+Before 1.0 a release can change the language and the standard packages in
+ways that break a tree that checked before: pin one, and read its notes
+before moving to the next.
+
 ## Build from source and try it
 
 You need Git and Go 1.24.7 or newer to build `heron`. The checks and the

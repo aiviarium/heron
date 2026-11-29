@@ -34,12 +34,22 @@ on:
         type: choice
         options: [checkout, install]
         default: checkout
+  # .github/workflows/release.yml runs the whole check on the tagged commit,
+  # with spec = install, before it builds anything.
+  workflow_call:
+    inputs:
+      spec:
+        description: "Where the spec package comes from: checkout or install"
+        type: string
+        default: checkout
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # github.workflow is the caller's name when release.yml calls this one, so a
+  # release's check never cancels, or is cancelled by, a push's.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
