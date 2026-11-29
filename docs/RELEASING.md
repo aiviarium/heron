@@ -19,13 +19,13 @@ counter after `+`, as `0.6.0+build1`.
   git add heron.lock && git commit -m "Pin the spec at v0.6.0"
   ```
 
-- **The version.** `Version` starts with the spec version heron.lock pins
-  (`internal/core/version`'s test checks this). For the first build of a spec
-  version it's `<spec>+build1`, and each later release of the same spec
-  version raises the counter. A new spec version starts at `+build1` again.
-  A pre-release names its part before the `+`, as `0.7.0-rc.1+build1`, and
-  is published as a GitHub pre-release, which `latest` and
-  `scripts/install.sh` skip.
+- **The version.** `Version` starts with the version of the spec that
+  `heron.lock` pins (`internal/core/version`'s test checks this). For the
+  first build of a spec version it's `<spec>+build1`, and each later release
+  of the same spec version raises the counter. A new spec version starts at
+  `+build1` again. A pre-release has its part before the `+`, as
+  `0.7.0-rc.1+build1`. It's published as a GitHub pre-release, which `latest`
+  and `scripts/install.sh` skip.
 
 - **CI green** on the commit.
 
