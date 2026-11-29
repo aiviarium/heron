@@ -149,7 +149,7 @@ heron run setup >/dev/null 2>&1 || fail "setup didn't repair an edited install"
 grep -q "edited" ".heron/packages/$pkg/package.heron" && fail "the edited install was kept"
 
 echo "-- a pulled project's setup can't run a program without a grant"
-code=0; HERON_ALLOW= heron run setup </dev/null >"$tmp/out9" 2>&1 || code=$?
+code=0; (cd "$repo" && HERON_ALLOW= heron run setup) </dev/null >"$tmp/out9" 2>&1 || code=$?
 [ $code -eq 1 ] && grep -q "not allowed: run:pnpm" "$tmp/out9" || { cat "$tmp/out9"; fail "pnpm ran without a grant: $code"; }
 
 echo "e2e-setup: ok"
