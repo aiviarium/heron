@@ -77,8 +77,10 @@ release, and `scripts/install.sh` relies on it.
 ## After it
 
 Raise `Version` to the next build, as `0.6.0+build2`, in the first change
-that's meant for the next release. The Pages workflow, which the release starts,
-unpacks the release's `docs.tar.gz` under `v/<version>/` and adds it to the
-docs' version switch. That build isn't generated again later, so it keeps the
+that's meant for the next release. The docs site, aiviarium/specs' Pages, unpacks
+the release's `docs.tar.gz` under `/heron/v/<version>/` and adds it to the
+docs' version switch. It picks the release up in its daily build, or right
+away when the release workflow has the `SPECS_PAGES_TOKEN` secret, a token
+that may run aiviarium/specs' workflows. That build isn't generated again later, so it keeps the
 theme it was released with; `HERON_PAGES_REBUILD=1 scripts/pages.sh` generates
 every version again with the current heron.

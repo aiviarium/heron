@@ -157,8 +157,11 @@ Heron spec 0.6.0, so Heron is 0.6.0. Each build of one spec version adds a count
 
 ## The published site
 
-`.github/workflows/pages.yml` publishes the spec package's own site on every push to `main`
-and after every release, at [aiviarium.github.io/heron](https://aiviarium.github.io/heron/).
+aiviarium/specs publishes the spec's site with the docs of its other projects, at
+[aiviarium.helight.dev/heron](https://aiviarium.helight.dev/heron/). Its Pages workflow runs
+this repository's `scripts/pages.sh` against the specs' `main`, on every push there, once a
+day, and after a release when `SPECS_PAGES_TOKEN` is set. This repository's own Pages only
+redirect the old address, aiviarium.github.io/heron, to the new one.
 The pages for people who use Heron are at the root, the others under `contributor/` and
 `explore/`, and the agent export under `agents/`. Each spec version that a release follows
 has its own build under `v/<version>/`, for the version switch. `scripts/pages.sh <dir>`

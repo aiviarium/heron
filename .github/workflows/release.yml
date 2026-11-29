@@ -150,11 +150,16 @@ jobs:
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" dist/* \
             --verify-tag --title "Heron $VERSION" --notes-file notes.md --generate-notes "${flags[@]}"
-      # The docs site unpacks the release's docs.tar.gz under v/<version>/
-      # for the version switch. A release made with this job's token starts no other
-      # workflow by itself, so this starts Pages.
+      # The docs site, aiviarium/specs' Pages, unpacks the release's
+      # docs.tar.gz under /heron/v/<version>/ for the version switch. It
+      # rebuilds once a day; with the SPECS_PAGES_TOKEN secret, a token that
+      # may run aiviarium/specs' workflows, the release starts it now.
       - name: Rebuild the docs site
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: gh workflow run pages.yml --ref main
+          GH_TOKEN: ${{ secrets.SPECS_PAGES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::no SPECS_PAGES_TOKEN: the docs site picks up this release in its daily build"
+            exit 0
+          fi
+          gh workflow run pages.yml --repo aiviarium/specs --ref main

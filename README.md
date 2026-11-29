@@ -67,22 +67,22 @@ heron generate docs  # the same site as files, in .heron/docs/
 
 ## Documentation
 
-The documentation is at [aiviarium.github.io/heron](https://aiviarium.github.io/heron/), the
+The documentation is at [aiviarium.helight.dev/heron](https://aiviarium.helight.dev/heron/), the
 site Heron builds from its own spec. The version switch at the top opens the docs of a
 release.
 
-- [Getting started](https://aiviarium.github.io/heron/heron_docs.learn.getting_started.html)
+- [Getting started](https://aiviarium.helight.dev/heron/heron_docs.learn.getting_started.html)
   installs `heron` and builds a first tree and its site.
-- [How-to guides](https://aiviarium.github.io/heron/heron_docs.learn.howtos.html) take one task
+- [How-to guides](https://aiviarium.helight.dev/heron/heron_docs.learn.howtos.html) take one task
   each, from installing to giving agents the spec.
-- [Language](https://aiviarium.github.io/heron/heron.language.html) is the reference for the
+- [Language](https://aiviarium.helight.dev/heron/heron.language.html) is the reference for the
   format, schemas, markup, data, APIs, specifications and scripting.
-- [Commands](https://aiviarium.github.io/heron/heron.cli.html) has every `heron` command and
+- [Commands](https://aiviarium.helight.dev/heron/heron.cli.html) has every `heron` command and
   its options.
-- [For contributors](https://aiviarium.github.io/heron/contributor/), the same spec shows
+- [For contributors](https://aiviarium.helight.dev/heron/contributor/), the same spec shows
   the pages for people who work on Heron.
-- The [agent export](https://aiviarium.github.io/heron/agents/INDEX.md) is the spec as
-  Markdown for coding agents, with [llms.txt](https://aiviarium.github.io/heron/llms.txt).
+- The [agent export](https://aiviarium.helight.dev/heron/agents/INDEX.md) is the spec as
+  Markdown for coding agents, with [llms.txt](https://aiviarium.helight.dev/heron/llms.txt).
 
 ## Contributing and security
 
