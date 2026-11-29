@@ -46,8 +46,13 @@ checks=()
 if want petstore; then
   cp -r examples/petstore "$tmp/petstore"
   rm -rf "$tmp/petstore/.heron"
+  # A released build under v/, so the version switch has a version to offer.
+  (cd "$tmp/petstore" && "$tmp/heron" generate docs >/dev/null)
+  mkdir -p "$tmp/petstore-v" && cp -r "$tmp/petstore/.heron/docs" "$tmp/petstore-v/0.9.0"
+  mkdir -p "$tmp/petstore/.heron/docs/v" && mv "$tmp/petstore-v/0.9.0" "$tmp/petstore/.heron/docs/v/"
   (cd "$tmp/petstore" && "$tmp/heron" generate docs >/dev/null)
   test -f "$tmp/petstore/.heron/docs/store.place_order.html"
+  grep -q '"0.9.0"' "$tmp/petstore/.heron/docs/versions.json"
   test -f "$tmp/petstore/.heron/docs/versions.json"
   checks+=("e2e.cjs $tmp/petstore/.heron/docs")
 fi

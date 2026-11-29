@@ -22,6 +22,11 @@ import (
 
 // Options configure a site.
 type Options struct {
+	// URL is the site URL where the tree's site block sets none, as a
+	// mounted site's is its root's followed by its path.
+	URL string
+	// Mounts are the mounted sites the home page shows as cards.
+	Mounts []MountCard
 	// Title is the site's name in the top bar; it defaults to the root
 	// project's display name, or the entry file's directory.
 	Title string
@@ -499,6 +504,10 @@ func (s *Site) buildPages() {
 	docs := &Area{Key: "docs", Title: label("docs.area.docs")}
 	ref := &Area{Key: "reference", Title: label("docs.area.reference")}
 	s.Home = &Page{Node: s.Tree.Root, File: "index.html", Title: s.title(), Layout: "home", Area: docs}
+	if hn := s.homeOf(); hn != nil {
+		s.Home.Title = displayName(s, hn)
+		s.Home.Layout = "hero"
+	}
 	s.add(s.Home)
 
 	// Sections and documented scopes, in tree order, two levels deep.

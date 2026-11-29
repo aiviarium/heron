@@ -270,7 +270,11 @@ func (s *Site) unrendered(n *resolve.Node) bool {
 	case resolve.ShapeSet, resolve.ShapeValue:
 		return true
 	}
-	return s.kindPath(n) == "core.macro"
+	switch s.kindPath(n) {
+	case "core.macro", "site.home":
+		return true
+	}
+	return false
 }
 
 // Heading writes a heading with an anchor and adds it to the outline.

@@ -26,6 +26,9 @@ const (
 	Annotation = "doc.lens"
 	// Authored is the category of the authored kinds.
 	Authored = "site.authored"
+	// KindHome and KindAction are std/site's home page and its buttons.
+	KindHome   = "site.home"
+	KindAction = "site.action"
 	// ExploreName is the lens that shows everything, whatever `@lens(…)`
 	// says.
 	ExploreName = "explore"
@@ -649,6 +652,7 @@ func Check(t *resolve.Tree, c *types.Checker, examples ExampleChecker) (diag.Lis
 		}
 	}
 	var lensNodes []*resolve.Node
+	homes := 0
 	project.Own(t, func(n *resolve.Node) bool {
 		for _, a := range n.Annotations {
 			mark(a)
@@ -684,6 +688,16 @@ func Check(t *resolve.Tree, c *types.Checker, examples ExampleChecker) (diag.Lis
 		}
 		if IsLens(c, n) {
 			lensNodes = append(lensNodes, n)
+		}
+		switch stdKind(c, n) {
+		case KindHome:
+			if homes++; homes > 1 {
+				errAt(&ds, n.Decl, "home", "%s is a second home page; a site has one", n.Name)
+			}
+		case KindAction:
+			if (n.Child("to") != nil) == (n.Child("href") != nil) {
+				errAt(&ds, n.Decl, "action", "an action leads to one place: set to or href")
+			}
 		}
 		return true
 	})
@@ -919,4 +933,13 @@ func errAt(ds *diag.List, s resolve.Site, code, format string, args ...any) {
 		file = string(s.File.ID)
 	}
 	ds.Errorf(file, start, end, code, "%s", fmt.Sprintf(format, args...))
+}
+
+// stdKind is the path of a node's kind where std declares it, or "".
+func stdKind(c *types.Checker, n *resolve.Node) string {
+	k := c.KindOf(n)
+	if k == nil || k.Decl.File == nil || !k.Decl.File.ID.IsStd() {
+		return ""
+	}
+	return k.Path()
 }

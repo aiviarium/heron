@@ -1,6 +1,7 @@
 package docs
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -26,10 +27,24 @@ type Config struct {
 	Depth int
 	// URLs is the docs block's urls: URLsClean or URLsFiles.
 	URLs string
+	// URL is the site block's url, ending in "/", or "".
+	URL string
+	// NoReference is set where the site block sets reference = false.
+	NoReference bool
+	// Image is the social image's path on disk, or "".
+	Image string
 	// Subject is the imported package the site presents, or nil.
 	Subject *resolve.Node
 	// Areas are the docs block's `area(…)` nodes, in the order written.
 	Areas []*AreaDecl
+	// Mounts are the site block's `mount(path, entry)` nodes.
+	Mounts []MountDecl
+}
+
+// MountDecl is a `mount(path, entry)`: the site at Entry, on disk, built
+// into the folder Path.
+type MountDecl struct {
+	Path, Entry string
 }
 
 // AreaDecl is an `area(node)` of the docs block: a top-level node with a
@@ -66,6 +81,11 @@ var pageSlots = map[string]bool{"header": true, "sidebar": true, "before": true,
 // readConfig reads the docs node of a tree.
 func (s *Site) readConfig() {
 	s.Config = Config{Layouts: map[*resolve.Node]string{}, Depth: 2}
+	defer func() {
+		if s.Config.URL == "" && s.Opts.URL != "" {
+			s.Config.URL = strings.TrimSuffix(s.Opts.URL, "/") + "/"
+		}
+	}()
 	d := s.Tree.Root.Child("site")
 	if d == nil || s.kindPath(d) != "site.config" {
 		return
@@ -80,6 +100,16 @@ func (s *Site) readConfig() {
 			}
 		case c.Name == "urls" && c.Value != nil:
 			s.Config.URLs, _ = resolve.StringValue(c.Value.Syntax())
+		case c.Name == "reference" && c.Value != nil:
+			s.Config.NoReference = strings.TrimSpace(c.Value.Syntax().Text()) == "false"
+		case c.Name == "url" && c.Value != nil:
+			if u, _ := resolve.StringValue(c.Value.Syntax()); u != "" {
+				s.Config.URL = strings.TrimSuffix(u, "/") + "/"
+			}
+		case c.Name == "image" && c.Value != nil && c.Decl.File != nil:
+			if p, _ := resolve.StringValue(c.Value.Syntax()); p != "" {
+				s.Config.Image = filepath.Join(c.Decl.File.ID.Dir(), p)
+			}
 		case c.Name == "subject" && c.Value != nil:
 			s.Config.Subject = s.refTarget(c.Value.Syntax(), c.Decl)
 		case c.Name == "depth" && c.Value != nil:
@@ -115,6 +145,13 @@ func (s *Site) readConfig() {
 			}
 			if t := s.refTarget(e.Syntax(), c.Decl); t != nil {
 				s.Config.Areas = append(s.Config.Areas, &AreaDecl{Node: t, Menu: hasFlagName(kindFlags(c), "menu")})
+			}
+		case s.kindPath(c) == "site.mount":
+			args := kindArgs(c)
+			path, _ := argString(args, 0, "path")
+			entry, _ := argString(args, 1, "entry")
+			if path != "" && entry != "" && c.Decl.File != nil {
+				s.Config.Mounts = append(s.Config.Mounts, MountDecl{Path: strings.Trim(path, "/"), Entry: filepath.Join(c.Decl.File.ID.Dir(), entry)})
 			}
 		case s.kindPath(c) == "site.slot":
 			args := kindArgs(c)

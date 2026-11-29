@@ -129,8 +129,8 @@ func TestLensSwitcher(t *testing.T) {
 	_, f := lensFiles(t, kite)
 	sw := regexp.MustCompile(`<div class="lens-switch" data-island="lens">.*?</details></div>`)
 	page := f["kite.cli.sync.html"]
-	if i, j := strings.Index(page, `class="lens-switch"`), strings.Index(page, `class="version"`); i < 0 || j < i || strings.Index(page, `class="search-btn"`) > i {
-		t.Error("the lens switch isn't right before the version switch")
+	if i, j := strings.Index(page, `class="lens-switch"`), strings.Index(page, `class="icon-btn theme"`); i < 0 || j < i || strings.Index(page, `class="search-btn"`) > i {
+		t.Error("the lens switch isn't after search and before the theme button")
 	}
 	mustHave(t, "user switcher caption", sw.FindString(page), `<span class="caption">View</span><span class="v">User</span>`)
 	got := sw.FindString(f["kite.cli.sync.html"])

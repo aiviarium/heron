@@ -35,7 +35,7 @@ func (s *Site) PageFragment(p *Page) (*Fragment, error) {
 		err = s.gapsPage(c)
 	case "releases":
 		err = s.releasesPage(c)
-	case "home":
+	case "home", "hero":
 		err = s.home(c)
 	case "changelog":
 		err = s.changelog(c)
@@ -113,6 +113,9 @@ func (s *Site) RenderFile(file resolve.FileID) (*Fragment, error) {
 }
 
 func (s *Site) home(c *Ctx) error {
+	if hn := s.homeOf(); hn != nil {
+		return s.renderHomeKind(c, hn)
+	}
 	n := s.homeNode()
 	if h := s.proseHTML(n); h != "" {
 		c.W(`<div class="lead prose">`, h, `</div>`)
@@ -184,6 +187,7 @@ func (s *Site) document(p *Page, f *Fragment) string {
 	// The canvas takes the theme's scheme before the stylesheet arrives.
 	b.WriteString(`<meta name="color-scheme" content="dark light">`)
 	b.WriteString(`<title>` + esc(title) + `</title>`)
+	b.WriteString(s.headMeta(p, title))
 	b.WriteString(s.favicon())
 	b.WriteString(canvasStyle())
 	b.WriteString(themeScript)
@@ -205,11 +209,12 @@ func (s *Site) document(p *Page, f *Fragment) string {
 	if f.Aside != "" {
 		cls += " has-examples"
 	}
-	if p.Layout == "landing" {
+	hero := p.Layout == "hero"
+	if p.Layout == "landing" || hero {
 		cls += " no-sidebar"
 	}
 	b.WriteString(`<div class="` + cls + `" id="` + layoutID + `">`)
-	if p.Layout != "landing" {
+	if p.Layout != "landing" && !hero {
 		s.sidebar(&b, p)
 	}
 	b.WriteString(`<main id="main" class="page">`)
@@ -222,11 +227,17 @@ func (s *Site) document(p *Page, f *Fragment) string {
 	} else if p.Area != nil && p != s.Home && len(s.Areas) > 1 && !s.isSitePage(p) && p.Area.Key == "reference" {
 		b.WriteString(`<nav class="crumbs" aria-label="` + attr(label("docs.label.breadcrumb")) + `"><ol><li>` + esc(p.Area.Title) + `</li></ol></nav>`)
 	}
-	b.WriteString(`<h1 class="page-title">` + s.nodeIcon(p.Node, "icon title-icon") + strings.Replace(p.icon, `class="icon"`, `class="icon title-icon"`, 1) + esc(p.Title) + s.kindTag(p.Node) + `</h1>`)
+	if l := s.lockup(p.Title); !hero && p == s.Home && l != "" {
+		b.WriteString(`<h1 class="page-title has-lockup">` + l + `</h1>`)
+	} else if !hero {
+		b.WriteString(`<h1 class="page-title">` + s.nodeIcon(p.Node, "icon title-icon") + strings.Replace(p.icon, `class="icon"`, `class="icon title-icon"`, 1) + esc(p.Title) + s.kindTag(p.Node) + `</h1>`)
+	}
 	b.WriteString(s.slotHTML(nil, "before", ""))
 	b.WriteString(f.HTML)
 	b.WriteString(s.slotHTML(nil, "after", ""))
-	s.prevNext(&b, p)
+	if !hero {
+		s.prevNext(&b, p)
+	}
 	b.WriteString(`</main>`)
 	b.WriteString(`<aside class="aside">`)
 	// The outline first, above an op's examples, so the reader always finds
@@ -257,13 +268,18 @@ func (s *Site) document(p *Page, f *Fragment) string {
 	b.WriteString(`</div>`)
 	b.WriteString(`<script src="` + attr(s.Opts.Data) + `" defer></script>`)
 	b.WriteString(`<script src="` + a + `docs.js?v=` + assetVersion("docs.js") + `" defer></script>`)
+	if s.Theme != nil && s.Theme.JS != nil {
+		b.WriteString(`<script type="module" src="` + a + `theme/theme.js?v=` + contentVersion(s.Theme.JS) + `"></script>`)
+	}
 	b.WriteString(`</body></html>`)
 	return relink(b.String(), s.rootRel(p.File))
 }
 
 func (s *Site) topbar(b *strings.Builder, p *Page) {
 	b.WriteString(`<header class="topbar"><div class="topbar-in">`)
-	b.WriteString(`<button type="button" class="icon-btn nav-toggle" aria-label="` + attr(label("docs.action.menu")) + `" aria-expanded="false" data-island="nav">` + iconMenu + `</button>`)
+	if p.Layout != "hero" { // a hero page has no navigation to open
+		b.WriteString(`<button type="button" class="icon-btn nav-toggle" aria-label="` + attr(label("docs.action.menu")) + `" aria-expanded="false" data-island="nav">` + iconMenu + `</button>`)
+	}
 	mark, cls := s.logoMark()
 	b.WriteString(`<a class="` + cls + `" href="` + attr(s.href(s.Home.File)) + `">` + mark + `<span>` + esc(s.title()) + `</span></a>`)
 	if tabs := s.tabs(p); len(tabs) > 1 {
@@ -281,6 +297,17 @@ func (s *Site) topbar(b *strings.Builder, p *Page) {
 	b.WriteString(`<div class="topbar-end">`)
 	b.WriteString(`<button type="button" class="search-btn" data-island="search" aria-label="` + attr(label("docs.action.search")) + `">` + iconSearch + `<span>` + esc(label("docs.action.search")) + `</span><kbd>⌘K</kbd></button>`)
 	s.lensSwitch(b, p)
+	// The switch shows where there's a version to switch to.
+	if s.Opts.Version != "" || len(s.Opts.Versions) > 0 {
+		s.versionSwitch(b)
+	}
+	b.WriteString(`<button type="button" class="icon-btn theme" data-island="theme" aria-label="` + attr(label("docs.action.theme")) + `">` + iconTheme + `</button>`)
+	b.WriteString(`</div></div></header>`)
+}
+
+// versionSwitch writes the version select: the version shown, then the
+// others the site offers.
+func (s *Site) versionSwitch(b *strings.Builder) {
 	b.WriteString(`<div class="version" data-island="version"><select aria-label="` + attr(label("docs.label.version")) + `">`)
 	cur := s.Opts.Version
 	if cur == "" {
@@ -294,8 +321,6 @@ func (s *Site) topbar(b *strings.Builder, p *Page) {
 		b.WriteString(`<option value="` + attr(v) + `">` + esc(v) + `</option>`)
 	}
 	b.WriteString(`</select></div>`)
-	b.WriteString(`<button type="button" class="icon-btn theme" data-island="theme" aria-label="` + attr(label("docs.action.theme")) + `">` + iconTheme + `</button>`)
-	b.WriteString(`</div></div></header>`)
 }
 
 // lensSwitch writes the switch between the site's lenses, each a link to
