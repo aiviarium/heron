@@ -28,6 +28,9 @@ type Options struct {
 	// tree); Versions lists the released builds the switch offers.
 	Version  string
 	Versions []string
+	// Releases are what the docs block's releases loader returned, for the
+	// releases page, newest first.
+	Releases []Release
 	// Registry supplies renderers registered by packages and later units;
 	// nil uses only the built-in ones.
 	Registry *registry.Registry
@@ -687,6 +690,11 @@ func (s *Site) buildPages() {
 				s.anchorOf[t] = p
 			}
 		}
+	}
+	if len(s.Opts.Releases) > 0 {
+		p := &Page{File: "_releases.html", Title: label("docs.page.releases"), Layout: "releases"}
+		s.Pages = append(s.Pages, p)
+		s.sitePages = append(s.sitePages, p)
 	}
 	if s.gaps = s.gapGroups(); len(s.gaps) > 0 {
 		p := &Page{File: "_gaps.html", Title: label("docs.page.gaps"), Layout: "gaps"}

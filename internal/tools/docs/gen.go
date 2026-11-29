@@ -6,6 +6,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"github.com/aiviarium/heron/internal/core/rpc"
 	"io/fs"
 	"os"
@@ -122,8 +123,18 @@ func Register(r *registry.Registry) {
 	registerAgents(r)
 	if err := r.SetGenerator(registry.Generator{Path: "docs.site", Target: "docs", Generate: func(ctx context.Context, in any) ([]registry.GeneratedFile, error) {
 		gi := in.(*gen.Input)
+		loaded, warnings, err := RunLoaders(ctx, gi.Tree, gi.Checker, r, gi.Dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range warnings {
+			fmt.Fprintln(os.Stderr, "heron generate: "+w)
+		}
 		versions := releasedVersions(filepath.Join(gi.Dir, OutDir))
-		files, err := NewLenses(gi.Tree, gi.Checker, Options{Registry: r, Versions: versions}).Files()
+		if loaded.HasVersions {
+			versions = loaded.Versions
+		}
+		files, err := NewLenses(gi.Tree, gi.Checker, Options{Registry: r, Versions: versions, Releases: loaded.Releases}).Files()
 		if err != nil {
 			return nil, err
 		}

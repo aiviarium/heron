@@ -1,6 +1,8 @@
 package docs
 
 import (
+	"strings"
+
 	"github.com/aiviarium/heron/internal/core/resolve"
 )
 
@@ -68,4 +70,45 @@ func (s *Site) landing(c *Ctx) error {
 		}
 	}
 	return nil
+}
+
+// releasesPage lists what the docs block's releases loader returned, each
+// release a heading with its date and a link to it, then its notes.
+func (s *Site) releasesPage(c *Ctx) error {
+	c.W(`<div class="changelog releases">`)
+	for _, r := range s.Opts.Releases {
+		id := "release-" + slug(r.Version)
+		*c.outline = append(*c.outline, Heading{ID: id, Title: r.Version, Level: 2})
+		c.W(`<section class="entry" id="`, attr(id), `"><h2>`)
+		if r.URL != "" {
+			c.W(`<a href="`, attr(r.URL), `">`, esc(r.Version), `</a>`)
+		} else {
+			c.W(esc(r.Version))
+		}
+		c.W(`</h2>`)
+		if r.Date != "" {
+			c.W(`<p class="date"><time datetime="`, attr(r.Date), `">`, esc(r.Date), `</time></p>`)
+		}
+		if notes := strings.TrimSpace(r.Notes); notes != "" {
+			c.W(`<div class="prose">`)
+			for _, para := range strings.Split(notes, "\n\n") {
+				c.W(`<p>`, esc(strings.TrimSpace(para)), `</p>`)
+			}
+			c.W(`</div>`)
+		}
+		c.W(`</section>`)
+	}
+	c.W(`</div>`)
+	return nil
+}
+
+// slug makes text an id: letters, digits, '.' and '-', the rest '-'.
+func slug(s string) string {
+	b := []byte(strings.ToLower(s))
+	for i, c := range b {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-') {
+			b[i] = '-'
+		}
+	}
+	return string(b)
 }

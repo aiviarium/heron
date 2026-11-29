@@ -23,6 +23,30 @@ docs: package(version = "1.0", requires = ["std/doc@1"]) {
     /// them: the default one at the site's root and the others under their
     /// prefix. Unset, the site builds `explore` alone, at its root.
     lenses?: List(Ref(lens))
+    /// A func of the tree, run when the site is generated, that returns the
+    /// versions the version switch offers, as `List(Version)`. Unset, the
+    /// switch offers the builds already under `v/`.
+    versions?: Ref(Any)
+    /// A func of the tree, run when the site is generated, that returns the
+    /// releases the releases page lists, newest first, as `List(Release)`.
+    releases?: Ref(Any)
+  }
+
+  /// A version of the docs the version switch offers, built under
+  /// `v/‹name›/`.
+  Version: type {
+    name: String
+  }
+
+  /// A release of what the tree specifies, for the site's releases page.
+  Release: type {
+    version: String
+    /// When it was released, as `2026-11-29`.
+    date?: String
+    /// Where it's published.
+    url?: String
+    /// What changed, as plain text; a blank line starts a paragraph.
+    notes?: String
   }
 
   /// The docs of the tree, entered as `docs { … }`.

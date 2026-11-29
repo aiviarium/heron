@@ -59,6 +59,7 @@ var siteIcons = map[string]string{
 	"diagnostics": "circle-alert",
 	"glossary":    "book-a",
 	"gaps":        "circle-dashed",
+	"releases":    "history",
 }
 
 // navBlank keeps an icon's space before a name in the navigation.

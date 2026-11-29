@@ -11,7 +11,8 @@
       "errors": "Errors",
       "features": "Features",
       "schema": "Schema",
-      "gaps": "Gaps"
+      "gaps": "Gaps",
+      "releases": "Releases"
     },
     "gaps": {
       "note": "What the spec's links leave open, as heron lint reports it: a goal or quality nothing serves, a requirement that serves no goal, an entry or error that carries out nothing, and a failure no error handles"

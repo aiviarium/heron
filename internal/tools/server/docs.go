@@ -17,8 +17,13 @@ import (
 const DocsPrefix = "/docs/"
 
 func docsSite(res *check.Result, r *registry.Registry, served map[string]bool) *docs.Site {
+	// The loaders' last result, which heron generate docs keeps: serving
+	// doesn't run them on every edit.
+	loaded := docs.CachedLoaded(res.Tree)
 	return docs.New(res.Tree, res.Checker, docs.Options{
 		Registry:  r,
+		Versions:  loaded.Versions,
+		Releases:  loaded.Releases,
 		Href:      func(file string) string { return DocsPrefix + file },
 		Assets:    DocsPrefix + "_assets/",
 		ServedOps: served,

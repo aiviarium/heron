@@ -33,6 +33,8 @@ func (s *Site) PageFragment(p *Page) (*Fragment, error) {
 		err = s.featuresPage(c)
 	case "gaps":
 		err = s.gapsPage(c)
+	case "releases":
+		err = s.releasesPage(c)
 	case "home":
 		err = s.home(c)
 	case "changelog":

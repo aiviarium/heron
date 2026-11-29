@@ -358,3 +358,28 @@ func real(p string) string {
 		dir = parent
 	}
 }
+
+// ForProject is the policy for code of the project at root: its own files
+// and the grants of allow (each comma-separated), HERON_ALLOW and the
+// permissions file, never any file of the tree.
+func ForProject(root string, allow []string) (*Policy, error) {
+	var grants []Grant
+	for _, a := range append(allow, os.Getenv(EnvVar)) {
+		gs, err := ParseList(a)
+		if err != nil {
+			return nil, err
+		}
+		grants = append(grants, gs...)
+	}
+	file := File()
+	gs, err := ReadFile(file, root)
+	if err != nil {
+		return nil, err
+	}
+	p := New(root, append(grants, gs...))
+	p.Hint = "pass --allow, set " + EnvVar
+	if file != "" {
+		p.Hint += " or list it in " + file
+	}
+	return p, nil
+}

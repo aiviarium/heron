@@ -151,7 +151,7 @@ func runTask(env *registry.Env, args []string, r *registry.Registry) int {
 	m := eval.New(res.Tree, res.Checker, r, host.Caps(func(l string) { fmt.Fprintln(env.Stderr, l) }))
 	m.Dir = env.Dir
 	current := task.Path()
-	policy, err := runPolicy(filepath.Dir(string(ids[0])), o.allow)
+	policy, err := permit.ForProject(filepath.Dir(string(ids[0])), o.allow)
 	if err != nil {
 		return fail(exitUsage, "%v", err)
 	}
@@ -589,29 +589,4 @@ func installGitPackages(env *registry.Env, entry resolve.FileID, params []string
 		fmt.Fprintf(env.Stderr, "heron run: pinned and installed %s\n", name)
 	}
 	return err
-}
-
-// runPolicy is what the run's code may reach: the project's own files and
-// the grants of --allow, HERON_ALLOW and the permissions file, never any
-// file of the tree.
-func runPolicy(root string, allow []string) (*permit.Policy, error) {
-	var grants []permit.Grant
-	for _, a := range append(allow, os.Getenv(permit.EnvVar)) {
-		gs, err := permit.ParseList(a)
-		if err != nil {
-			return nil, err
-		}
-		grants = append(grants, gs...)
-	}
-	file := permit.File()
-	gs, err := permit.ReadFile(file, root)
-	if err != nil {
-		return nil, err
-	}
-	p := permit.New(root, append(grants, gs...))
-	p.Hint = "pass --allow, set " + permit.EnvVar
-	if file != "" {
-		p.Hint += " or list it in " + file
-	}
-	return p, nil
 }
