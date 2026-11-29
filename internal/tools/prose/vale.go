@@ -58,9 +58,11 @@ type ValeConfig struct {
 }
 
 // Binary finds the Vale binary: HERON_VALE, then PATH, then the Go bin
-// directory `go install` puts it in.
+// directory `go install` puts it in. HERON_VALE=off turns Vale off.
 func Binary() string {
-	if p := os.Getenv("HERON_VALE"); p != "" {
+	if p := os.Getenv("HERON_VALE"); p == "off" {
+		return ""
+	} else if p != "" {
 		return p
 	}
 	if p, err := exec.LookPath("vale"); err == nil {
