@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        The pages at aiviarium.github.io/heron are built from the spec in [aiviarium/specs](https://github.com/aiviarium/specs/issues), so an issue about what a page says belongs there. Open it here for how the site works or looks, for the README and the other files in this repository, and for docs that heron generates from your own tree.
+        The pages at aiviarium.helight.dev/heron are built from the spec in [aiviarium/specs](https://github.com/aiviarium/specs/issues), so an issue about what a page says belongs there. Open it here for how the site works or looks, for the README and the other files in this repository, and for docs that heron generates from your own tree.
   - type: input
     id: page
     attributes:

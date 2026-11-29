@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The published site, as .github/workflows/pages.yml deploys it to GitHub
-# Pages: the spec package's site with every lens its docs block builds
+# Heron's published site, which aiviarium/specs' Pages workflow builds into
+# /heron/ of https://aiviarium.helight.dev/: the spec's site with every lens its docs block builds
 # (the user lens at the root, then contributor/ and explore/) and its agent export
 # under agents/ with llms.txt at the root.
 #

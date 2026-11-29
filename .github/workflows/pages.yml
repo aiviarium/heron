@@ -1,11 +1,8 @@
-# The published site on GitHub Pages, https://aiviarium.github.io/heron/:
-# the spec's site, built from its docs package, with its lenses (the user lens at the root,
-# contributor/ and explore/) and its agent export, built by scripts/pages.sh. The
-# spec and its docs package are aiviarium/specs at the commit heron.lock pins, as in CI. Each spec
-# version a published release of heron implements is under v/<version>/ for
-# the version switch, unpacked from the docs.tar.gz that release.yml attaches
-# to the release, or built here for a release without one; release.yml
-# starts this workflow when it publishes.
+# The old site at https://aiviarium.github.io/heron/: every page of it now
+# redirects to the same page of https://aiviarium.helight.dev/heron/, which
+# aiviarium/specs publishes with the docs of each of its projects. The
+# redirect is .github/pages/redirect.html, served as the index and as the
+# 404 page, so a link to any old page lands on its new address.
 #
 # The repository's Settings > Pages > Source must be "GitHub Actions".
 name: Pages
@@ -13,12 +10,12 @@ name: Pages
 on:
   push:
     branches: [main]
+    paths: [.github/pages/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One deployment at a time; a newer push doesn't cancel one in progress.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -26,47 +23,15 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-        with:
-          path: heron
-      - name: The spec commit heron.lock pins
-        id: lock
-        run: |
-          line=$(grep '"github.com/aiviarium/specs/heron/spec"' heron/heron.lock)
-          commit=$(sed -E 's/.*commit = "([0-9a-f]{40})".*/\1/' <<<"$line")
-          [ ${#commit} = 40 ] || { echo "no commit for the spec in heron.lock" >&2; exit 1; }
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
-        with:
-          repository: aiviarium/specs
-          ref: ${{ steps.lock.outputs.commit }}
-          path: specs
-      # The Go build cache, kept as the ci workflow keeps its lanes': saved
-      # when the Go code changes, else reused.
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: heron/go.mod
-          cache: false
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: go-pages-${{ hashFiles('heron/go.sum') }}-${{ hashFiles('heron/**/*.go') }}
-          restore-keys: |
-            go-pages-${{ hashFiles('heron/go.sum') }}-
-            go-pages-
       - uses: actions/configure-pages@v6
-      - name: Build the site
-        working-directory: heron
-        env:
-          HERON_SPECS_DIR: ${{ github.workspace }}/specs/heron/spec
-          GH_TOKEN: ${{ github.token }}
+      - name: The redirect
         run: |
-          scripts/spec-setup.sh
-          scripts/pages.sh "$RUNNER_TEMP/site"
+          mkdir -p "$RUNNER_TEMP/site"
+          cp .github/pages/redirect.html "$RUNNER_TEMP/site/index.html"
+          cp .github/pages/redirect.html "$RUNNER_TEMP/site/404.html"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/site
