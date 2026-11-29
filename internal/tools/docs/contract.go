@@ -304,7 +304,7 @@ func (s *Site) grammarNames(g *resolve.Node) map[string]*resolve.Node {
 func (s *Site) grammarsBySource() map[string][]*resolve.Node {
 	if s.grammarSources == nil {
 		s.grammarSources = map[string][]*resolve.Node{}
-		s.Tree.Walk(func(n *resolve.Node) {
+		s.walk(func(n *resolve.Node) {
 			if s.kindPath(n) != "grammar.grammar" {
 				return
 			}

@@ -1,0 +1,35 @@
+// The shop's docs, kept apart from its spec: the pages written for its
+// readers, with the spec it imports as an area of the site. Nothing here
+// enters the spec, so its checks and its agent export never see these pages.
+import = ["std/doc@1", "std/docs@1", "std/impl@1", "std/files@1", "std/json@1", "../../specifications/shop/"]
+
+/// The shop's documentation.
+@display("Shop docs")
+shop_docs: project(path = ".") {}
+
+| Everything about the shop: a guide to start with, then the spec.
+
+/// Start here.
+@icon("compass")
+start: guide {
+  | Pay for an order as [checkout](#shop.checkout) says, and send it back as
+  | [returns](#shop.returns) does.
+}
+
+/// The shop's releases, kept in the docs tree as JSON. A loader could as
+/// well read them from a branch with `run("git", …)` or from a service with
+/// `http.request(…)`, given the grant.
+shop_releases: func(List(docs.Release)) do {
+  return json.decode(List(docs.Release), read("releases.json"))
+}
+
+/// The versions the version switch offers: one for each release.
+shop_versions: func(List(String)) do {
+  return for r in shop_releases() { r.version }
+}
+
+docs {
+  area(shop)
+  releases = shop_releases
+  versions = shop_versions
+}

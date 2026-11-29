@@ -46,6 +46,7 @@ func (f *fakeFiles) Read(p string) ([]byte, error) {
 }
 func (f *fakeFiles) Write(p string, data []byte) error { f.files[p] = string(data); return nil }
 func (f *fakeFiles) TempDir() (string, error)          { f.temps++; return "/tmp/run", nil }
+func (f *fakeFiles) List(string) ([]string, error)     { return nil, nil }
 func (f *fakeFiles) RemoveAll(p string) error          { f.removed = append(f.removed, p); return nil }
 
 type fakeEnv []string

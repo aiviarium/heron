@@ -235,7 +235,7 @@ func (s *Site) specLinks() map[*resolve.Node]map[string][]*resolve.Node {
 		}
 		s.back[t][key] = append(s.back[t][key], from)
 	}
-	s.Tree.Walk(func(n *resolve.Node) {
+	s.walk(func(n *resolve.Node) {
 		// An error's prose links the rules that say when it's reported.
 		if s.kindPath(n) == "types.error" {
 			for _, t := range project.ErrorRules(s.Checker, n) {

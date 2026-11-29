@@ -101,7 +101,7 @@ func (s *Site) reportedBy(n *resolve.Node) *resolve.Node {
 	}
 	if s.throwers == nil {
 		s.throwers = map[*resolve.Node]*resolve.Node{}
-		s.Tree.Walk(func(x *resolve.Node) {
+		s.walk(func(x *resolve.Node) {
 			for _, t := range s.annRefs(x, "throws") {
 				if s.throwers[t] == nil {
 					s.throwers[t] = x
@@ -515,8 +515,8 @@ func (s *Site) readLifecycle(n *resolve.Node) *lifecycle {
 // it: the ops that perform it.
 func (s *Site) performers() map[*resolve.Node][]*resolve.Node {
 	out := map[*resolve.Node][]*resolve.Node{}
-	s.Tree.Walk(func(n *resolve.Node) {
-		if !own(n) || s.kindPath(n) != "types.op" {
+	s.walk(func(n *resolve.Node) {
+		if !s.own(n) || s.kindPath(n) != "types.op" {
 			return
 		}
 		for _, t := range project.HardTargets(s.Checker, n) {

@@ -97,7 +97,7 @@ func (s *Site) schemaPackages() []*schemaPkg {
 				p.categories = append(p.categories, ch)
 			case ch.Shape == resolve.ShapeMounted, s.isTypeDecl(ch) || c.IsType(ch):
 			default:
-				if p.node != nil || own(ch) {
+				if p.node != nil || s.own(ch) {
 					collect(p, ch, depth+1)
 				}
 			}
@@ -110,8 +110,8 @@ func (s *Site) schemaPackages() []*schemaPkg {
 	}
 	// The tree's own: each package node it declares, then its root.
 	var ownPkgs []*resolve.Node
-	s.Tree.Walk(func(n *resolve.Node) {
-		if own(n) && n.Name != "" && c.IsPackage(n) {
+	s.walk(func(n *resolve.Node) {
+		if s.own(n) && n.Name != "" && c.IsPackage(n) {
 			ownPkgs = append(ownPkgs, n)
 		}
 	})
@@ -310,7 +310,7 @@ func (s *Site) writtenName(n *resolve.Node) string {
 	switch {
 	case s.Checker.IsAnnotation(n):
 		if sr := s.schema; sr != nil && sr.shared[n.Name] {
-			if p := sr.pkgOf[n]; p != nil && p.node != nil && !own(n) {
+			if p := sr.pkgOf[n]; p != nil && p.node != nil && !s.own(n) {
 				q := p.name
 				if i := strings.LastIndexByte(q, '/'); i >= 0 {
 					q = q[i+1:]
@@ -484,7 +484,7 @@ func (s *Site) schemaLinks(n *resolve.Node) []*resolve.Node {
 			for owner != nil && owner.Name == "" && owner.Parent != nil {
 				owner = owner.Parent
 			}
-			if owner == nil || !own(owner) || owner == target {
+			if owner == nil || !s.own(owner) || owner == target {
 				continue
 			}
 			sr.links[target] = appendOnce(sr.links[target], owner)
@@ -525,8 +525,8 @@ func (s *Site) checkedBy(n *resolve.Node) (rules []*resolve.Node, codes map[*res
 // instances counts the nodes of the tree that are of a kind.
 func (s *Site) instances(k *resolve.Node) int {
 	n := 0
-	s.Tree.Walk(func(x *resolve.Node) {
-		if !own(x) {
+	s.walk(func(x *resolve.Node) {
+		if !s.own(x) {
 			return
 		}
 		xk := s.Checker.KindOf(x)
@@ -552,7 +552,7 @@ func (s *Site) schemaSearch() []entry {
 	}
 	var out []entry
 	add := func(n *resolve.Node, title, kind string) {
-		if own(n) {
+		if s.own(n) {
 			return
 		}
 		text := strings.Join(strings.Fields(stripTags(s.schemaSentence(n))), " ")

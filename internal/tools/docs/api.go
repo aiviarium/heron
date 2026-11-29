@@ -191,8 +191,8 @@ func (s *Site) readOp(op *resolve.Node) *opInfo {
 	// What causes each error: rules on the op that name it, and examples
 	// that throw it.
 	var rules []*resolve.Node
-	s.Tree.Walk(func(x *resolve.Node) {
-		if own(x) && s.kindPath(x) == "spec.rule" {
+	s.walk(func(x *resolve.Node) {
+		if s.own(x) && s.kindPath(x) == "spec.rule" {
 			if s.entryRealizes(op, x) {
 				rules = append(rules, x)
 				return
@@ -917,8 +917,8 @@ func (c *Ctx) httpBody(o *opInfo) {
 func (c *Ctx) opRules(n *resolve.Node) error {
 	s := c.Site
 	var rules []*resolve.Node
-	s.Tree.Walk(func(x *resolve.Node) {
-		if own(x) && s.kept(x) && s.kindPath(x) == "spec.rule" {
+	s.walk(func(x *resolve.Node) {
+		if c.Site.own(x) && s.kept(x) && s.kindPath(x) == "spec.rule" {
 			if s.entryRealizes(n, x) {
 				rules = append(rules, x)
 				return
@@ -1369,7 +1369,7 @@ func (s *Site) apiTypes(api *resolve.Node) []*resolve.Node {
 			add(u, depth)
 		}
 		t := x.decl
-		if t == nil || seen[t] || !own(t) || !s.isTypeDecl(t) || depth > 6 {
+		if t == nil || seen[t] || !s.own(t) || !s.isTypeDecl(t) || depth > 6 {
 			return
 		}
 		seen[t] = true

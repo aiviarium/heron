@@ -33,6 +33,8 @@ func (s *Site) PageFragment(p *Page) (*Fragment, error) {
 		err = s.featuresPage(c)
 	case "gaps":
 		err = s.gapsPage(c)
+	case "releases":
+		err = s.releasesPage(c)
 	case "home":
 		err = s.home(c)
 	case "changelog":
@@ -78,8 +80,8 @@ func (s *Site) RenderFile(file resolve.FileID) (*Fragment, error) {
 	out := &Fragment{}
 	islands := map[string]bool{}
 	var nodes []*resolve.Node
-	s.Tree.Walk(func(n *resolve.Node) {
-		if d := n.Decl.Holder(); d.File == nil || d.File.ID != file || !own(n) {
+	s.walk(func(n *resolve.Node) {
+		if d := n.Decl.Holder(); d.File == nil || d.File.ID != file || !s.own(n) {
 			return
 		}
 		for a := n.Parent; a != nil; a = a.Parent {

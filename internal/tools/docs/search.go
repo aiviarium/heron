@@ -32,7 +32,7 @@ type card struct {
 }
 
 func (s *Site) hasCard(n *resolve.Node) bool {
-	return own(n) && (s.kindPath(n) == "spec.term" || s.isTypeDecl(n))
+	return s.own(n) && (s.kindPath(n) == "spec.term" || s.isTypeDecl(n))
 }
 
 func (s *Site) card(n *resolve.Node) card {
@@ -83,8 +83,8 @@ func (s *Site) Search() []entry {
 		e.Icon = s.iconName(n)
 		out = append(out, e)
 	}
-	s.Tree.Walk(func(n *resolve.Node) {
-		if !own(n) || s.hidden(n) || n.Name == "" || n.Shape == resolve.ShapeSet || n.Shape == resolve.ShapeValue && !(n.Parent != nil && s.isTypeDecl(n.Parent)) || s.kindPath(n) == "core.macro" {
+	s.walk(func(n *resolve.Node) {
+		if !s.own(n) || s.hidden(n) || n.Name == "" || n.Shape == resolve.ShapeSet || n.Shape == resolve.ShapeValue && !(n.Parent != nil && s.isTypeDecl(n.Parent)) || s.kindPath(n) == "core.macro" {
 			return
 		}
 		switch k := s.kindPath(n); {
@@ -107,7 +107,7 @@ func (s *Site) Search() []entry {
 // dataJS writes the search index and the hover cards.
 func (s *Site) dataJS() []byte {
 	cards := map[string]card{}
-	s.Tree.Walk(func(n *resolve.Node) {
+	s.walk(func(n *resolve.Node) {
 		if s.hasCard(n) {
 			cards[n.Path()] = s.card(n)
 		}

@@ -23,6 +23,59 @@ docs: package(version = "1.0", requires = ["std/doc@1"]) {
     /// them: the default one at the site's root and the others under their
     /// prefix. Unset, the site builds `explore` alone, at its root.
     lenses?: List(Ref(lens))
+    /// A func of the tree, run when the site is generated, that returns the
+    /// versions the version switch offers, as `List(Version)`. Unset, the
+    /// switch offers the builds already under `v/`.
+    versions?: Ref(Any)
+    /// A func of the tree, run when the site is generated, that returns the
+    /// releases the releases page lists, newest first, as `List(Release)`.
+    releases?: Ref(Any)
+  }
+
+  /// A version of the docs the version switch offers, built under
+  /// `v/‹name›/`.
+  Version: type {
+    name: String
+  }
+
+  /// A release of what the tree specifies, for the site's releases page.
+  Release: type {
+    version: String
+    /// When it was released, as `2026-11-29`.
+    date?: String
+    /// Where it's published.
+    url?: String
+    /// What changed, as plain text; a blank line starts a paragraph.
+    notes?: String
+    /// The nodes it added, changed and removed, as `changes(…)` returns
+    /// them.
+    changes?: List(Change)
+  }
+
+  /// A node that differs between two versions of a tree.
+  Change: type {
+    /// "added", "changed" or "removed".
+    change: String
+    /// The node's path from the tree's root, as `checkout.total`.
+    path: String
+    /// The path of the node's kind, as `spec.rule`.
+    kind: String
+    /// The node's display name.
+    title: String
+  }
+
+  /// The nodes that differ between the trees at two entry points, each a
+  /// file or a folder's `index.heron`, a relative one from the project's
+  /// root: those only `to` has, those whose own text changed, and those
+  /// only `from` has. `to` is the project's tree unless given.
+  @throws(ChangesError)
+  changes(from: String, to: String = "."): func(List(Change))
+
+  /// A tree `changes(…)` couldn't read, or that doesn't check.
+  ChangesError: error(400) {
+    title = "{path}: {message}"
+    message: String
+    path: String
   }
 
   /// The docs of the tree, entered as `docs { … }`.

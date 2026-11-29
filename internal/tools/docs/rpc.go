@@ -283,7 +283,7 @@ func (s *Site) sparrowFacts(sm *rpc.SparrowMethod) []string {
 // and marked with its TypeId.
 func (s *Site) sparrowRefHTML(r rpc.SparrowRef) string {
 	t := `<span class="tk-type">` + esc(r.String()) + `</span>`
-	if n := r.Named(); n != nil && n.Node != nil && own(n.Node) {
+	if n := r.Named(); n != nil && n.Node != nil && s.own(n.Node) {
 		t = s.linkHTML(n.Node, t, "code-ref")
 	}
 	return t
@@ -512,7 +512,7 @@ func (s *Site) protoTypeHTML(f *rpc.Field) string {
 	case f.MapValue != nil && f.MapValue.Message != nil:
 		n = f.MapValue.Message.Node
 	}
-	if n != nil && own(n) {
+	if n != nil && s.own(n) {
 		return label + s.linkHTML(n, `<span class="tk-type">`+esc(t)+`</span>`, "code-ref")
 	}
 	return label + `<span class="tk-type">` + esc(t) + `</span>`

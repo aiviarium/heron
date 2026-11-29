@@ -1,5 +1,6 @@
 // std/http: binds apis and ops to HTTP, with server-sent events for
-// streamed results, from the Schemas and APIs tabs.
+// streamed results, from the Schemas and APIs tabs, and sends requests from
+// code, from the Scripting tab.
 import = ["std/schema@1", "std/types@1"]
 
 http: package(version = "1.0", requires = ["std/types@1"]) {
@@ -17,4 +18,29 @@ http: package(version = "1.0", requires = ["std/types@1"]) {
   query: annotation(on = [types.param])
   header(name?: String): annotation(on = [types.param])
   body: annotation(on = [types.param])
+
+  /// The answer to a request.
+  Response: type {
+    status: Int
+    /// Each header by its name in lower case, its values joined with ", ".
+    headers: Map(String, String)
+    body: String
+  }
+
+  /// A request that couldn't be sent, or was answered with a status of 400
+  /// or more; `status` is 0 when there was no answer.
+  HttpError: error(502) {
+    title = "{message}"
+    message: String
+    status: Int
+  }
+
+  /// Sends a request to an http or https URL and waits for its answer.
+  @throws(HttpError)
+  request(
+    url: String,
+    method: String = "GET",
+    headers?: Map(String, Any),
+    body?: Any,
+  ): func(Response)
 }

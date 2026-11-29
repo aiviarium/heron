@@ -4,9 +4,10 @@
 #
 # Then the whole check runs on the tagged commit, as CI (ci.yml), with the
 # spec installed the way a user's project installs it, from heron.lock;
-# scripts/dist.sh builds the archives for every platform; and the GitHub
-# release v<version> is published with them, SHA256SUMS and the VS Code
-# extension the check packaged (heron.vsix). scripts/install.sh installs from
+# scripts/dist.sh builds the archives for every platform and
+# scripts/docs-build.sh the released spec's docs; and the GitHub release
+# v<version> is published with them, SHA256SUMS and the VS Code extension
+# the check packaged (heron.vsix). scripts/install.sh installs from
 # the latest release's assets, and the Pages workflow runs again to add the
 # release's spec to the docs' version switch. A version with a pre-release part, as
 # 0.7.0-rc.1+build1, is published as a pre-release, which `latest` skips.
@@ -83,6 +84,14 @@ jobs:
           cache: true
       - name: scripts/dist.sh
         run: scripts/dist.sh dist
+      # The released spec's docs, built once here and attached as
+      # docs.tar.gz, which the Pages workflow unpacks under v/<version>/
+      # instead of building that version again.
+      - name: The released spec's docs
+        run: |
+          scripts/spec-setup.sh
+          scripts/docs-build.sh dist/docs.tar.gz
+          (cd dist && sha256sum docs.tar.gz >> SHA256SUMS)
       - name: The linux/amd64 binary reports the version and checks a tree
         env:
           VERSION: ${{ needs.verify.outputs.version }}
@@ -141,8 +150,8 @@ jobs:
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" dist/* \
             --verify-tag --title "Heron $VERSION" --notes-file notes.md --generate-notes "${flags[@]}"
-      # The docs site builds the released spec under v/<version>/ for the
-      # version switch. A release made with this job's token starts no other
+      # The docs site unpacks the release's docs.tar.gz under v/<version>/
+      # for the version switch. A release made with this job's token starts no other
       # workflow by itself, so this starts Pages.
       - name: Rebuild the docs site
         env:

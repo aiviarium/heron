@@ -265,7 +265,7 @@ func (s *Site) exampleImports(e *exNode, dir string) []string {
 	var walk func(e *exNode)
 	walk = func(e *exNode) {
 		if p := s.schema.pkgOf[e.kind]; p != nil {
-			if p.node == nil || own(e.kind) {
+			if p.node == nil || s.own(e.kind) {
 				if s.Tree.Entry != nil {
 					if rel, err := filepath.Rel(dir, filepath.Dir(string(s.Tree.Entry.ID))); err == nil {
 						set[filepath.ToSlash(rel)+"/"] = true

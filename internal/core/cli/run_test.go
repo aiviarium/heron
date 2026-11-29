@@ -131,11 +131,11 @@ func TestRunParamsAndNeeds(t *testing.T) {
 
 func TestRunUndoAndConfirm(t *testing.T) {
 	dir := repo(t, map[string]string{"index.heron": tasksSrc})
-	code, _, errs := runHeron(t, dir, "", false, "verify")
+	code, _, errs := runHeron(t, dir, "", false, "--allow", "run:sh", "verify")
 	if code != 1 || !strings.Contains(errs, "verify failed") || exists(dir, "unmigrated.txt") {
 		t.Fatalf("failure without undo: %d %q", code, errs)
 	}
-	code, _, errs = runHeron(t, dir, "", false, "--undo-on-failure", "verify")
+	code, _, errs = runHeron(t, dir, "", false, "--allow", "run:sh", "--undo-on-failure", "verify")
 	if code != 1 || !exists(dir, "unmigrated.txt") || !strings.Contains(errs, "undoing seed with unmigrate") {
 		t.Fatalf("undo: %d %q", code, errs)
 	}
@@ -158,7 +158,7 @@ func TestRunIsRecorded(t *testing.T) {
 	if code, _, errs := runHeron(t, dir, "", false, "deploy", "--count", "7", "--color", "RED"); code != 0 {
 		t.Fatalf("deploy: %d %q", code, errs)
 	}
-	if code, _, _ := runHeron(t, dir, "", false, "--undo-on-failure", "verify"); code != 1 {
+	if code, _, _ := runHeron(t, dir, "", false, "--allow", "run:sh", "--undo-on-failure", "verify"); code != 1 {
 		t.Fatalf("verify: %d", code)
 	}
 	r := registry.New()
@@ -296,7 +296,7 @@ last: task do {
 	if code, _, errs := runHeron(t, undo, "", false, "odd"); code != 2 || !strings.Contains(errs, "odd needs x, which is no task") {
 		t.Errorf("needs a non-task: %d %q", code, errs)
 	}
-	code, _, errs := runHeron(t, undo, "", false, "--undo-on-failure", "last")
+	code, _, errs := runHeron(t, undo, "", false, "--allow=run:sh", "--undo-on-failure", "last")
 	if code != 1 || !exists(undo, "undone.txt") || !strings.Contains(errs, "broken_undo failed") {
 		t.Errorf("failing undo: %d %q", code, errs)
 	}

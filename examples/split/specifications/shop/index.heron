@@ -1,0 +1,29 @@
+// The shop's spec, as a sealed package: what the shop does and nothing about
+// how its docs are laid out. The docs tree beside it imports it.
+import = ["std/doc@1", "std/docs@1"]
+
+@display("Shop")
+@icon("package")
+shop: package(version = "1.2.0", sealed = true) {
+  | The shop sells to shoppers and takes their payment.
+
+  shopper: actor {{ Someone who buys from the shop. }}
+
+  checkout: section {
+    | How a shopper pays for an order.
+
+    total: term {{ The sum of an order's lines, with tax, in the order's currency. }}
+
+    total_shown: rule(shopper) {
+      must {{ see the order's [total](#checkout.total) before paying }}
+    }
+  }
+
+  returns: section {
+    | How a shopper sends an order back.
+
+    return_window: rule(shopper) {
+      may {{ return an order within 30 days of its delivery }}
+    }
+  }
+}

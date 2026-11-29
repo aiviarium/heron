@@ -98,7 +98,7 @@ func (s *Site) readTypeExpr(e ast.Expr, site resolve.Site, env map[string]texpr)
 // substHTML writes a type with its arguments after substitution.
 func (s *Site) substHTML(x texpr) string {
 	h := esc(x.name)
-	if x.decl != nil && own(x.decl) {
+	if x.decl != nil && s.own(x.decl) {
 		h = s.linkHTML(x.decl, `<span class="tk-type">`+esc(x.name)+`</span>`, "code-ref")
 	} else {
 		h = `<span class="tk-type">` + h + `</span>`
@@ -330,8 +330,8 @@ func renderType(c *Ctx) error {
 
 	// Rules on the type, as its state properties, and its lifecycles.
 	var rules, lifecycles []*resolve.Node
-	s.Tree.Walk(func(x *resolve.Node) {
-		if !own(x) {
+	s.walk(func(x *resolve.Node) {
+		if !c.Site.own(x) {
 			return
 		}
 		switch s.kindPath(x) {
@@ -566,7 +566,7 @@ func (c *Ctx) schemaTree(x texpr, stack []*resolve.Node, depth int) {
 		return
 	}
 	t := x.decl
-	if t == nil || !own(t) || !s.isTypeDecl(t) || depth > 6 {
+	if t == nil || !c.Site.own(t) || !s.isTypeDecl(t) || depth > 6 {
 		return
 	}
 	for _, st := range stack {
@@ -594,7 +594,7 @@ func (c *Ctx) schemaTree(x texpr, stack []*resolve.Node, depth int) {
 				cyclic = true
 			}
 		}
-		expandable := !cyclic && inner.decl != nil && own(inner.decl) && s.isTypeDecl(inner.decl) && s.kindPath(inner.decl) != "types.enum" && len(s.members(inner.decl, nil)) > 0 || len(inner.union) > 0
+		expandable := !cyclic && inner.decl != nil && c.Site.own(inner.decl) && s.isTypeDecl(inner.decl) && s.kindPath(inner.decl) != "types.enum" && len(s.members(inner.decl, nil)) > 0 || len(inner.union) > 0
 		row := c.schemaRow(m)
 		if expandable {
 			c.W(`<li><details><summary>`, row, `</summary>`)

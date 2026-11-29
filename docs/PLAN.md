@@ -67,6 +67,7 @@ scripts/ci.sh              local CI: the spec package, gofmt, vet,
                            the e2e-*.sh scripts
 examples/petstore/         the Example tab's repository, as far as unit 1 goes
 examples/suite/            two products and their shared help on one docs site: the site's areas
+examples/split/            a spec and its docs tree side by side: an area on an imported package, loaders
 ```
 
 `syntax` and `eval` import nothing that performs I/O (no `os`, `net`,

@@ -28,6 +28,9 @@ type Options struct {
 	// tree); Versions lists the released builds the switch offers.
 	Version  string
 	Versions []string
+	// Releases are what the docs block's releases loader returned, for the
+	// releases page, newest first.
+	Releases []Release
 	// Registry supplies renderers registered by packages and later units;
 	// nil uses only the built-in ones.
 	Registry *registry.Registry
@@ -177,6 +180,11 @@ type Site struct {
 	// kindPaths memoizes kindPath, for a site whose tree no longer
 	// changes, as the agent export's.
 	kindPaths map[*resolve.Node]string
+	// imported are the area nodes of imported packages the site documents,
+	// and importedRoots those of them no other is above, in the order the
+	// docs block declares them.
+	imported      map[*resolve.Node]bool
+	importedRoots []*resolve.Node
 	// throwers maps an error to the first op or api whose @throws names it.
 	throwers map[*resolve.Node]*resolve.Node
 	// commandThrows are the errors a command's @throws names.
@@ -205,6 +213,7 @@ func New(t *resolve.Tree, c *types.Checker, opts Options) *Site {
 		places:       map[*resolve.Node]bool{},
 	}
 	s.readConfig()
+	s.importedAreas()
 	if s.Config.Theme != "" {
 		s.Theme, s.ThemeErr = LoadTheme(s.Config.Theme, s.Config.ThemeDir)
 	}
@@ -250,20 +259,124 @@ func (s *Site) kindPath(n *resolve.Node) string {
 	return p
 }
 
-// own reports whether a node belongs to the documented tree rather than a
-// package mounted into it.
-func own(n *resolve.Node) bool {
+// own reports whether a node is documented by the site: one of the tree's
+// own, or one under an area the docs block declares on a package the tree
+// imports, so a docs tree can document the spec it imports. A mounted node,
+// the import's stand-in at the root, and the nodes of the standard
+// packages never are.
+func (s *Site) own(n *resolve.Node) bool {
+	if n == nil {
+		return false
+	}
 	for x := n; x != nil; x = x.Parent {
 		if x.Shape == resolve.ShapeMounted {
 			return false
 		}
 	}
-	return n.Decl.File == nil || !n.Decl.File.ID.IsStd()
+	if n.Decl.File != nil && n.Decl.File.ID.IsStd() {
+		return false
+	}
+	return true
+}
+
+// origin is the package node a mounted node stands for, or the node.
+func origin(n *resolve.Node) *resolve.Node {
+	for n != nil && n.Origin != nil {
+		n = n.Origin
+	}
+	return n
+}
+
+// importedAreas points each area the docs block declares on a node of an
+// imported package at that package's own node, and keeps it as a root the
+// site documents beside the tree.
+func (s *Site) importedAreas() {
+	s.imported = map[*resolve.Node]bool{}
+	s.importedRoots = nil
+	for _, a := range s.Config.Areas {
+		n := origin(a.Node)
+		if s.inTree(n) {
+			continue
+		}
+		if n.Parent == nil {
+			// The root of an imported package's tree: the area is the
+			// package node it holds, which titles it.
+			for _, c := range n.Children {
+				if resolve.IsPackageNode(c) {
+					n = c
+				}
+			}
+		}
+		a.Node = n
+		s.imported[n] = true
+	}
+	for _, a := range s.Config.Areas {
+		if !s.imported[a.Node] {
+			continue
+		}
+		nested := false
+		for x := a.Node.Parent; x != nil; x = x.Parent {
+			if s.imported[x] {
+				nested = true
+			}
+		}
+		if !nested {
+			s.importedRoots = append(s.importedRoots, a.Node)
+		}
+	}
+}
+
+// inTree reports whether a node is below the tree's root, not in the tree
+// of a package it imports.
+func (s *Site) inTree(n *resolve.Node) bool {
+	for x := n; x != nil; x = x.Parent {
+		if x == s.Tree.Root {
+			return true
+		}
+	}
+	return false
+}
+
+// underImported reports whether a node is an imported area or inside one.
+func (s *Site) underImported(n *resolve.Node) bool {
+	for x := n; x != nil; x = x.Parent {
+		if s.imported[x] {
+			return true
+		}
+	}
+	return false
+}
+
+// leadsToImported reports whether an imported area is the node or below it.
+func (s *Site) leadsToImported(n *resolve.Node) bool {
+	for r := range s.imported {
+		for x := r; x != nil; x = x.Parent {
+			if x == n {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// walk visits the tree's nodes, then those of the imported areas.
+func (s *Site) walk(f func(*resolve.Node)) {
+	s.Tree.Walk(f)
+	var visit func(n *resolve.Node)
+	visit = func(n *resolve.Node) {
+		f(n)
+		for _, c := range n.Children {
+			visit(c)
+		}
+	}
+	for _, r := range s.importedRoots {
+		visit(r)
+	}
 }
 
 func (s *Site) classify() {
-	s.Tree.Walk(func(n *resolve.Node) {
-		if !own(n) || n.Name == "" && n.Shape != resolve.ShapeAnon || s.hidden(n) || !s.kept(n) {
+	s.walk(func(n *resolve.Node) {
+		if !s.own(n) || n.Name == "" && n.Shape != resolve.ShapeAnon || s.hidden(n) || !s.kept(n) {
 			return
 		}
 		switch k := s.kindPath(n); {
@@ -318,7 +431,7 @@ var pageKinds = map[string]bool{
 
 // isPageNode reports whether a node gets a page of its own.
 func (s *Site) isPageNode(n *resolve.Node, sectionDepth int) bool {
-	if !own(n) || n.Name == "" || s.hidden(n) {
+	if !s.own(n) || n.Name == "" || s.hidden(n) {
 		return false
 	}
 	switch k := s.kindPath(n); {
@@ -370,13 +483,20 @@ func (s *Site) buildPages() {
 
 	// Sections and documented scopes, in tree order, two levels deep.
 	var refSections []*Page
-	var walk func(n *resolve.Node, parent *Page, depth int)
-	walk = func(n *resolve.Node, parent *Page, depth int) {
-		for _, c := range n.Children {
+	var walkList func(nodes []*resolve.Node, parent *Page, depth int)
+	walk := func(n *resolve.Node, parent *Page, depth int) { walkList(n.Children, parent, depth) }
+	walkList = func(nodes []*resolve.Node, parent *Page, depth int) {
+		for _, c := range nodes {
+			if !s.inTree(c) && !s.underImported(c) {
+				if s.leadsToImported(c) {
+					walk(c, parent, depth)
+				}
+				continue
+			}
 			k := s.kindPath(c)
 			isSection := k == "doc.section" || pageKinds[k] || s.authored(c) || k == "" && c.Shape == resolve.ShapeScoped && s.hasDocs(c)
 			if !isSection || !s.isPageNode(c, depth) {
-				if c.Shape == resolve.ShapeScoped && k == "" && depth == 0 || depth == 0 && resolve.IsPackageNode(c) {
+				if c.Shape == resolve.ShapeScoped && k == "" && depth == 0 || depth == 0 && resolve.IsPackageNode(c) || s.imported[c] {
 					// A folder scope or a package node, such as a spec
 					// package's, holds sections of its own.
 					walk(c, parent, depth)
@@ -409,6 +529,8 @@ func (s *Site) buildPages() {
 		}
 	}
 	walk(s.Tree.Root, nil, 0)
+	// The areas on imported packages, from the node each names.
+	walkList(s.importedRoots, nil, 0)
 
 	// The API reference: the sections in its layout, each api with its
 	// ops, then types, lifecycles and errors.
@@ -569,6 +691,11 @@ func (s *Site) buildPages() {
 			}
 		}
 	}
+	if len(s.Opts.Releases) > 0 {
+		p := &Page{File: "_releases.html", Title: label("docs.page.releases"), Layout: "releases"}
+		s.Pages = append(s.Pages, p)
+		s.sitePages = append(s.sitePages, p)
+	}
 	if s.gaps = s.gapGroups(); len(s.gaps) > 0 {
 		p := &Page{File: "_gaps.html", Title: label("docs.page.gaps"), Layout: "gaps"}
 		s.Pages = append(s.Pages, p)
@@ -577,8 +704,8 @@ func (s *Site) buildPages() {
 
 	// Every other node is shown on the page of its nearest ancestor that
 	// has one.
-	s.Tree.Walk(func(n *resolve.Node) {
-		if s.anchorOf[n] != nil || !own(n) || s.hidden(n) {
+	s.walk(func(n *resolve.Node) {
+		if s.anchorOf[n] != nil || !s.own(n) || s.hidden(n) {
 			return
 		}
 		for a := n.Parent; a != nil; a = a.Parent {
@@ -656,7 +783,7 @@ func (s *Site) title() string {
 		return s.Opts.Title
 	}
 	for _, c := range s.Tree.Root.Children {
-		if own(c) && c.Name != "" && s.kindPath(c) == "impl.project" {
+		if s.own(c) && c.Name != "" && s.kindPath(c) == "impl.project" {
 			return displayName(s, c)
 		}
 	}
@@ -664,7 +791,7 @@ func (s *Site) title() string {
 		return displayName(s, pk)
 	}
 	for _, c := range s.Tree.Root.Children {
-		if own(c) && s.kindPath(c) == "doc.section" {
+		if s.own(c) && s.kindPath(c) == "doc.section" {
 			return displayName(s, c)
 		}
 	}
@@ -731,8 +858,8 @@ func (s *Site) localURL(n *resolve.Node) string {
 // buildBacklinks records, for every node a path refers to, the nodes the
 // references are written in.
 func (s *Site) buildBacklinks() {
-	s.Tree.Walk(func(n *resolve.Node) {
-		if !own(n) {
+	s.walk(func(n *resolve.Node) {
+		if !s.own(n) {
 			return
 		}
 		for _, site := range append([]resolve.Site{n.Decl}, n.Sites...) {
@@ -749,7 +876,7 @@ func (s *Site) buildBacklinks() {
 		for owner != nil && owner.Parent != nil && (owner.Shape == resolve.ShapeSet || owner.Shape == resolve.ShapeValue && !s.isTypeDecl(owner.Parent)) {
 			owner = owner.Parent
 		}
-		if owner == nil || target == nil || owner == target || !own(target) {
+		if owner == nil || target == nil || owner == target || !s.own(target) {
 			continue
 		}
 		// A reference inside the target's own declaration isn't a use.
@@ -796,7 +923,7 @@ func (s *Site) homeNode() *resolve.Node {
 	}
 	var pkg *resolve.Node
 	for _, c := range r.Children {
-		if !own(c) || s.unrendered(c) || c == s.Config.Node {
+		if !s.own(c) || s.unrendered(c) || c == s.Config.Node {
 			continue
 		}
 		if !resolve.IsPackageNode(c) || pkg != nil {

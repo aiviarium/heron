@@ -25,14 +25,18 @@ var natives map[string]native
 
 func init() {
 	natives = map[string]native{
-		"core.log":    nativeLog,
-		"core.emit":   nativeEmit,
-		"process.run": nativeRun,
-		"files.read":  nativeRead,
-		"files.write": nativeWrite,
-		"files.temp":  nativeTemp,
-		"json.decode": nativeDecode,
-		"json.encode": nativeEncode,
+		"core.log":     nativeLog,
+		"core.emit":    nativeEmit,
+		"process.run":  nativeRun,
+		"files.read":   nativeRead,
+		"files.write":  nativeWrite,
+		"files.temp":   nativeTemp,
+		"json.decode":  nativeDecode,
+		"json.encode":  nativeEncode,
+		"files.list":   nativeList,
+		"http.request": nativeRequest,
+		"csv.decode":   nativeCSVDecode,
+		"csv.encode":   nativeCSVEncode,
 	}
 }
 
@@ -97,6 +101,9 @@ func nativeRun(ctx context.Context, m *Machine, args map[string]Value, decl *res
 	if cwd, ok := args["cwd"].(string); ok {
 		c.Dir = m.abs(cwd)
 	}
+	if err := m.permit(AccessRun, c.Path); err != nil {
+		return nil, Thrown("ProcessError", map[string]Value{"message": err.Error(), "exit": int64(-1)})
+	}
 	switch in := args["stdin"].(type) {
 	case nil:
 	case *Record:
@@ -144,9 +151,26 @@ func lastLine(s string) string {
 	return s
 }
 
+// permit asks the machine's Permit about an access, except for a path in
+// the run's own temp(…) folder.
+func (m *Machine) permit(a Access, target string) error {
+	if m.Permit == nil {
+		return nil
+	}
+	if a != AccessRun && m.tempDir != "" {
+		if t := path.Clean(target); t == m.tempDir || strings.HasPrefix(t, m.tempDir+"/") {
+			return nil
+		}
+	}
+	return m.Permit.Allow(a, target)
+}
+
 func (m *Machine) writeFile(decl *resolve.Node, p string, data []byte) error {
 	if m.Caps.Files == nil {
 		return m.errorf(decl.Decl, nil, "no files can be written here")
+	}
+	if err := m.permit(AccessWrite, m.abs(p)); err != nil {
+		return Thrown("FileError", map[string]Value{"message": err.Error(), "path": p})
 	}
 	if err := m.Caps.Files.Write(m.abs(p), data); err != nil {
 		return Thrown("FileError", map[string]Value{"message": err.Error(), "path": p})
@@ -159,6 +183,9 @@ func nativeRead(_ context.Context, m *Machine, args map[string]Value, decl *reso
 		return nil, m.errorf(decl.Decl, nil, "no files can be read here")
 	}
 	p := Str(args["path"])
+	if err := m.permit(AccessRead, m.abs(p)); err != nil {
+		return nil, Thrown("FileError", map[string]Value{"message": err.Error(), "path": p})
+	}
 	b, err := m.Caps.Files.Read(m.abs(p))
 	if err != nil {
 		return nil, Thrown("FileError", map[string]Value{"message": err.Error(), "path": p})
