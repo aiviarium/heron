@@ -260,6 +260,11 @@
     "version": {
       "current": "Latest"
     },
+    "release": {
+      "added": "Added",
+      "changed": "Changed",
+      "removed": "Removed"
+    },
     "island": {
       "search_placeholder": "Search",
       "search_empty": "No results",

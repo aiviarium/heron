@@ -22,6 +22,8 @@ type Release struct {
 	Date    string `json:"date,omitempty"`
 	URL     string `json:"url,omitempty"`
 	Notes   string `json:"notes,omitempty"`
+	// Changes are the nodes the release added, changed and removed.
+	Changes []Change `json:"changes,omitempty"`
 }
 
 // Loaded is what the docs block's loaders returned: the funcs it names as
@@ -175,6 +177,21 @@ func releases(v eval.Value) ([]Release, error) {
 			return ""
 		}
 		r := Release{Version: str("version"), Date: str("date"), URL: str("url"), Notes: str("notes")}
+		if l, ok := f["changes"].([]eval.Value); ok {
+			for _, x := range l {
+				var cf map[string]eval.Value
+				switch y := x.(type) {
+				case *eval.Record:
+					cf = y.Fields
+				case map[string]eval.Value:
+					cf = y
+				default:
+					continue
+				}
+				s := func(k string) string { v, _ := cf[k].(string); return v }
+				r.Changes = append(r.Changes, Change{Change: s("change"), Path: s("path"), Kind: s("kind"), Title: s("title")})
+			}
+		}
 		if r.Version == "" {
 			return nil, errors.New("a release has no version")
 		}

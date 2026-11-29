@@ -96,6 +96,26 @@ func (s *Site) releasesPage(c *Ctx) error {
 			}
 			c.W(`</div>`)
 		}
+		for _, kind := range []string{"added", "changed", "removed"} {
+			var items []Change
+			for _, ch := range r.Changes {
+				if ch.Change == kind {
+					items = append(items, ch)
+				}
+			}
+			if len(items) == 0 {
+				continue
+			}
+			c.W(`<h3>`, esc(label("docs.release."+kind)), `</h3><ul class="changes">`)
+			for _, ch := range items {
+				title := esc(ch.Title)
+				if n := s.Tree.Find(ch.Path); n != nil && kind != "removed" {
+					title = s.linkHTML(n, title, "")
+				}
+				c.W(`<li>`, title, ` <code>`, esc(ch.Path), `</code></li>`)
+			}
+			c.W(`</ul>`)
+		}
 		c.W(`</section>`)
 	}
 	c.W(`</div>`)

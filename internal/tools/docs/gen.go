@@ -121,6 +121,7 @@ func Register(r *registry.Registry) {
 	registerAsyncAPI(r)
 	registerRPC(r)
 	registerAgents(r)
+	registerChanges(r)
 	if err := r.SetGenerator(registry.Generator{Path: "docs.site", Target: "docs", Generate: func(ctx context.Context, in any) ([]registry.GeneratedFile, error) {
 		gi := in.(*gen.Input)
 		loaded, warnings, err := RunLoaders(ctx, gi.Tree, gi.Checker, r, gi.Dir)
