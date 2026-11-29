@@ -7,7 +7,8 @@
 # scripts/dist.sh builds the archives for every platform; and the GitHub
 # release v<version> is published with them, SHA256SUMS and the VS Code
 # extension the check packaged (heron.vsix). scripts/install.sh installs from
-# the latest release's assets. A version with a pre-release part, as
+# the latest release's assets, and the Pages workflow runs again to add the
+# release's spec to the docs' version switch. A version with a pre-release part, as
 # 0.7.0-rc.1+build1, is published as a pre-release, which `latest` skips.
 #
 # Run it by hand (workflow_dispatch) to rehearse a release on any branch: it
@@ -107,6 +108,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/download-artifact@v5
         with:
@@ -139,3 +141,11 @@ jobs:
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" dist/* \
             --verify-tag --title "Heron $VERSION" --notes-file notes.md --generate-notes "${flags[@]}"
+      # The docs site builds the released spec under v/<version>/ for the
+      # version switch. A release made with this job's token starts no other
+      # workflow by itself, so this starts Pages.
+      - name: Rebuild the docs site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run pages.yml --ref main
