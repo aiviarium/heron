@@ -3,6 +3,8 @@ extends: existence
 message: "AI formalism: '%s'. Use a plainer everyday word (e.g., 'use', 'help', 'start')."
 level: error
 ignorecase: true
+# Heron's fork leaves out "implement": an implementation is how the
+# Heron language relates code to the spec it builds from.
 tokens:
   - utilize
   - utilizes
@@ -14,10 +16,6 @@ tokens:
   - facilitating
   - facilitated
   - facilitation
-  - implement
-  - implements
-  - implementing
-  - implementation
   - commence
   - commences
   - commencing
