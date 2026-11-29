@@ -172,14 +172,56 @@ function views() {
   }
 }
 
-/** The version switch: the same page in another released build. */
-function versions() {
-  for (const sel of $$<HTMLSelectElement>("[data-island=version] select")) {
-    sel.addEventListener("change", () => {
-      const page = document.body.dataset.page ?? "index.html"
-      const here = location.href.replace(/[^/]*([?#].*)?$/, "")
-      const root = here.replace(/v\/[^/]+\/$/, "")
-      location.href = sel.value ? `${root}v/${encodeURIComponent(sel.value)}/${page}` : `${root}${page}`
+/** Where the page is in the site: the site's root, the released build it is
+ * in ("" for the latest, at the root) and its path inside that build, as
+ * `contributor/index.html`. A released build is the site's `v/<version>/`;
+ * the stylesheet, at `_assets/` of the build, says where the build starts. */
+function place() {
+  const css = document.querySelector<HTMLLinkElement>('link[rel=stylesheet][href*="_assets/"]')
+  const here = location.href.replace(/[?#].*$/, "")
+  const build = css ? css.href.slice(0, css.href.indexOf("_assets/")) : here.replace(/[^/]*$/, "")
+  const page = here.startsWith(build) ? here.slice(build.length) || "index.html" : (document.body.dataset.page ?? "index.html")
+  const m = build.match(/^(.*\/)v\/([^/]+)\/$/)
+  return { root: m ? m[1] : build, version: m ? decodeURIComponent(m[2]) : "", page }
+}
+
+/** The released builds, from the site root's versions.json, read once: every
+ * build lists the same ones, those released after it included. Null when the
+ * list can't be read, as from file://, and the page's own list stands. */
+let released: Promise<string[] | null> | undefined
+function releasedBuilds(root: string) {
+  released ??= location.protocol === "file:"
+    ? Promise.resolve(null)
+    : fetch(root + "versions.json")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((v) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : null))
+        .catch(() => null)
+  return released
+}
+
+/** The version switch: the same page in another released build, or that
+ * build's home when the page isn't in it. Resolves once the select lists
+ * every released build and names the one the page is in. */
+async function versions() {
+  const sels = $$<HTMLSelectElement>("[data-island=version] select")
+  if (sels.length === 0) return
+  const here = place()
+  const list = await releasedBuilds(here.root)
+  for (const sel of sels) {
+    if (list) {
+      const latest = sel.options[0]?.textContent ?? ""
+      const names = here.version && !list.includes(here.version) ? [here.version, ...list] : list
+      sel.replaceChildren(new Option(latest, ""), ...names.map((v) => new Option(v, v)))
+      sel.value = here.version
+    }
+    sel.addEventListener("change", async () => {
+      const build = sel.value ? `${here.root}v/${encodeURIComponent(sel.value)}/` : here.root
+      let to = build + here.page
+      if (location.protocol !== "file:") {
+        const ok = await fetch(to, { method: "HEAD" }).then((r) => r.ok, () => true)
+        if (!ok) to = build + here.page.replace(/[^/]*$/, "index.html")
+      }
+      location.href = to + location.hash
     })
   }
 }
@@ -410,14 +452,18 @@ function outline() {
   })
 }
 
+/** How many pages were shown, so work that resolves late knows its page. */
+let pagesShown = 0
+
 /** A page's islands: run on load and on every page shown in place. */
 function page() {
+  const shownPage = ++pagesShown
   theme()
   lenses()
   nav()
   copy()
   views()
-  versions()
+  const versioned = versions()
   navScroll()
   tree()
   outline()
@@ -429,10 +475,15 @@ function page() {
     const dispose = render(() => <Lens root={root} />, root)
     teardown.push(dispose)
   }
-  for (const root of $$("[data-island=version]")) {
-    const dispose = render(() => <Version root={root} />, root)
-    teardown.push(dispose)
-  }
+  // The version switch draws once its select lists every released build,
+  // unless another page was shown meanwhile.
+  versioned.then(() => {
+    if (shownPage !== pagesShown) return
+    for (const root of $$("[data-island=version]")) {
+      const dispose = render(() => <Version root={root} />, root)
+      teardown.push(dispose)
+    }
+  })
   for (const root of $$(".diagram[data-island=diagram]")) {
     const dispose = render(() => <Diagram root={root} />, root)
     teardown.push(dispose)

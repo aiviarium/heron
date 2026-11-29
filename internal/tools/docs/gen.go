@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -242,8 +243,37 @@ func releasedVersions(dir string) []string {
 			out = append(out, e.Name())
 		}
 	}
-	sort.Sort(sort.Reverse(sort.StringSlice(out)))
+	sort.Slice(out, func(i, j int) bool { return versionLess(out[j], out[i]) })
 	return out
+}
+
+// versionLess orders versions as a Version is ordered: by their numbers,
+// with a pre-release (after -) before its release, and any other name by
+// its text.
+func versionLess(a, b string) bool {
+	an, apre, _ := strings.Cut(a, "-")
+	bn, bpre, _ := strings.Cut(b, "-")
+	as, bs := strings.Split(an, "."), strings.Split(bn, ".")
+	for i := 0; i < len(as) || i < len(bs); i++ {
+		var x, y int
+		var xerr, yerr error
+		if i < len(as) {
+			x, xerr = strconv.Atoi(as[i])
+		}
+		if i < len(bs) {
+			y, yerr = strconv.Atoi(bs[i])
+		}
+		if xerr != nil || yerr != nil {
+			return a < b
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	if (apre == "") != (bpre == "") {
+		return apre != ""
+	}
+	return apre < bpre
 }
 
 // manifestName is the file listing what the last run wrote in OutDir.
