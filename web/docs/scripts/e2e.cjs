@@ -705,8 +705,8 @@ let url = (f) => "file://" + path.join(dir, f)
     // What the theme sets is checked: its accent, its font, its logo.
     const themeCSS = fs.readFileSync(path.join(dir, "_assets/theme/theme.css"), "utf8")
     const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--h-accent").trim())
-    const builtIn = ["#4fb6f2", "#0b6fa8"]
-    if (/--h-accent:/.test(themeCSS) && (!accent || builtIn.includes(accent.toLowerCase()))) fail.push(`theme: the theme's accent doesn't apply (${accent})`)
+    const set = [...themeCSS.matchAll(/--h-accent:\s*([^;}]+)/g)].map(m => m[1].trim().toLowerCase())
+    if (set.length && (!accent || !set.includes(accent.toLowerCase()))) fail.push(`theme: the theme's accent doesn't apply (${accent}, the theme sets ${set.join(", ")})`)
     const logo = await page.$eval(".logo img.mark", (i) => i.complete && i.naturalWidth > 0).catch(() => false)
     if (!logo) fail.push("theme: the logo doesn't load")
     const font = !/@font-face/.test(themeCSS) || await page.evaluate(async () => {
