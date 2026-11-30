@@ -101,6 +101,29 @@ func (s *Site) pageNavIcon(q *Page) string {
 	return s.namedIcon(siteIcons[q.Layout], "icon")
 }
 
+// topNavIcon is the icon of a top-level entry of an area's navigation
+// that shows none of its own: files for a branch, file-text for a page,
+// so the names of the top level and the guides of their branches line up
+// on the icons' column.
+func (s *Site) topNavIcon(q *Page, a *Area) string {
+	if q.Layout == "op" {
+		return ""
+	}
+	top := false
+	for _, x := range a.Pages {
+		if x == q {
+			top = true
+		}
+	}
+	if !top {
+		return ""
+	}
+	if len(q.Children) > 0 && q.Layout != "api" {
+		return s.namedIcon("files", "icon")
+	}
+	return s.namedIcon("file-text", "icon")
+}
+
 // anyNavIcon reports whether an entry of a list of the navigation shows an
 // icon.
 func (s *Site) anyNavIcon(ps []*Page) bool {

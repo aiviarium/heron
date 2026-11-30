@@ -101,7 +101,8 @@ errors: section {
 
 // A folder that holds an api and no page but its errors' is listed in
 // the Reference alone; the navigation shows an icon an entry's node sets,
-// at any depth, and a site page's own, and never a kind's; and the
+// at any depth, and a site page's own, and never a kind's; a top-level
+// entry with none shows a neutral one; and the
 // gathered pages are never listed twice.
 func TestAPIScopesAndNavIcons(t *testing.T) {
 	dir := t.TempDir()
@@ -124,8 +125,9 @@ func TestAPIScopesAndNavIcons(t *testing.T) {
 		if !regexp.MustCompile(`<a href="guide.more.html"[^>]*><span class="icon nav-blank" aria-hidden="true"></span><span class="t">`).MatchString(nav) {
 			t.Errorf("%s: an entry without an icon beside one with an icon keeps no icon's space:\n%s", p, nav)
 		}
-		if !regexp.MustCompile(`<a href="guide.html"[^>]*><span class="t">`).MatchString(nav) {
-			t.Errorf("%s: a section shows its kind's icon:\n%s", p, nav)
+		// files: its first path is the folded corner of the front page.
+		if !regexp.MustCompile(`<a href="guide.html"[^>]*><svg class="icon"[^>]*><path d="M20 7h-3a2 2 0 0 1-2-2V2" />`).MatchString(nav) {
+			t.Errorf("%s: a top-level branch without an icon of its own doesn't show files:\n%s", p, nav)
 		}
 		if !regexp.MustCompile(`<a href="_diagnostics.html"[^>]*><svg class="icon"`).MatchString(nav) {
 			t.Errorf("%s: the Errors page shows no icon:\n%s", p, nav)

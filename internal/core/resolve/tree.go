@@ -460,12 +460,33 @@ type Tree struct {
 }
 
 // ElementNode returns the node a kind element declares, or nil when the
-// element is content of its text.
+// element is content of its text. An element of a file of an imported
+// package is found in that package's tree.
 func (t *Tree) ElementNode(tag *syntax.Node) *Node {
-	if t == nil || t.Elements == nil {
+	if t == nil {
 		return nil
 	}
-	return t.Elements[tag]
+	if n := t.Elements[tag]; n != nil {
+		return n
+	}
+	seen := map[*Tree]bool{t: true}
+	var find func(*Tree) *Node
+	find = func(t *Tree) *Node {
+		for _, p := range t.Imports {
+			if p.Tree == nil || seen[p.Tree] {
+				continue
+			}
+			seen[p.Tree] = true
+			if n := p.Tree.Elements[tag]; n != nil {
+				return n
+			}
+			if n := find(p.Tree); n != nil {
+				return n
+			}
+		}
+		return nil
+	}
+	return find(t)
 }
 
 // FileScope returns the scope a file of the tree was read in.

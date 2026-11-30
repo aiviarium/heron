@@ -19,4 +19,8 @@ func TestImportedArea(t *testing.T) {
 	mustHave(t, "checkout", f["shop.checkout.html"], "see the order", `aria-current="page"`)
 	mustHave(t, "tabs", tabsRe.FindString(f["shop.checkout.html"]), `>Shop</a>`)
 	mustHave(t, "glossary", f["_glossary.html"], "The sum of an order")
+	// A rule written as an element in the imported package's prose is a
+	// node of its own there too, rendered as one, not as inline text.
+	mustHave(t, "returns", f["shop.returns.html"], `id="shop.returns.refund_paid"`)
+	mustNotHave(t, "returns", f["shop.returns.html"], `class="tag tag-rule"`)
 }

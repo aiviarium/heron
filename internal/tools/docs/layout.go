@@ -490,6 +490,8 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 		if q.Layout != "op" {
 			if ic := s.navIcon(q); ic != "" {
 				b.WriteString(ic)
+			} else if ic := s.topNavIcon(q, a); ic != "" {
+				b.WriteString(ic)
 			} else if pad {
 				b.WriteString(navBlank)
 			}
@@ -526,9 +528,8 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 				top = append(top, q)
 			}
 		}
-		pad := s.anyNavIcon(top)
 		for _, q := range top {
-			item(q, pad)
+			item(q, true)
 		}
 		b.WriteString(`</ul>`)
 	}
