@@ -1,16 +1,14 @@
-/* Flair: a two-row header with the areas as tabs, content flat on the
+/* Flair: a compact one-row header with the areas as tabs, content flat on the
    page, the current page tinted with the project colour, and a faint wash
    of that colour at the top of every page. Colours, radii and sizes are in
    tokens.json; this sheet changes how the built-in theme composes them. */
 
 :root {
-  --flair-row1: 60px;
-  --flair-row2: 44px;
   --flair-tint: color-mix(in srgb, var(--h-accent) 10%, transparent);
   --flair-tint-strong: color-mix(in srgb, var(--h-accent) 14%, transparent);
   --flair-wash: color-mix(in srgb, var(--h-accent) 16%, transparent);
   --flair-wash-hero: color-mix(in srgb, var(--h-accent) 22%, transparent);
-  --h-size-topbar: calc(var(--flair-row1) + var(--flair-row2));
+  --h-size-topbar: 52px;
   --h-font-size-h1: clamp(30px, 2.6vw, 38px);
   --h-font-size-h2: 24px;
   --h-font-size-h3: 18px;
@@ -27,19 +25,18 @@ body::before {
   background: radial-gradient(50% 100% at 50% 0%, var(--flair-wash), transparent 70%);
 }
 
-/* --- header: logo, search and controls; under them the areas as tabs --- */
-.topbar { height: var(--h-size-topbar); border-bottom-color: var(--h-border-faint); }
-.topbar-in { flex-wrap: wrap; align-content: flex-start; row-gap: 0; max-width: none; padding: 0 28px; }
-.logo, .topbar-end { height: var(--flair-row1); }
-.tabs { order: 3; flex: 0 0 100%; height: var(--flair-row2); margin: 0 0 0 -12px; gap: 4px; align-items: stretch; }
-.tabs a { position: relative; height: auto; padding: 0 12px; border-radius: 0; background: transparent; font-size: 13.5px; }
+/* --- header: one row, the logo, the areas as tabs, then search and controls --- */
+.topbar { border-bottom-color: var(--h-border-faint); }
+.topbar-in { max-width: none; padding: 0 24px; gap: var(--h-space-3); }
+.tabs { margin-left: var(--h-space-4); gap: 2px; }
+.tabs a { padding: 0 10px; font-size: 13.5px; }
 .tabs a:hover { background: transparent; }
 .tabs a[aria-current] { background: transparent; color: var(--h-text); font-weight: 550; }
-.tabs a::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 1.5px; background: transparent; transition: background var(--h-motion-fast) var(--h-motion-ease); }
-.tabs a:hover::after { background: var(--h-border-strong); }
-.tabs a[aria-current]::after { background: var(--h-accent); }
-.search-btn { width: 300px; height: 36px; padding-left: 14px; border-radius: 999px; }
+.tabs a::after { left: 10px; right: 10px; height: 1.5px; }
+.search-btn { width: 220px; height: var(--h-size-control-lg); padding-left: 12px; border-radius: 999px; }
 .search-btn kbd { border-radius: 6px; }
+.lens-switch .caption, .lens-trigger .caption { display: none; }
+.icon-btn.theme { border-color: transparent; }
 .lens-menu > summary, .select-trigger { background-color: transparent; }
 .lens-menu > summary:hover, .select-trigger:hover, .select-trigger[data-open] { background-color: var(--h-bg-soft); }
 
@@ -99,7 +96,6 @@ th:first-child, td:first-child { padding-left: 0; }
 .home-primary-arrow { color: var(--h-accent); }
 
 /* --- the hero: centred, on a stronger wash --- */
-body[data-layout="hero"] { --h-size-topbar: var(--flair-row1); }
 body[data-layout="hero"]::before { height: 900px; background: radial-gradient(55% 80% at 50% 0%, var(--flair-wash-hero), transparent 70%); }
 body[data-layout="hero"] .page { max-width: 60rem; }
 .home-hero { text-align: center; max-width: 46rem; margin: 0 auto; }
@@ -117,11 +113,12 @@ body[data-layout="hero"] .page { max-width: 60rem; }
 .site-card { border-radius: 14px; background: transparent; }
 .site-card:hover { border-color: var(--h-accent); background: transparent; }
 
+@media (max-width: 1180px) { .search-btn { width: 160px; } .search-btn kbd { display: none; } }
+
 /* --- narrow windows: one row of header, the areas in the navigation --- */
 @media (max-width: 820px) {
-  :root { --h-size-topbar: 56px; }
-  .topbar-in { flex-wrap: nowrap; padding: 0 16px; }
-  .logo, .topbar-end { height: 100%; }
+  :root { --h-size-topbar: 52px; }
+  .topbar-in { padding: 0 16px; }
   .layout { padding: 0 16px; }
   .sidebar { padding: 16px; }
   .search-btn { width: var(--h-size-control); height: var(--h-size-control); padding: 0; border: 0; border-radius: var(--h-radius-control); background: transparent; }
