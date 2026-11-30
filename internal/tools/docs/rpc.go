@@ -276,6 +276,9 @@ func (s *Site) sparrowFacts(sm *rpc.SparrowMethod) []string {
 		}
 		facts = append(facts, `<dt>`+esc(label("docs.label.flags"))+`</dt><dd>`+strings.Join(cs, " ")+`</dd>`)
 	}
+	if p := sm.GatewayPath(); p != "" {
+		facts = append(facts, `<dt>`+esc(label("docs.label.gateway"))+`</dt><dd><span class="method m-post">POST</span> <code class="path">`+esc(p)+`</code></dd>`)
+	}
 	return facts
 }
 
@@ -1587,6 +1590,19 @@ func sparrowTS(sm *rpc.SparrowMethod, o *opInfo, ex *opExample, server string) s
 	return b.String()
 }
 
+// httpURL is a server URL as an HTTP client reaches it, as Sparrow's
+// gateway is reached beside its WebSocket endpoint: wss as https, ws as
+// http, and only the origin of a WebSocket URL.
+func httpURL(u string) string {
+	for ws, h := range map[string]string{"wss://": "https://", "ws://": "http://"} {
+		if rest, ok := strings.CutPrefix(u, ws); ok {
+			host, _, _ := strings.Cut(rest, "/")
+			return h + host
+		}
+	}
+	return u
+}
+
 // wsURL is a server URL as Sparrow's WebSocket binding dials it: https as
 // wss, http as ws.
 func wsURL(u string) string {
@@ -1649,7 +1665,12 @@ func (c *Ctx) sparrowAside(o *opInfo, bs []string) string {
 	var w strings.Builder
 	w.WriteString(`<div class="examples rpc-examples" data-island="examples" data-binding="` + bindSparrow + `"` + hidden + `>`)
 	w.WriteString(`<div class="panel"><div class="panel-head"><div class="seg" role="tablist" aria-label="` + attr(label("docs.label.language")) + `">`)
-	w.WriteString(`<button type="button" role="tab" aria-selected="true" data-lang="ts">` + esc(label("docs.lang.ts")) + `</button></div>`)
+	gw := sm.GatewayPath()
+	w.WriteString(`<button type="button" role="tab" aria-selected="true" data-lang="ts">` + esc(label("docs.lang.ts")) + `</button>`)
+	if gw != "" {
+		w.WriteString(`<button type="button" role="tab" aria-selected="false" data-lang="curl">` + esc(label("docs.lang.curl")) + `</button>`)
+	}
+	w.WriteString(`</div>`)
 	name := func(ex *opExample) string {
 		if ex.node == nil {
 			return ""
@@ -1677,9 +1698,17 @@ func (c *Ctx) sparrowAside(o *opInfo, bs []string) string {
 		}
 		w.WriteString(`<div class="ex"` + id + ` data-example="` + strconv.Itoa(i) + `"` + hid + `>`)
 		w.WriteString(`<div class="lang" data-lang="ts"><pre><code>` + highlightSnippet("ts", sparrowTS(sm, o, ex, server)) + `</code></pre></div>`)
+		if gw != "" {
+			w.WriteString(`<div class="lang" data-lang="curl" hidden><pre><code>` + highlightShell(gatewayCurl(sm, o, ex, server)) + `</code></pre></div>`)
+		}
 		w.WriteString(`</div>`)
 	}
-	w.WriteString(`<div class="panel-foot"><button type="button" class="icon-btn copy" data-island="copy" aria-label="` + attr(label("docs.action.copy")) + `">` + iconCopy + `</button></div></div>`)
+	w.WriteString(`<div class="panel-foot"><button type="button" class="icon-btn copy" data-island="copy" aria-label="` + attr(label("docs.action.copy")) + `">` + iconCopy + `</button>`)
+	if gw != "" {
+		c.Island("tryit")
+		w.WriteString(`<button type="button" class="btn primary" data-tryit>` + esc(label("docs.action.try")) + `</button>`)
+	}
+	w.WriteString(`</div></div>`)
 	// What each answers.
 	w.WriteString(`<div class="panel response-panel">`)
 	for i, ex := range list {
@@ -1694,7 +1723,11 @@ func (c *Ctx) sparrowAside(o *opInfo, bs []string) string {
 			w.WriteString(`<p class="note">` + esc(label("docs.note.notification")) + `</p>`)
 		case ex.throws != nil:
 			st, body := sparrowError(sm, errorFor(sm.Errors, s.thrownBy(o, ex.node)), ex.thrown)
-			w.WriteString(`<div class="panel-head"><span class="label">` + esc(label("docs.label.status")) + `</span><code class="status err">` + esc(st) + `</code></div>`)
+			w.WriteString(`<div class="panel-head"><span class="label">` + esc(label("docs.label.status")) + `</span><code class="status err">` + esc(st) + `</code>`)
+			if gw != "" {
+				w.WriteString(` <span class="mark">HTTP <code>` + strconv.Itoa(rpc.SparrowGatewayStatus(st)) + `</code></span>`)
+			}
+			w.WriteString(`</div>`)
 			w.WriteString(`<pre><code>` + highlightJSON(pretty(body)) + `</code></pre>`)
 		case ex.hasRet:
 			out := sparrowValue(sm.Output, ex.returns)
@@ -1711,8 +1744,70 @@ func (c *Ctx) sparrowAside(o *opInfo, bs []string) string {
 		}
 		w.WriteString(`</div>`)
 	}
-	w.WriteString(`</div></div>`)
+	w.WriteString(`</div>`)
+	if gw != "" {
+		// What Try it needs: the gateway's route, and each example's input
+		// as the body.
+		ct := "application/json"
+		if sm.Input.Kind == schema.RefStream {
+			ct = "application/x-ndjson"
+		}
+		data := map[string]any{"method": "POST", "path": gw, "contentType": ct, "stream": sm.Output.Kind == schema.RefStream,
+			"params": []map[string]any{{"name": "input", "in": "body", "header": "", "required": false}}}
+		if server != "" {
+			data["server"] = httpURL(server)
+		}
+		var exData []any
+		for _, ex := range list {
+			exData = append(exData, map[string]any{"input": gatewayBody(sm, o, ex, true)})
+		}
+		data["examples"] = exData
+		j, _ := json.Marshal(data)
+		w.WriteString(`<script type="application/json" class="tryit-data">` + strings.ReplaceAll(string(j), "</", `<\/`) + `</script>`)
+	}
+	w.WriteString(`</div>`)
 	return w.String()
+}
+
+// gatewayBody is an example's input as Sparrow's HTTP gateway takes it:
+// JSON, newline-delimited JSON for a stream, and nothing for unit.
+func gatewayBody(sm *rpc.SparrowMethod, o *opInfo, ex *opExample, indent bool) string {
+	in, items, has := sparrowInput(sm, o, ex)
+	if sm.Input.Kind == schema.RefStream {
+		var lines []string
+		for _, it := range items {
+			lines = append(lines, compact(jsonOf(it)))
+		}
+		return strings.Join(lines, "\n")
+	}
+	if !has {
+		return ""
+	}
+	if indent {
+		return pretty(jsonOf(in))
+	}
+	return compact(jsonOf(in))
+}
+
+// gatewayCurl is an example's call through Sparrow's HTTP gateway with
+// curl: a POST of the input as JSON, or newline-delimited JSON for a
+// stream, answered with JSON, newline-delimited JSON for a stream.
+func gatewayCurl(sm *rpc.SparrowMethod, o *opInfo, ex *opExample, server string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "curl -X POST \"%s%s\"", orBase(httpURL(server)), sm.GatewayPath())
+	body := gatewayBody(sm, o, ex, false)
+	switch {
+	case sm.Input.Kind == schema.RefStream:
+		b.WriteString(" \\\n  -H \"Content-Type: application/x-ndjson\"")
+		fmt.Fprintf(&b, " \\\n  --data-binary $'%s'", strings.ReplaceAll(strings.ReplaceAll(body, "'", "\\'"), "\n", "\\n"))
+	case body != "":
+		b.WriteString(" \\\n  -H \"Content-Type: application/json\"")
+		fmt.Fprintf(&b, " \\\n  -d '%s'", body)
+	}
+	if sm.Output.Kind == schema.RefStream {
+		b.WriteString(" \\\n  -N")
+	}
+	return b.String()
 }
 
 // jsonOf is a value as JSON shows it, a Date as its time.

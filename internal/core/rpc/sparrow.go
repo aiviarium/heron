@@ -1626,6 +1626,23 @@ func (m *Model) SparrowSchema() *schema.Schema {
 	return s.Canonical()
 }
 
+// GatewayPath is the path Sparrow's HTTP gateway takes a call of the
+// method at: the facet's gateway path, its name and the method's, with the
+// service's name before it where the facet has more than one. Empty when
+// the facet has no gateway or the method a byte stream, which the gateway
+// doesn't carry.
+func (m *SparrowMethod) GatewayPath() string {
+	f := m.Service.Facet
+	if f.Gateway == "" || m.ByteStream {
+		return ""
+	}
+	name := m.Name
+	if len(f.Services) > 1 {
+		name = m.Service.Name + "." + m.Name
+	}
+	return strings.TrimRight(f.Gateway, "/") + "/" + f.Name + "/" + name
+}
+
 // SparrowCode is a core status code's number by its name, as not_found.
 func SparrowCode(name string) (uint64, bool) {
 	c, ok := schema.StatusByName(name)

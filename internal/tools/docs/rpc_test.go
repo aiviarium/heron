@@ -106,7 +106,7 @@ func TestStreamingMethods(t *testing.T) {
 		`<code class="status err">UNAVAILABLE</code>`,
 		`A browser can&#39;t stream from the client`,
 	)
-	mustNotHave(t, "navigate", nav, `data-tryit`, `data-binding="http"`)
+	mustNotHave(t, "navigate", nav, `data-binding="http"`)
 	watch := f["parcels.watch_parcel.html"]
 	mustHave(t, "watch_parcel", watch, `<span class="rpc-kind kind-server"`, `<dt>Time limit</dt><dd><code>10m</code></dd>`,
 		`application/connect+json`, `printf &#39;\x00\x00\x00\x00\x0f%s&#39;`, `client.watchParcel(`, `"stream":true`)
@@ -197,7 +197,12 @@ func TestSparrowExamples(t *testing.T) {
 		`await session.call("acme.parcels", "Parcels.getParcel", {`, `"variant": "locker"`,
 		`"status": "not_found"`, `"type": 75`,
 	)
-	mustNotHave(t, "get_parcel", get, "Try it")
+	// The facet's gateway: curl, the HTTP status, and Try it.
+	mustHave(t, "get_parcel", get,
+		`curl -X POST "https://parcels.example.com/sparrow/call/acme.parcels/getParcel"`,
+		`-H "Content-Type: application/json"`, `HTTP 404`, `Try it`, `"path":"/sparrow/call/acme.parcels/getParcel"`,
+	)
+	mustHave(t, "navigate", aside("parcels.navigate.html"), `application/x-ndjson`, `--data-binary`, ` -N`)
 	mustHave(t, "watch_parcel", aside("parcels.watch_parcel.html"), `for await (const item of session.stream("acme.parcels", "Parcels.watchParcel", {`, "Server to client")
 	mustHave(t, "upload_scans", aside("parcels.upload_scans.html"), "async function* items() {", `await session.call("acme.parcels", "Parcels.uploadScans", items());`)
 }

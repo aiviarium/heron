@@ -233,6 +233,7 @@
       "facet": "Facet",
       "facet_id": "Facet id",
       "facet_hash": "Facet hash",
+      "gateway": "HTTP gateway",
       "method_id": "Method id",
       "service_id": "Service id",
       "flags": "Flags",

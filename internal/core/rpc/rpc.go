@@ -229,12 +229,12 @@ type Error struct {
 	// SparrowDetailsMember; nil when it has no members.
 	SparrowDetails       *SparrowRef
 	SparrowDetailsMember string
-	Message        string // the error's title
-	Fields         []ErrorField
-	Detail         *Message // the error's own message, in the service's package
-	Throws         resolve.Site
-	FromAPI        bool
-	JSONCodes      resolve.Site
+	Message              string // the error's title
+	Fields               []ErrorField
+	Detail               *Message // the error's own message, in the service's package
+	Throws               resolve.Site
+	FromAPI              bool
+	JSONCodes            resolve.Site
 }
 
 // ErrorField is a field an error carries.

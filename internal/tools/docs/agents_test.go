@@ -139,8 +139,8 @@ func TestAgentExportOfSpec(t *testing.T) {
 		t.Fatal("no language.apis.sparrow.numbering.md")
 	}
 	for _, want := range []string{
-		"### rule language.apis.sparrow.numbering.unique_tags",
-		"must: If two fields of a struct have one tag, the checker must report duplicate tag at the second.",
+		"### rule language.apis.sparrow.numbering.tombstones",
+		"must: The checker must report tombstone still present where the contract still has the field",
 		"by [system.checker](system.md#system.checker)",
 		"## Specification",
 		"## Terms used here",

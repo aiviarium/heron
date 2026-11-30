@@ -86,3 +86,38 @@ func ExitCode(status string) (int, bool) {
 	}
 	return 1, true
 }
+
+// SparrowGatewayStatus is the HTTP status Sparrow's HTTP gateway answers a
+// core status code with, by its name: 400 for invalid_argument,
+// out_of_range and schema_mismatch, 401, 403, 404 for not_found and
+// unimplemented, 409 for already_exists, aborted and failed_precondition,
+// 429, 504, 503 for unavailable, not_ready and going_away, 413, 499 for
+// cancelled, 200 for ok, and 500 for anything else, an error's own sigil
+// included.
+func SparrowGatewayStatus(code string) int {
+	switch code {
+	case "ok":
+		return 200
+	case "invalid_argument", "out_of_range", "schema_mismatch":
+		return 400
+	case "unauthenticated":
+		return 401
+	case "permission_denied":
+		return 403
+	case "not_found", "unimplemented":
+		return 404
+	case "already_exists", "aborted", "failed_precondition":
+		return 409
+	case "resource_exhausted":
+		return 429
+	case "deadline_exceeded":
+		return 504
+	case "unavailable", "not_ready", "going_away":
+		return 503
+	case "message_too_large":
+		return 413
+	case "cancelled":
+		return 499
+	}
+	return 500
+}
