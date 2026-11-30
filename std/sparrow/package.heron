@@ -120,9 +120,9 @@ sparrow: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
   /// than as one value.
   byte_stream: flag(on = [method])
 
-  /// The single parameter's type is the method's whole input, rather than
-  /// an input struct of the parameters.
-  unwrap: flag(on = [method])
+  /// The single parameter's type is the method's or notification's whole
+  /// input, rather than an input struct of the parameters.
+  unwrap: flag(on = [method, notification])
 
   /// A notification: a method flagged 0x2, sent with call id 0 and never
   /// answered; in an interface only, its id.
