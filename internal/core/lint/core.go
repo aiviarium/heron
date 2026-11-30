@@ -86,7 +86,8 @@ func redundantCodes(in *Input) {
 				derived = fmt.Sprint(d)
 			}
 		}
-		if derived == "" || derived != v {
+		// A Sparrow code(…) with details says more than the code.
+		if derived == "" || derived != v || st.transport == "sparrow" && st.Rest.Get(1, "details") != nil {
 			continue
 		}
 		site := st.Site()
