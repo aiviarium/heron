@@ -37,7 +37,7 @@ body::before {
 /* Controls in the bar are translucent, so the wash shows through them as it does through the bar. */
 .search-btn { width: 220px; height: var(--h-size-control-lg); padding-left: 12px; border-radius: 999px; background: color-mix(in srgb, var(--h-text) 6%, transparent); }
 .search-btn:hover { background: color-mix(in srgb, var(--h-text) 9%, transparent); }
-.search-btn kbd { border-radius: 6px; background: color-mix(in srgb, var(--h-text) 8%, transparent); }
+.search-btn kbd { border-radius: 6px; background: transparent; }
 .lens-switch .caption, .lens-trigger .caption { display: none; }
 .icon-btn.theme { border-color: transparent; }
 .lens-menu > summary, .select-trigger { background-color: color-mix(in srgb, var(--h-text) 6%, transparent); }
