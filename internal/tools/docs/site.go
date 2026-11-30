@@ -111,8 +111,10 @@ type NavGroup struct {
 	Head  *Page
 	Pages []*Page
 	// Types are an api's types, listed after its ops in a group of their
-	// own that opens.
-	Types []*Page
+	// own that opens, and Errors the errors its calls alone throw, in
+	// another after it.
+	Types  []*Page
+	Errors []*Page
 	// Part is the part of the area the group is in, as the Reference's
 	// API, Schema and CLI, headed where more than one part has a group.
 	Part string
@@ -254,7 +256,7 @@ func New(t *resolve.Tree, c *types.Checker, opts Options) *Site {
 // methods, as the checker and the generators read them.
 func (s *Site) rpc() *rpc.Model {
 	if s.rpcModel == nil {
-		s.rpcModel = rpc.Build(s.Tree, s.Checker)
+		s.rpcModel = rpc.Build(s.contractTree(), s.Checker)
 	}
 	return s.rpcModel
 }
@@ -429,7 +431,7 @@ func (s *Site) classify() {
 			s.formats = append(s.formats, n)
 		case k == "spec.states":
 			s.lifecycles = append(s.lifecycles, n)
-		case s.isTypeDecl(n):
+		case s.isTypeDecl(n) || s.isAlias(n):
 			s.types = append(s.types, n)
 			for _, i := range s.Checker.Implements(n) {
 				s.implementors[i] = append(s.implementors[i], n)
@@ -453,10 +455,23 @@ func (s *Site) isTypeDecl(n *resolve.Node) bool {
 
 // inReference reports whether an error is part of a data model, as an
 // api's errors are, rather than a diagnostic of a section: it stands in no
-// node of a kind, as a type in a model file does, so it gets a page of its
-// own in the reference, beside the types.
+// node of a kind but a package, as a type in a model file does, so it gets
+// a page of its own in the reference, beside the types.
 func (s *Site) inReference(n *resolve.Node) bool {
-	return n.Shape == resolve.ShapeDeclared && (n.Parent == nil || n.Parent.Shape == resolve.ShapeRoot || s.Checker.KindOf(n.Parent) == nil)
+	return n.Shape == resolve.ShapeDeclared && (n.Parent == nil || n.Parent.Shape == resolve.ShapeRoot || s.Checker.KindOf(n.Parent) == nil || resolve.IsPackageNode(n.Parent))
+}
+
+// isAlias reports whether a node names a type of the documented tree, as
+// `Problems = List(Problem)`, where a type of a data model stands: in no
+// node of a kind but a package or a format.
+func (s *Site) isAlias(n *resolve.Node) bool {
+	if n.Name == "" || n.Shape != resolve.ShapeSet || n.Value == nil || n.Parent == nil {
+		return false
+	}
+	if p := n.Parent; p.Shape != resolve.ShapeRoot && s.Checker.KindOf(p) != nil && !resolve.IsPackageNode(p) && s.kindPath(p) != "apis.format" {
+		return false
+	}
+	return s.Checker.IsType(n)
 }
 
 // pageKinds are the kinds whose nodes get pages of their own at any depth:
@@ -580,146 +595,7 @@ func (s *Site) buildPages() {
 	for _, p := range refSections {
 		ref.Groups = append(ref.Groups, NavGroup{Title: p.Title, Pages: append([]*Page{p}, p.Children...)})
 	}
-	apiGroup := map[*resolve.Node]int{}
-	for _, a := range s.apis {
-		p := &Page{Node: a, File: s.fileFor(a), Title: displayName(s, a), Layout: "api", Area: ref}
-		s.add(p)
-		g := NavGroup{Title: p.Title, Pages: []*Page{p}}
-		for _, op := range a.Children {
-			if s.kindPath(op) != "types.op" {
-				continue
-			}
-			m, _ := httpRoute(s, op)
-			if m == "" && wsRoute(s, op) != "" {
-				m = "WS"
-			}
-			if m == "" {
-				m = s.navMethod(op)
-			}
-			q := &Page{Node: op, File: s.fileFor(op), Title: displayName(s, op), Layout: "op", Area: ref, Parent: p, Method: m, BindMethods: s.bindMethods(op, m)}
-			s.add(q)
-			p.Children = append(p.Children, q)
-			g.Pages = append(g.Pages, q)
-		}
-		g.Pages = g.Pages[1:]
-		g.Title = p.Title
-		ref.Groups = append(ref.Groups, NavGroup{Title: g.Title, Pages: append([]*Page{p}, g.Pages...)})
-		apiGroup[a] = len(ref.Groups) - 1
-	}
-	typeGroupAt := func(title string, nodes []*resolve.Node, at int) {
-		if len(nodes) == 0 {
-			return
-		}
-		g := NavGroup{Title: title}
-		sorted := append([]*resolve.Node(nil), nodes...)
-		sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
-		for _, t := range sorted {
-			p := &Page{Node: t, File: s.fileFor(t), Title: t.Name, Layout: "type", Area: ref}
-			s.add(p)
-			g.Pages = append(g.Pages, p)
-		}
-		if at < 0 || at >= len(ref.Groups) {
-			ref.Groups = append(ref.Groups, g)
-			return
-		}
-		ref.Groups = append(ref.Groups[:at+1], append([]NavGroup{g}, ref.Groups[at+1:]...)...)
-	}
-	typeGroup := func(title string, nodes []*resolve.Node) { typeGroupAt(title, nodes, -1) }
-	// An api's own types go in its group, after its ops.
-	apiTypes := func(a *resolve.Node, nodes []*resolve.Node) {
-		sorted := append([]*resolve.Node(nil), nodes...)
-		sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
-		g := &ref.Groups[apiGroup[a]]
-		for _, t := range sorted {
-			p := &Page{Node: t, File: s.fileFor(t), Title: t.Name, Layout: "type", Area: ref}
-			s.add(p)
-			g.Types = append(g.Types, p)
-		}
-	}
-	// Each api's types right after its ops, each type under the first api
-	// that names it, so an HTTP api's types and an RPC service's messages
-	// never share a group; the types no api names group by their scope.
-	byAPI := map[*resolve.Node][]*resolve.Node{}
-	claimed := map[*resolve.Node]bool{}
-	isType := map[*resolve.Node]bool{}
-	for _, t := range s.types {
-		isType[t] = true
-	}
-	for _, a := range s.apis {
-		for _, t := range s.apiTypes(a) {
-			if isType[t] && !claimed[t] {
-				claimed[t] = true
-				byAPI[a] = append(byAPI[a], t)
-			}
-		}
-	}
-	var rest []*resolve.Node
-	for _, t := range s.types {
-		if !claimed[t] {
-			rest = append(rest, t)
-		}
-	}
-	if len(s.apis) > 1 || len(s.apis) == 1 && len(rest) > 0 {
-		// The types no api names follow the last api of the scope that
-		// declares them.
-		lastAPI := map[*resolve.Node]*resolve.Node{}
-		for _, a := range s.apis {
-			lastAPI[a.Parent] = a
-		}
-		extra := map[*resolve.Node][]*resolve.Node{}
-		var left []*resolve.Node
-		for _, t := range rest {
-			if a := lastAPI[t.Parent]; a != nil && t.Parent != s.Tree.Root {
-				extra[a] = append(extra[a], t)
-				continue
-			}
-			left = append(left, t)
-		}
-		rest = left
-		// Insert from the last api back, so earlier groups keep their place:
-		// a scope's own types under the scope's name after its last api.
-		for i := len(s.apis) - 1; i >= 0; i-- {
-			a := s.apis[i]
-			if len(extra[a]) > 0 {
-				typeGroupAt(displayName(s, a.Parent), extra[a], apiGroup[a])
-			}
-			apiTypes(a, byAPI[a])
-		}
-	} else {
-		rest = s.types
-	}
-	// Types from more than one scope group by the scope that declares
-	// them.
-	var scopes []*resolve.Node
-	byScope := map[*resolve.Node][]*resolve.Node{}
-	for _, t := range rest {
-		if _, ok := byScope[t.Parent]; !ok {
-			scopes = append(scopes, t.Parent)
-		}
-		byScope[t.Parent] = append(byScope[t.Parent], t)
-	}
-	if len(scopes) > 1 || len(scopes) == 1 && len(s.apis) > 1 {
-		for _, sc := range scopes {
-			title := label("docs.nav.types")
-			if sc != nil && sc != s.Tree.Root && sc.Name != "" {
-				title = displayName(s, sc)
-			}
-			typeGroup(title, byScope[sc])
-		}
-	} else {
-		typeGroup(label("docs.nav.types"), rest)
-	}
-	typeGroup(label("docs.nav.errors"), s.errors)
-	if len(s.formats) > 0 {
-		// Each format with its CDDL, after the types it gives a wire form.
-		g := NavGroup{Title: label("docs.nav.formats")}
-		for _, f := range s.formats {
-			p := &Page{Node: f, File: s.fileFor(f), Title: f.Name, Layout: "type", Area: ref}
-			s.add(p)
-			g.Pages = append(g.Pages, p)
-		}
-		ref.Groups = append(ref.Groups, g)
-	}
+	ref.Groups = append(ref.Groups, s.apiReference(ref)...)
 	s.referenceParts(docs, ref)
 
 	// The pages of the whole site: one small group at the bottom of every
@@ -807,6 +683,7 @@ func (s *Site) buildPages() {
 			}
 			flat(g.Pages)
 			flat(g.Types)
+			flat(g.Errors)
 		}
 		if a == s.Home.Area {
 			flat(s.sitePages)

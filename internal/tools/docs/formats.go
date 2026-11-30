@@ -12,7 +12,7 @@ import (
 // formatModel is the tree's formats, read on first use.
 func (s *Site) formatModel() *rpc.FormatSet {
 	if s.formatSet == nil {
-		s.formatSet = rpc.Formats(s.Tree, s.Checker)
+		s.formatSet = rpc.Formats(s.contractTree(), s.Checker)
 	}
 	return s.formatSet
 }

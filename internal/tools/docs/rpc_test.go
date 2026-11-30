@@ -441,6 +441,128 @@ also_http: http.binding(also, base_path = "/also") {
 // A call's page lists the bindings that expose it.
 func TestCallBindingsListed(t *testing.T) {
 	f := parcelPages(t)
-	mustHave(t, "get_parcel", f["parcels.get_parcel.html"], `<dt>Bindings</dt><dd><code>parcels_http</code>, <code>parcels_grpc</code>, <code>parcels_rpc</code>, <code>parcels_sparrow</code></dd>`)
-	mustHave(t, "navigate", f["parcels.navigate.html"], `<dt>Bindings</dt><dd><code>parcels_grpc</code>, <code>parcels_sparrow</code></dd>`)
+	mustHave(t, "get_parcel", f["parcels.get_parcel.html"], `<dt>Bindings</dt><dd><a class="ref" href="parcels_http.html"><code>parcels_http</code></a> <span class="mark"><code>http.binding</code></span>, <a class="ref" href="parcels_grpc.html"><code>parcels_grpc</code></a> <span class="mark"><code>proto.service</code></span>, <a class="ref" href="parcels_rpc.html"><code>parcels_rpc</code></a> <span class="mark"><code>jsonrpc.binding</code></span>, <a class="ref" href="parcels_sparrow.html"><code>parcels_sparrow</code></a> <span class="mark"><code>sparrow.facet</code></span></dd>`)
+	mustHave(t, "navigate", f["parcels.navigate.html"], `<dt>Bindings</dt><dd><a class="ref" href="parcels_grpc.html"><code>parcels_grpc</code></a> <span class="mark"><code>proto.service</code></span>, <a class="ref" href="parcels_sparrow.html"><code>parcels_sparrow</code></a> <span class="mark"><code>sparrow.facet</code></span></dd>`)
+}
+
+// A Sparrow facet has a page of its own: its facts, each service with its
+// methods by id, name and flags, the types by id with their tombstones,
+// the sigils and error codes, and the gateway's curl examples. Every other
+// binding has a page with its kind, its service and its entries, and the
+// Reference lists them all under Bindings.
+func TestBindingPages(t *testing.T) {
+	f := parcelPages(t)
+	facet := mainOf(f["parcels_sparrow.html"])
+	mustHave(t, "facet", facet,
+		`<code class="rpc-service">acme.parcels</code>`, `<code>sparrow.facet</code>`,
+		`<dt>Version</dt><dd><code>1.0.0</code></dd>`, `<dt>Case</dt><dd><code>camel</code></dd>`,
+		`<dt>HTTP gateway</dt><dd><code class="path">/sparrow/call</code></dd>`,
+		`id="parcels_sparrow.service.Parcels"`,
+		`<a class="ref" href="parcels.get_parcel.html"><code>getParcel</code></a>`,
+		`<code>idempotent</code>`, `<code>shared</code>`,
+		`<del><code>`, `volumeCm3?</code></del>`,
+		`id="parcels_sparrow.sigils"`, `id="parcels_sparrow.codes"`,
+		`id="parcels_sparrow.gateway"`, `<span>Parcels.getParcel</span>`)
+	http := mainOf(f["parcels_http.html"])
+	mustHave(t, "http binding", http,
+		`<dt>Binding</dt><dd><code>http.binding</code></dd>`,
+		`<dt>Contract</dt><dd><a class="ref" href="parcels.html">`,
+		`<code>get_parcel = get(&#34;/parcels/:id&#34;, tenant = header(&#34;Tenant&#34;))</code>`)
+	grpc := mainOf(f["parcels_grpc.html"])
+	mustHave(t, "grpc binding", grpc, `<dt>Flags</dt><dd><code>all_calls</code></dd>`)
+	nav := regexp.MustCompile(`(?s)<nav class="sidebar".*?</nav>`).FindString(f["parcels.get_parcel.html"])
+	mustHave(t, "nav", nav, `<div class="label">Bindings</div>`, `href="parcels_http.html"`, `href="parcels_grpc.html"`, `href="parcels_rpc.html"`, `href="parcels_sparrow.html"`, `<span class="t">acme.parcels</span>`,
+		`<a class="label" href="parcels.html"`)
+}
+
+// Each service lists the types only it names and the errors only its
+// calls throw; the types more than one service names go under Types; an
+// error at a package's top level is part of the reference; an alias has
+// a page; a format heads a group of the types its body declares, under its
+// display name.
+func TestReferenceGroups(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/schema@1", "std/types@2", "std/apis@2", "std/cbor@1")
+
+shop: package(version = "1.0") {
+  Item: type {
+    name: String
+  }
+
+  Items = List(Item)
+
+  Order: type {
+    items: Items
+  }
+
+  Stock: type {
+    count: Int
+  }
+
+  orders: service {
+    @throws(OutOfStock)
+    place(order: Order): call(Order)
+    stock(): call(Stock)
+  }
+
+  stores: service {
+    list(): call(Stock)
+  }
+
+  OutOfStock: error(409) {
+    title = "Out of stock."
+  }
+
+  order_file: format(cbor.codec, Archive) {
+    Archive: type {
+      orders: List(Order)
+    }
+  }
+}
+`), 0o644)
+	_, f := lensFiles(t, filepath.Join(dir, "index.heron"))
+	nav := regexp.MustCompile(`(?s)<nav class="sidebar".*?</nav>`).FindString(f["shop.orders.html"])
+	types := regexp.MustCompile(`(?s)data-key="types:shop\.Item\.html".*?</details>`).FindString(nav)
+	mustHave(t, "orders' types", types, `href="shop.Item.html"`, `href="shop.Items.html"`, `href="shop.Order.html"`)
+	mustNotHave(t, "orders' types", types, `href="shop.Stock.html"`)
+	mustHave(t, "orders' errors", nav, `data-key="errors:shop.OutOfStock.html"`)
+	mustHave(t, "shared types", nav, `<div class="label">Types</div><ul class="nav"><li><a href="shop.Stock.html"`)
+	mustHave(t, "format group", nav, `<a class="label" href="shop.order_file.html"`, `Order file</a>`, `href="shop.order_file.Archive.html"`)
+	mustHave(t, "alias page", f["shop.Items.html"], `<span class="tk-type">Items</span> <span class="tk-punct">=</span> <span class="tk-type">List</span><span class="tk-punct">(</span><a class="ref code-ref ref-type" href="shop.Item.html"`)
+}
+
+// A site whose subject is an imported package reads that package's
+// services, bindings and formats, as a project's docs present its spec.
+func TestSubjectContracts(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "spec"), 0o755)
+	os.MkdirAll(filepath.Join(dir, "docs"), 0o755)
+	os.WriteFile(filepath.Join(dir, "spec", "index.heron"), []byte(`import("std/schema@1", "std/types@2", "std/apis@2", "std/http@2", "std/json@1", "std/cbor@1")
+
+shop: package(version = "1.0") {
+  Item: type {
+    name: String
+  }
+
+  items: service {
+    get(id: String): call(Item)
+  }
+
+  items_http: http.binding(items, encodings = [json.codec]) {
+    get = get("/items/:id")
+  }
+
+  item_file: format(cbor.codec, Item)
+}
+`), 0o644)
+	os.WriteFile(filepath.Join(dir, "docs", "index.heron"), []byte(`import("std/schema@1", "std/doc@1", "std/site@1", "../spec/")
+
+site {
+  subject = shop
+}
+`), 0o644)
+	_, f := lensFiles(t, filepath.Join(dir, "docs", "index.heron"))
+	mustHave(t, "call page", f["shop.items.get.html"], `<dt>Bindings</dt><dd><a class="ref" href="shop.items_http.html"><code>items_http</code></a>`)
+	mustHave(t, "format page", f["shop.item_file.html"], `id="shop.item_file.cddl"`)
+	mustHave(t, "binding page", f["shop.items_http.html"], `<dt>Binding</dt><dd><code>http.binding</code></dd>`)
 }

@@ -49,6 +49,12 @@ func (s *Site) PageFragment(p *Page) (*Fragment, error) {
 		err = s.annotationPage(c)
 	case "fragment":
 		err = s.fragmentPage(c)
+	case "facet":
+		err = s.facetPage(c)
+	case "binding":
+		err = s.bindingPage(c)
+	case "alias":
+		err = s.aliasPage(c)
 	default:
 		err = c.render()
 	}
@@ -585,17 +591,24 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 			item(q, pad)
 		}
 		b.WriteString(`</ul>`)
-		if len(g.Types) > 0 {
-			// An api's types, after its ops: closed unless the page is one.
+		for _, fold := range []struct {
+			key, title string
+			pages      []*Page
+		}{{"types:", label("docs.nav.types"), g.Types}, {"errors:", label("docs.nav.errors"), g.Errors}} {
+			if len(fold.pages) == 0 {
+				continue
+			}
+			// An api's types and errors, after its ops: closed unless the
+			// page is one of them.
 			open := ""
-			for _, q := range g.Types {
+			for _, q := range fold.pages {
 				if q == p {
 					open = " open"
 				}
 			}
-			b.WriteString(`<details class="nav-types" data-key="types:` + attr(g.Types[0].File) + `"` + open + `><summary>` + esc(label("docs.nav.types")) + `<span class="count">` + fmt.Sprint(len(g.Types)) + `</span></summary><ul class="nav">`)
-			pad := s.anyNavIcon(g.Types)
-			for _, q := range g.Types {
+			b.WriteString(`<details class="nav-types" data-key="` + fold.key + attr(fold.pages[0].File) + `"` + open + `><summary>` + esc(fold.title) + `<span class="count">` + fmt.Sprint(len(fold.pages)) + `</span></summary><ul class="nav">`)
+			pad := s.anyNavIcon(fold.pages)
+			for _, q := range fold.pages {
 				item(q, pad)
 			}
 			b.WriteString(`</ul></details>`)
