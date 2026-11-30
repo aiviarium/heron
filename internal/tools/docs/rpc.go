@@ -624,6 +624,12 @@ func (c *Ctx) rpcErrors(op *resolve.Node, errs []rpc.Error, b string, first bool
 			}
 			c.W(`<p class="err-fields"><span class="label">`, esc(where), `</span> `, strings.Join(fs, ", "), `</p>`)
 		}
+		// The error's prose, as the HTTP responses show it.
+		if e.Node != nil {
+			if d := s.proseHTML(e.Node); d != "" {
+				c.W(`<div class="prose">`, d, `</div>`)
+			}
+		}
 		c.W(`</div>`)
 	}
 	c.W(`</div>`)
