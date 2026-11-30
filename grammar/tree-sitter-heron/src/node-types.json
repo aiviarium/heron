@@ -2454,6 +2454,16 @@
           }
         ]
       }
+    },
+    "children": {
+      "multiple": false,
+      "required": false,
+      "types": [
+        {
+          "type": "struct_body",
+          "named": true
+        }
+      ]
     }
   },
   {

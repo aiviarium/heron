@@ -168,6 +168,12 @@ func (p *parser) member() {
 		p.wrap(m, Scope)
 	case p.atAssign():
 		p.valueAfterEq()
+		// A set's value may take a body of its own, as an entry of a
+		// binding: `Note = struct { removed(pinned?: Bool) }`.
+		if off := p.pos + p.spacesAt(p.pos); off < len(p.src) && p.src[off] == '{' && (off+1 >= len(p.src) || p.src[off+1] != '{') {
+			p.ws()
+			p.structBody()
+		}
 		p.wrap(m, Set)
 	case p.at("{{"):
 		bm := p.mark()

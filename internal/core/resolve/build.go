@@ -459,7 +459,13 @@ func (b *builder) set(site Site, m ast.Set, target *Node, sc *Scope) {
 	if len(segs) == 0 || b.sealedPath(site, segs, target, sc, false) {
 		return
 	}
-	b.attachSet(site, segs, m.Expr(), target, sc)
+	leaf := b.attachSet(site, segs, m.Expr(), target, sc)
+	if leaf != nil && m.StructBody().N != nil {
+		// An entry's own body, as `Note = struct { … }` in a facet.
+		body := &Scope{Parent: sc, Node: leaf, File: site.File}
+		leaf.Body = body
+		b.members(site.File, m.StructBody().Members(), leaf, body)
+	}
 }
 
 // sealedPath reports, with an error at the site, a path that would amend,
@@ -516,7 +522,7 @@ func (b *builder) sealedOf(n *Node) *Package {
 	return nil
 }
 
-func (b *builder) attachSet(site Site, segs []string, e ast.Expr, target *Node, sc *Scope) {
+func (b *builder) attachSet(site Site, segs []string, e ast.Expr, target *Node, sc *Scope) *Node {
 	parent := b.walk(target, segs[:len(segs)-1], site, ShapeImplicit)
 	name := segs[len(segs)-1]
 	leaf := parent.Child(name)
@@ -530,10 +536,10 @@ func (b *builder) attachSet(site Site, segs []string, e ast.Expr, target *Node, 
 		switch {
 		case old.Scope == sc && old.File == site.File:
 			b.conflict(site, old, fmt.Sprintf("%s is set twice in one body", qualified(parent, name)), "set here first")
-			return
+			return nil
 		case old.File != site.File && !b.t.Includes(site.File.ID, old.File.ID) && !b.t.Includes(old.File.ID, site.File.ID):
 			b.conflict(site, old, fmt.Sprintf("%s is set in two files, and neither includes the other", qualified(parent, name)), "also set here")
-			return
+			return nil
 		}
 	}
 	leaf.Sites = append(leaf.Sites, site)
@@ -554,6 +560,7 @@ func (b *builder) attachSet(site Site, segs []string, e ast.Expr, target *Node, 
 			}
 		}
 	}
+	return leaf
 }
 
 func (b *builder) conflict(site, old Site, msg, rel string) {

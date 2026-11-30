@@ -226,7 +226,9 @@ module.exports = grammar({
         prec.dynamic(-1, seq(field('name', alias($._member_path, $.path)), optional($.flags))),
       ),
 
-    set: ($) => seq(field('name', alias($._member_path, $.path)), '=', field('value', $._expression)),
+    // A set's value may take a body of its own, as `Note = struct { … }`.
+    set: ($) =>
+      prec.right(seq(field('name', alias($._member_path, $.path)), '=', field('value', $._expression), optional($.struct_body))),
 
     let: ($) => seq('let', field('name', $._name), optional(seq(':', $._type)), '=', $._expression),
 

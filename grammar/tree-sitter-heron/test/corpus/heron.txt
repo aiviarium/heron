@@ -167,6 +167,57 @@ gauge: widget<large>(size = 3) {
         (struct_body)))))
 
 ==================
+A set whose value takes a body
+==================
+
+f: facet {
+  Note = struct {
+    removed(pinned?: Bool, after = updated_at)
+  }
+  Config = struct(64)
+}
+
+---
+
+(source_file
+  (declaration
+    (path
+      (identifier))
+    (named_type
+      (path
+        (identifier)))
+    (struct_body
+      (set
+        (path
+          (identifier))
+        (path_expression
+          (path
+            (identifier)))
+        (struct_body
+          (invoke
+            (path
+              (identifier))
+            (arguments
+              (parameter
+                (identifier)
+                (named_type
+                  (path
+                    (identifier))))
+              (named_argument
+                (identifier)
+                (path_expression
+                  (path
+                    (identifier))))))))
+      (set
+        (path
+          (identifier))
+        (call
+          (path
+            (identifier))
+          (arguments
+            (number)))))))
+
+==================
 Prose lines with links, inserts, tags and code
 ==================
 

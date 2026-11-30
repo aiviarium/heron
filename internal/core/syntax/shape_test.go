@@ -44,6 +44,8 @@ func TestShapes(t *testing.T) {
 		{"example {{ day 30: accepted }}", "File(TextNode(Path ProseBlock))"},
 		{"refunds.{\n  include(\"./a.heron\")\n}", "File(Scope(Path StructBody(Invoke(Path Args(PositionalArg(StringLit))))))"},
 		{"@profile(local) .{\n  a = 1\n}", "File(Scope(Annotation(Path Args(PositionalArg(PathExpr(Path)))) StructBody(Set(Path Literal))))"},
+		{"Note = struct {\n  removed(after = id)\n}", "File(Set(Path PathExpr(Path) StructBody(Invoke(Path Args(NamedArg(PathExpr(Path)))))))"},
+		{"m = { a = 1 }", "File(Set(Path MapExpr(MapEntry(Path Literal))))"},
 		{"case(days_ago = 31)", "File(Invoke(Path Args(NamedArg(Literal))))"},
 		{"requires.add(checks.e2e)", "File(Invoke(Path Args(PositionalArg(PathExpr(Path)))))"},
 		{"verification<generate>", "File(Invoke(Path Flags))"},

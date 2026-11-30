@@ -512,9 +512,10 @@ func (n Set) Annotations() []Annotation {
 	}
 	return out
 }
-func (n Set) Path() Path        { return Path{child(n.N, kindIs(syntax.Path), 0)} }
-func (n Set) Eq() *syntax.Token { return token(n.N, syntax.Eq, 0) }
-func (n Set) Expr() Expr        { return AsExpr(child(n.N, IsExprKind, 0)) }
+func (n Set) Path() Path             { return Path{child(n.N, kindIs(syntax.Path), 0)} }
+func (n Set) Eq() *syntax.Token      { return token(n.N, syntax.Eq, 0) }
+func (n Set) Expr() Expr             { return AsExpr(child(n.N, IsExprKind, 0)) }
+func (n Set) StructBody() StructBody { return StructBody{child(n.N, kindIs(syntax.StructBody), 0)} }
 
 // Let is a typed view of a syntax.Let node.
 type Let struct{ N *syntax.Node }
