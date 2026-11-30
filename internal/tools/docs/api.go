@@ -623,19 +623,19 @@ func renderAPI(c *Ctx) error {
 	// The facts of the HTTP binding: the base path, the socket, the wire.
 	var httpFacts []string
 	if b := basePath(s, n); b != "" {
-		httpFacts = append(httpFacts, `<dt>`+esc(label("docs.label.base_path"))+`</dt><dd><code>`+esc(b)+`</code></dd>`)
+		httpFacts = append(httpFacts, `<div class="fact"><dt>`+esc(label("docs.label.base_path"))+`</dt><dd><code>`+esc(b)+`</code></dd></div>`)
 	}
 	if w := wsRoute(s, n); w != "" {
-		httpFacts = append(httpFacts, `<dt>`+esc(label("docs.label.socket"))+`</dt><dd><code>`+esc(w)+`</code></dd>`)
+		httpFacts = append(httpFacts, `<div class="fact"><dt>`+esc(label("docs.label.socket"))+`</dt><dd><code>`+esc(w)+`</code></dd></div>`)
 	}
-	httpFacts = append(httpFacts, `<dt>`+esc(label("docs.label.wire"))+`</dt><dd>`+esc(label("docs.label.wire_json"))+`</dd>`)
+	httpFacts = append(httpFacts, `<div class="fact"><dt>`+esc(label("docs.label.wire"))+`</dt><dd>`+esc(label("docs.label.wire_json"))+`</dd></div>`)
 	// The facts of every binding: the cross-cutting annotations.
 	var shared []string
 	for _, a := range annotations(n) {
 		if ownAnnotations[annName(a)] && annName(a) != "throws" {
 			continue
 		}
-		shared = append(shared, `<dt>`+esc(sentenceCase(annName(a)))+`</dt><dd><code>`+s.highlightDecl(resolve.Site{File: n.Decl.File, N: a.Args().N, Scope: n.Decl.Scope}, false)+`</code></dd>`)
+		shared = append(shared, `<div class="fact"><dt>`+esc(sentenceCase(annName(a)))+`</dt><dd><code>`+s.highlightDecl(resolve.Site{File: n.Decl.File, N: a.Args().N, Scope: n.Decl.Scope}, false)+`</code></dd></div>`)
 	}
 	if len(bs) == 0 {
 		// An api with no RPC binding reads as it always has.
@@ -877,14 +877,14 @@ func renderOp(c *Ctx) error {
 			}
 			ls = append(ls, s.linkHTML(t, `<code>`+esc(text)+`</code>`, ""))
 		}
-		facts = append(facts, `<dt>`+esc(label("docs.label.performs"))+`</dt><dd>`+strings.Join(ls, ", ")+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.performs"))+`</dt><dd>`+strings.Join(ls, ", ")+`</dd></div>`)
 	}
 	if len(o.realizes) > 0 {
 		var ls []string
 		for _, t := range o.realizes {
 			ls = append(ls, s.linkHTML(t, esc(displayName(s, t)), ""))
 		}
-		facts = append(facts, `<dt>`+esc(label("docs.label.carries_out"))+`</dt><dd>`+strings.Join(ls, ", ")+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.carries_out"))+`</dt><dd>`+strings.Join(ls, ", ")+`</dd></div>`)
 	}
 	// The bindings that expose it, by name.
 	var bnames []string
@@ -897,7 +897,7 @@ func renderOp(c *Ctx) error {
 		bnames = append(bnames, name+` <span class="mark"><code>`+esc(kind)+`</code></span>`)
 	}
 	if len(bnames) > 0 {
-		facts = append(facts, `<dt>`+esc(label("docs.label.bindings"))+`</dt><dd>`+strings.Join(bnames, ", ")+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.bindings"))+`</dt><dd>`+strings.Join(bnames, ", ")+`</dd></div>`)
 	}
 	// The formats its result is written in, where a format reaches the
 	// result's type.
@@ -906,7 +906,7 @@ func renderOp(c *Ctx) error {
 		for _, f := range fs {
 			ls = append(ls, s.linkHTML(f.Node, `<code>`+esc(f.Name)+`</code>`, ""))
 		}
-		facts = append(facts, `<dt>`+esc(label("docs.label.formats"))+`</dt><dd>`+strings.Join(ls, ", ")+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.formats"))+`</dt><dd>`+strings.Join(ls, ", ")+`</dd></div>`)
 	}
 	for _, a := range o.crossCutting {
 		v := ""
@@ -919,7 +919,7 @@ func renderOp(c *Ctx) error {
 		if v == "" {
 			v = `<code>@` + esc(a.name) + `</code>`
 		}
-		facts = append(facts, `<dt>`+esc(sentenceCase(a.name))+`</dt><dd>`+v+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(sentenceCase(a.name))+`</dt><dd>`+v+`</dd></div>`)
 	}
 	if len(facts) > 0 {
 		c.W(`<dl class="facts">`, strings.Join(facts, ""), `</dl>`)

@@ -246,22 +246,22 @@ func renderType(c *Ctx) error {
 	// interfaces.
 	var facts []string
 	if s.Checker.IsError(n) {
-		facts = append(facts, `<dt>`+esc(label("docs.label.id"))+`</dt><dd><code class="err-code">`+esc(s.Checker.ErrorID(n))+`</code></dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.id"))+`</dt><dd><code class="err-code">`+esc(s.Checker.ErrorID(n))+`</code></dd></div>`)
 		if st := s.Checker.ErrorStatus(n); st != "" {
-			facts = append(facts, `<dt>`+esc(label("docs.label.status"))+`</dt><dd><code class="status-code">`+esc(st)+`</code> `+esc(s.Checker.ErrorStatusText(n))+`</dd>`)
+			facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.status"))+`</dt><dd><code class="status-code">`+esc(st)+`</code> `+esc(s.Checker.ErrorStatusText(n))+`</dd></div>`)
 		}
 		if p := s.Checker.ErrorParent(n); p != nil {
-			facts = append(facts, `<dt>`+esc(label("docs.label.extends"))+`</dt><dd>`+s.linkHTML(p, `<code>`+esc(p.Name)+`</code>`, "")+`</dd>`)
+			facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.extends"))+`</dt><dd>`+s.linkHTML(p, `<code>`+esc(p.Name)+`</code>`, "")+`</dd></div>`)
 		}
 		if t := s.errorText(n, "title"); t != "" {
-			facts = append(facts, `<dt>`+esc(label("docs.label.message"))+`</dt><dd>`+messageHTML(t)+`</dd>`)
+			facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.message"))+`</dt><dd>`+messageHTML(t)+`</dd></div>`)
 		}
 	} else if impl := s.Checker.Implements(n); len(impl) > 0 {
 		var ls []string
 		for _, i := range impl {
 			ls = append(ls, s.linkHTML(i, `<code>`+esc(i.Name)+`</code>`, ""))
 		}
-		facts = append(facts, `<dt>`+esc(label("docs.label.implements"))+`</dt><dd>`+strings.Join(ls, ", ")+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.implements"))+`</dt><dd>`+strings.Join(ls, ", ")+`</dd></div>`)
 	}
 	if len(facts) > 0 {
 		c.W(`<dl class="facts">`, strings.Join(facts, ""), `</dl>`)

@@ -338,11 +338,14 @@ td .prose, td p { font-size: var(--h-font-size-prose); line-height: var(--h-font
 table.ops td { vertical-align: middle; }
 .method-col { width: 72px; }
 code.path { color: var(--h-text); }
-/* A facts line: each label and its value in one run, no label column. */
+/* A facts line: each label and its value kept together as one fact, the
+   facts wrapping as whole pairs; a value too long for the line (a hash)
+   wraps inside its own fact, beside its label. */
 .facts { display: flex; flex-wrap: wrap; gap: 2px var(--h-space-5); margin: 0 0 var(--h-space-5); font-size: var(--h-font-size-ui); line-height: 1.7; color: var(--h-text-secondary); }
-.fact { display: flex; gap: var(--h-space-1); align-items: baseline; min-width: 0; }
+.fact { display: flex; gap: var(--h-space-2); align-items: baseline; min-width: 0; max-width: 100%; }
 .facts dt { flex: none; color: var(--h-text-secondary); }
-.facts dd { margin: 0; min-width: 0; color: var(--h-text); }
+.facts dd { margin: 0; min-width: 0; color: var(--h-text); overflow-wrap: anywhere; }
+.facts dd > .icon-btn { display: inline-flex; vertical-align: middle; margin: -2px 0 -2px var(--h-space-1); }
 /* One pill for every badge, mark and tag: a 1 px outline, never a fill,
    11 px text on a 16 px line, so pills of every kind line up in a row. */
 .badge, .derived-mark, .badge-deprecated, .lens-mark { display: inline-block; font: var(--h-font-weight-medium) var(--h-font-size-label)/16px var(--h-font-sans); padding: 0 5px; border-radius: var(--h-radius-mark); border: 1px solid var(--h-border-strong); letter-spacing: 0.01em; text-transform: none; vertical-align: 1px; white-space: nowrap; }

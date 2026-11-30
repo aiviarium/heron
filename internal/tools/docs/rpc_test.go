@@ -136,7 +136,7 @@ func TestServicePage(t *testing.T) {
 	// the servers for every binding; a group's methods carry no badge.
 	httpPart := regexp.MustCompile(`(?s)<div class="binding" data-binding="http">.*?</table>`).FindString(h)
 	grpcPart := regexp.MustCompile(`(?s)<div class="binding" data-binding="grpc" hidden>.*?</div></div>`).FindString(h)
-	mustHave(t, "the HTTP facts", httpPart, `<dl class="facts api-facts"><dt>Base path</dt>`, `<dt>Wire format</dt>`)
+	mustHave(t, "the HTTP facts", httpPart, `<dl class="facts api-facts"><div class="fact"><dt>Base path</dt>`, `<dt>Wire format</dt>`)
 	mustNotHave(t, "the HTTP facts", httpPart, `<dt>Service</dt>`)
 	mustHave(t, "the gRPC facts", grpcPart, `<dt>Service</dt>`, `<dt>Protocols</dt>`)
 	mustNotHave(t, "the gRPC facts", grpcPart, `Base path`, `Wire format`, `rpc-kind`)
@@ -156,7 +156,7 @@ func TestSparrowBinding(t *testing.T) {
 		`data-binding-tab="sparrow">Sparrow</button>`, `<div class="binding" data-binding="sparrow" hidden>`,
 		`<span class="method m-sparrow">Sparrow</span><code class="path">acme.parcels/getParcel</code>`,
 		`<span class="tk-num">0</span> <span class="tk-name">getParcel</span>`, `href="#parcels.get_parcel.sparrow.input"`,
-		`<dt>Facet</dt><dd><a class="ref" href="parcels_sparrow.html"><code>acme.parcels</code></a> <span class="mark">Facet id <code>16</code></span></dd><dt>Method id</dt><dd><code>0</code></dd><dt>Flags</dt><dd><code>idempotent</code></dd>`,
+		`<dt>Facet</dt><dd><a class="ref" href="parcels_sparrow.html"><code>acme.parcels</code></a> <span class="mark">Facet id <code>16</code></span></dd></div><div class="fact"><dt>Method id</dt><dd><code>0</code></dd></div><div class="fact"><dt>Flags</dt><dd><code>idempotent</code></dd>`,
 		`<span class="fnum" title="Tag">1</span> <code class="fname">tenant</code> <code class="t"><span class="tk-type">string</span></code> <span class="mark">optional</span>`,
 		`<code class="status err" title="Core code">not_found</code> <code class="status-code">5</code>`,
 	)

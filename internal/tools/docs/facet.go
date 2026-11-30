@@ -30,7 +30,7 @@ func (s *Site) facetPage(c *Ctx) error {
 	}
 	var facts []string
 	fact := func(key, value string) {
-		facts = append(facts, `<dt>`+esc(label(key))+`</dt><dd>`+value+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label(key))+`</dt><dd>`+value+`</dd></div>`)
 	}
 	kind := "sparrow.facet"
 	if f.Interface {
@@ -94,19 +94,19 @@ func (s *Site) facetPage(c *Ctx) error {
 		title := label("docs.label.service") + " " + svc.Name
 		c.Heading(c.Level+1, id, title, "")
 		var sf []string
-		sf = append(sf, `<dt>`+esc(label("docs.label.service_id"))+`</dt><dd><code>`+strconv.FormatUint(svc.ID, 10)+`</code></dd>`)
+		sf = append(sf, `<div class="fact"><dt>`+esc(label("docs.label.service_id"))+`</dt><dd><code>`+strconv.FormatUint(svc.ID, 10)+`</code></dd></div>`)
 		if svc.API != nil {
-			sf = append(sf, `<dt>`+esc(label("docs.label.contract"))+`</dt><dd>`+s.linkHTML(svc.API, esc(displayName(s, svc.API)), "")+`</dd>`)
+			sf = append(sf, `<div class="fact"><dt>`+esc(label("docs.label.contract"))+`</dt><dd>`+s.linkHTML(svc.API, esc(displayName(s, svc.API)), "")+`</dd></div>`)
 		}
 		if a := annotationsHTML(svc.Annotations); a != "" {
-			sf = append(sf, `<dt>`+esc(label("docs.label.annotations"))+`</dt><dd>`+a+`</dd>`)
+			sf = append(sf, `<div class="fact"><dt>`+esc(label("docs.label.annotations"))+`</dt><dd>`+a+`</dd></div>`)
 		}
 		if len(svc.Removed) > 0 {
 			var rs []string
 			for _, r := range svc.Removed {
 				rs = append(rs, `<code>`+esc(r)+`</code>`)
 			}
-			sf = append(sf, `<dt>`+esc(label("docs.label.removed"))+`</dt><dd>`+strings.Join(rs, " ")+`</dd>`)
+			sf = append(sf, `<div class="fact"><dt>`+esc(label("docs.label.removed"))+`</dt><dd>`+strings.Join(rs, " ")+`</dd></div>`)
 		}
 		c.W(`<dl class="facts">`, strings.Join(sf, ""), `</dl>`)
 		var rows [][]string
@@ -408,15 +408,15 @@ func (s *Site) bindingPage(c *Ctx) error {
 		return nil
 	}
 	var facts []string
-	facts = append(facts, `<dt>`+esc(label("docs.label.binding"))+`</dt><dd><code>`+esc(b.Kind)+`</code></dd>`)
+	facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.binding"))+`</dt><dd><code>`+esc(b.Kind)+`</code></dd></div>`)
 	if b.Service != nil {
-		facts = append(facts, `<dt>`+esc(label("docs.label.contract"))+`</dt><dd>`+s.linkHTML(b.Service, esc(displayName(s, b.Service)), "")+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.contract"))+`</dt><dd>`+s.linkHTML(b.Service, esc(displayName(s, b.Service)), "")+`</dd></div>`)
 	}
 	if es := b.Encodings(s.Checker); len(es) > 0 {
-		facts = append(facts, `<dt>`+esc(label("docs.label.encoding"))+`</dt><dd>`+codes(es)+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.encoding"))+`</dt><dd>`+codes(es)+`</dd></div>`)
 	}
 	if us := b.Servers(); len(us) > 0 {
-		facts = append(facts, `<dt>`+esc(label("docs.label.servers"))+`</dt><dd>`+codes(us)+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.servers"))+`</dt><dd>`+codes(us)+`</dd></div>`)
 	}
 	var ss []string
 	for _, st := range b.Stmts {
@@ -426,10 +426,10 @@ func (s *Site) bindingPage(c *Ctx) error {
 		ss = append(ss, `<code>`+esc(stmtText(st))+`</code>`)
 	}
 	if len(ss) > 0 {
-		facts = append(facts, `<dt>`+esc(label("docs.label.statements"))+`</dt><dd>`+strings.Join(ss, ", ")+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.statements"))+`</dt><dd>`+strings.Join(ss, ", ")+`</dd></div>`)
 	}
 	if len(b.Flags) > 0 {
-		facts = append(facts, `<dt>`+esc(label("docs.label.flags"))+`</dt><dd>`+codes(b.Flags)+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.flags"))+`</dt><dd>`+codes(b.Flags)+`</dd></div>`)
 	}
 	c.W(`<dl class="facts">`, strings.Join(facts, ""), `</dl>`)
 	var rows [][]string
