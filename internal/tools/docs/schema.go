@@ -23,7 +23,7 @@ type schemaPkg struct {
 	node *resolve.Node // its package node, or nil for the tree's root
 	id   string        // its anchor on the landing page
 
-	kinds, annotations, flags, categories []*resolve.Node
+	kinds, annotations, flags, categories, fragments []*resolve.Node
 }
 
 // schemaRef is the schema reference of a site.
@@ -98,6 +98,9 @@ func (s *Site) schemaPackages() []*schemaPkg {
 			case c.IsCategory(ch):
 				seen[ch] = true
 				p.categories = append(p.categories, ch)
+			case c.IsFragment(ch):
+				seen[ch] = true
+				p.fragments = append(p.fragments, ch)
 			case ch.Shape == resolve.ShapeMounted, s.isTypeDecl(ch) || c.IsType(ch):
 			default:
 				if p.node != nil || s.own(ch) {
@@ -107,7 +110,7 @@ func (s *Site) schemaPackages() []*schemaPkg {
 		}
 	}
 	add := func(p *schemaPkg) {
-		if len(p.kinds)+len(p.annotations)+len(p.flags)+len(p.categories) > 0 {
+		if len(p.kinds)+len(p.annotations)+len(p.flags)+len(p.categories)+len(p.fragments) > 0 {
 			out = append(out, p)
 		}
 	}
@@ -203,6 +206,14 @@ func (s *Site) buildSchema(ref *Area) []NavGroup {
 			pg := &Page{File: schemaFile(a), Title: s.writtenName(a), Layout: "annotation", Area: ref, Parent: sr.landing}
 			sr.pages[a] = pg
 			sr.pageOf[pg] = a
+			s.Pages = append(s.Pages, pg)
+			g.Pages = append(g.Pages, pg)
+		}
+		for _, f := range p.fragments {
+			sr.pkgOf[f] = p
+			pg := &Page{File: schemaFile(f), Title: f.Name, Layout: "fragment", Area: ref, Parent: sr.landing}
+			sr.pages[f] = pg
+			sr.pageOf[pg] = f
 			s.Pages = append(s.Pages, pg)
 			g.Pages = append(g.Pages, pg)
 		}
