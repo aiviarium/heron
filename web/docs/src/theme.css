@@ -95,7 +95,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .tab-menu li a[aria-current] .tab-menu-title, .tab-menu li a[aria-current] .tab-menu-title > .icon { color: var(--h-accent); }
 .tab-menu-title { display: flex; align-items: center; gap: var(--h-space-2); font-weight: var(--h-font-weight-medium); color: var(--h-text); }
 .tab-menu-title > .icon { width: 14px; height: 14px; color: var(--h-text-secondary); }
-.tab-menu-text { display: block; margin-top: 2px; padding-left: calc(14px + var(--h-space-2)); font-size: var(--h-font-size-ui); line-height: 18px; color: var(--h-text-secondary); }
+.tab-menu-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; padding-left: calc(14px + var(--h-space-2)); font-size: var(--h-font-size-ui); line-height: 18px; color: var(--h-text-secondary); }
 .tab-menu-text code { font-size: 0.86em; }
 /* The lens switch: the same page in another lens. */
 /* The lenses: a segmented control, its frame visible at rest and the
