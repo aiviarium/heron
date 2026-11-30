@@ -122,16 +122,14 @@ Gone: error(410) {}
 		"x_rpc: jsonrpc.binding(x) {",
 		"  ping = method(\"x.ping\")",
 		"y_rpc: jsonrpc.binding(y) {\n  log = notification()\n}",
-		"x_sparrow: sparrow.facet(\"acme.x\", id = 20) {",
-		"    put = method<idempotent>(0)",
-		"    touch = method(2)",
-		"  tag(Item.name, 0)",
+		"x_sparrow: sparrow.facet(\"acme.x\") {",
+		"    put = method<idempotent>()\n    ping = method()\n    touch = method()\n",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("missing %q in\n%s", want, src)
 		}
 	}
-	if strings.Contains(src, "@field") || strings.Contains(src, "@http") || strings.Contains(src, "@server") {
+	if strings.Contains(src, "tag(") || strings.Contains(src, "@field") || strings.Contains(src, "@http") || strings.Contains(src, "@server") {
 		t.Errorf("an annotation is left:\n%s", src)
 	}
 }

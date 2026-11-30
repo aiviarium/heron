@@ -3,12 +3,16 @@ package rpc_test
 import (
 	"bytes"
 	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/aiviarium/sparrow/go/schema"
-
+	"github.com/aiviarium/heron/internal/core/check"
+	"github.com/aiviarium/heron/internal/core/resolve"
 	"github.com/aiviarium/heron/internal/core/rpc"
+	schema "github.com/aiviarium/heron/internal/core/rpc/sparrowschema"
 )
 
 func sparrowMethod(t *testing.T, m *rpc.Model, name string) *rpc.SparrowMethod {
@@ -48,20 +52,201 @@ func sparrowField(t *testing.T, x *rpc.SparrowType, name string) *rpc.SparrowFie
 	return nil
 }
 
-// The parcels facet: its id, version and service, the methods with their
-// ids, shapes and flags, the inputs made from the parameters, explicit
-// and declaration-order tags, enum values as sigils, and errors as core
-// codes or sigils of their own; the facet validates and has its hash.
-func TestSparrowFacet(t *testing.T) {
-	m, _ := parcels(t)
-	if len(m.Facets) != 1 {
-		t.Fatalf("facets: %d", len(m.Facets))
+// adminHashes are the hashes the pinned admin.json gives the interface
+// document of sparrow.hub.admin v1 and the facet that implements it.
+func adminHashes(t *testing.T) (iface, facet string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("sparrowschema", "testdata", "sparrow-6b3e747", "admin.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Vectors []struct {
+			Name      string `json:"name"`
+			Hash      string `json:"hash"`
+			FacetHash string `json:"facet_hash"`
+		} `json:"vectors"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range doc.Vectors {
+		switch v.Name {
+		case "admin/interface":
+			iface = v.Hash
+		case "admin/facet":
+			facet = v.FacetHash
+		}
+	}
+	if iface == "" || facet == "" {
+		t.Fatal("admin.json has no admin/interface hash or admin/facet facet_hash")
+	}
+	return iface, facet
+}
+
+// The design doc's sparrow.hub.admin example, written as it stands: the
+// contract, the interface with every id, and the facet that implements it.
+// Its interface hash and facet hash are the pinned vectors'.
+func TestSparrowHubAdmin(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("testdata", "hub_admin", "index.heron"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, res := build(t, map[string]string{"index.heron": string(src)})
+	if res.Diags.HasErrors() {
+		t.Fatalf("%s", diags(res))
+	}
+	wantIface, wantFacet := adminHashes(t)
+	if len(m.Interfaces) != 1 || len(m.Facets) != 1 {
+		t.Fatalf("interfaces %d, facets %d", len(m.Interfaces), len(m.Facets))
+	}
+	in, f := m.Interfaces[0], m.Facets[0]
+	if in.IfaceDef == nil || in.HashHex() != wantIface {
+		t.Errorf("interface hash %s, want %s", in.HashHex(), wantIface)
+	}
+	if f.Def == nil || f.HashHex() != wantFacet {
+		t.Errorf("facet hash %s, want %s", f.HashHex(), wantFacet)
+	}
+	if f.Implements != in || m.SparrowInterfaceByName("sparrow.hub.admin") != in || m.SparrowFacetByName("sparrow.hub.admin") != f {
+		t.Error("lookups")
+	}
+	if err := f.Def.Validate(); err != nil {
+		t.Error(err)
+	}
+	commit := sparrowMethod(t, m, "commit")
+	if commit.Input.String() != "CommitRequest" || commit.Output.String() != "uint" || commit.ID != 2 {
+		t.Errorf("an unwrapped input: %d %s %s", commit.ID, commit.Input, commit.Output)
+	}
+	if get := sparrowMethod(t, m, "get"); get.Input.String() != "unit" || get.Flags() != schema.MethodIdempotent {
+		t.Errorf("no parameters is unit: %s %v", get.Input, get.FlagNames())
+	}
+	if w := sparrowMethod(t, m, "watch"); w.Shape() != "server" || w.Flags() != schema.MethodOutputEnd {
+		t.Errorf("watch: %s %v", w.Shape(), w.FlagNames())
+	}
+	if sparrowMethod(t, m, "setSecret").Name != "setSecret" {
+		t.Error("camel case")
+	}
+	var details *rpc.Error
+	for i, e := range commit.Errors {
+		if e.Node.Name == "InvalidConfig" {
+			details = &commit.Errors[i]
+		}
+	}
+	if details == nil || details.Sparrow != "failed_precondition" || details.SparrowDetails == nil || details.SparrowDetails.String() != "Problems" || details.SparrowDetailsMember != "problems" {
+		t.Errorf("details = problems: %+v", details)
+	}
+	if p := sparrowType(t, in, "Problems"); p.Kind != schema.KindAlias || p.ID != 72 || p.Target.String() != "list<Problem>" {
+		t.Errorf("an alias: %+v", p)
+	}
+	if st := sparrowType(t, in, "NodeState"); st.ID != 79 || len(st.Values) != 4 || st.Values[0].ID != 67 {
+		t.Errorf("an enum's sigils: %+v", st.Values)
+	}
+	if v, ok := f.MethodAnnotations["sparrow.level"]; !ok || v != "manage" {
+		t.Errorf("method annotations: %v", f.MethodAnnotations)
+	}
+	for _, s := range f.Def.Services {
+		for _, me := range s.Methods {
+			if me.Annotations["sparrow.level"] != "manage" {
+				t.Errorf("%s lacks the method annotation", me.Name)
+			}
+		}
+	}
+}
+
+const notesSrc = `import("std/types@2", "std/sparrow@2")
+
+notes: service {
+  @throws(NoteNotFound)
+  get_note(id: String): call(Note)
+
+  @throws(InvalidNote)
+  create_note(draft: Draft): call(Note)
+
+  @throws(InvalidNote)
+  import_markdown(text: String): call(Note)
+
+  @throws(NoteNotFound)
+  delete_note(id: String): call
+
+  @throws(NoteNotFound)
+  watch_note(id: String): call(Stream(NoteChange))
+
+  export_all(): call(Bytes)
+
+  upload_archive(data: Bytes): call(u64)
+
+  log_view(id: String): notification
+}
+
+Note: type {
+  id: String
+  title: String
+  updated_at: Timestamp
+}
+
+Draft: type {
+  title: String
+  body?: String
+}
+
+NoteChange: union {
+  edited: Note
+  deleted: Deleted
+}
+
+Deleted: type {
+  id: String
+}
+
+NoteNotFound: error(404) {
+  title = "No note has the id {id}."
+  id: String
+}
+
+InvalidNote: error(422) {
+  title = "{reason}"
+  reason: String
+}
+
+acme_notes: sparrow.facet("acme.notes", version = "1.0.0", case = camel) {
+  server("wss://notes.example.com/sparrow")
+  gateway("/sparrow/call")
+
+  service(notes, name = "Notes") {
+    get_note        = method<idempotent>()
+    create_note     = method<unwrap>()
+    import_markdown = method<unwrap>()
+    watch_note      = method<shared>()
+    export_all      = method<byte_stream>()
+    upload_archive  = method<byte_stream, unwrap>()
+    delete_note     = method()
+    log_view        = notification()
+  }
+
+  Note = struct {
+    /// Dropped from the contract after 1.0.0; its slot stays.
+    removed(pinned?: Bool, after = updated_at)
+  }
+
+  code(InvalidNote, invalid_argument)
+  sigil(NoteNotFound)
+}
+`
+
+// A facet with ids in the order written: types by declaration, then the
+// inputs in method order; methods in entry order; camel names, unwrapped
+// inputs, byte streams, a notification, a tombstone, a core code and a
+// sigil of its own.
+func TestSparrowNotes(t *testing.T) {
+	m, res := build(t, map[string]string{"index.heron": notesSrc})
+	if res.Diags.HasErrors() {
+		t.Fatalf("%s", diags(res))
 	}
 	f := m.Facets[0]
-	if f.Name != "acme.parcels" || f.ID != 16 || f.Version != "1.0.0" || len(f.Services) != 1 || f.Services[0].Name != "Parcels" || f.Services[0].ID != 0 {
-		t.Fatalf("facet: %s %d %s %+v", f.Name, f.ID, f.Version, f.Services)
+	if f.Name != "acme.notes" || f.ID != schema.FirstFreeFacet || !f.Camel || f.Gateway != "/sparrow/call" || len(f.Servers) != 1 || f.Services[0].Name != "Notes" {
+		t.Fatalf("facet: %+v", f)
 	}
-	if f.Def == nil || len(f.Hash) != schema.HashLen || f.Hash[0] != schema.HashAlgSHA256 {
+	if len(f.Hash) != schema.HashLen || f.Hash[0] != schema.HashAlgSHA256 {
 		t.Fatalf("the facet isn't built: %v", m.Diags)
 	}
 	if err := f.Def.Validate(); err != nil {
@@ -70,6 +255,18 @@ func TestSparrowFacet(t *testing.T) {
 	if h, _ := f.Def.Hash(); !bytes.Equal(h, f.Hash) || f.HashHex() != hex.EncodeToString(h) {
 		t.Error("hash")
 	}
+	var order []string
+	for _, x := range f.Types {
+		order = append(order, x.Name)
+	}
+	if got := strings.Join(order, ","); got != "Note,Draft,NoteChange,Deleted,NoteNotFound,InvalidNote,GetNoteInput,WatchNoteInput,DeleteNoteInput,LogViewInput" {
+		t.Errorf("type order: %s", got)
+	}
+	for i, x := range f.Types {
+		if x.ID != uint64(64+i) {
+			t.Errorf("%s has id %d, want %d", x.Name, x.ID, 64+i)
+		}
+	}
 	for name, want := range map[string]struct {
 		id    uint64
 		shape string
@@ -77,346 +274,271 @@ func TestSparrowFacet(t *testing.T) {
 		in    string
 		out   string
 	}{
-		"getParcel":   {0, "unary", "idempotent", "GetParcelInput", "Parcel"},
-		"createLabel": {1, "unary", "idempotent", "CreateLabelInput", "Parcel"},
-		"watchParcel": {2, "server", "shared,output_end", "WatchParcelInput", "stream<ParcelEvent>"},
-		"uploadScans": {3, "client", "input_end", "stream<Scan>", "ScanSummary"},
-		"navigate":    {4, "bidi", "input_end,output_end", "stream<Position>", "stream<Instruction>"},
+		"getNote":        {0, "unary", "idempotent", "GetNoteInput", "Note"},
+		"createNote":     {1, "unary", "", "Draft", "Note"},
+		"importMarkdown": {2, "unary", "", "string", "Note"},
+		"watchNote":      {3, "server", "shared,output_end", "WatchNoteInput", "stream<NoteChange>"},
+		"exportAll":      {4, "download", "output_end", "unit", "bytestream"},
+		"uploadArchive":  {5, "upload", "input_end", "bytestream", "uint"},
+		"deleteNote":     {6, "unary", "", "DeleteNoteInput", "unit"},
+		"logView":        {7, "notification", "notification", "LogViewInput", "unit"},
 	} {
 		me := sparrowMethod(t, m, name)
 		if me.ID != want.id || me.Shape() != want.shape || strings.Join(me.FlagNames(), ",") != want.flags || me.Input.String() != want.in || me.Output.String() != want.out {
 			t.Errorf("%s: %d %s %v %s %s", name, me.ID, me.Shape(), me.FlagNames(), me.Input, me.Output)
 		}
 	}
-	if m.SparrowMethod(sparrowMethod(t, m, "getParcel").Op) == nil || m.SparrowServiceOf(f.Services[0].API) != f.Services[0] {
-		t.Error("lookups")
+	note := sparrowType(t, f, "Note")
+	if p := sparrowField(t, note, "pinned"); !p.Removed || !p.Optional || p.Tag != 3 || p.Type.String() != "bool" {
+		t.Errorf("a tombstone: %+v", p)
 	}
-	get := sparrowMethod(t, m, "getParcel")
-	if in := get.InputType; in == nil || len(in.Fields) != 2 || in.Fields[0].Tag != 0 || in.Fields[1].Name != "tenant" || !in.Fields[1].Optional {
-		t.Errorf("input: %+v", get.InputType)
+	if d := f.Def.Type(note.ID); d == nil || !d.Fields[3].Removed() {
+		t.Error("the tombstone's flag")
 	}
-	p := sparrowType(t, f, "Parcel")
-	if m.SparrowTypeOf(p.Node) != p || p.Kind != schema.KindStruct || p.ID < 64 {
-		t.Errorf("Parcel: %+v", p)
+	if x := sparrowField(t, note, "updatedAt"); x.Type.String() != "timestamp" {
+		t.Errorf("updatedAt: %s", x.Type)
 	}
-	for name, tag := range map[string]uint64{"id": 0, "status": 1, "weight_grams": 2, "destination": 4, "labels": 5} {
-		if x := sparrowField(t, p, name); x.Tag != tag {
-			t.Errorf("%s: tag %d, want %d", name, x.Tag, tag)
-		}
+	if x := sparrowField(t, sparrowType(t, f, "Draft"), "body"); !x.Optional || x.Type.String() != "string" {
+		t.Errorf("an optional field: %+v", x)
 	}
-	if x := sparrowField(t, p, "destination"); !x.Optional || x.Type.String() != "Destination" {
-		t.Errorf("destination: %+v", x)
-	}
-	if x := sparrowField(t, p, "labels"); x.Type.String() != "map<string, string>" || x.Optional {
-		t.Errorf("labels: %+v", x)
-	}
-	if x := sparrowField(t, p, "weight_grams"); x.Type.String() != "int" {
-		t.Errorf("weight_grams: %s", x.Type)
-	}
-	if x := sparrowField(t, sparrowType(t, f, "ParcelEvent"), "at"); x.Type.String() != "timestamp" || !x.Optional {
-		t.Errorf("at: %+v", x)
-	}
-	if x := sparrowField(t, sparrowType(t, f, "Position"), "lat"); x.Type.String() != "float64" {
-		t.Errorf("lat: %s", x.Type)
-	}
-	d := sparrowType(t, f, "Destination")
-	if d.Kind != schema.KindUnion || len(d.Fields) != 2 || d.Fields[1].Name != "locker" || d.Fields[1].Tag != 1 {
+	if d := sparrowType(t, f, "NoteChange"); d.Kind != schema.KindUnion || d.Fields[1].Tag != 1 {
 		t.Errorf("a union: %+v", d)
 	}
-	st := sparrowType(t, f, "ParcelStatus")
-	if st.Kind != schema.KindEnum || len(st.Values) != 4 || st.Values[1].Name != "ParcelStatus.IN_TRANSIT" || st.Values[0].ID < 64 || st.Values[0].Kind != schema.SigilEnumValue {
-		t.Errorf("an enum: %+v", st.Values)
+	get := sparrowMethod(t, m, "getNote")
+	if e := get.Errors[0]; e.Sparrow != "" || e.SparrowSigil == nil || e.SparrowSigil.ID != 64 || e.SparrowSigil.Kind != schema.SigilError {
+		t.Errorf("a sigil of its own: %+v", e)
 	}
-	if e := get.Errors[0]; e.Sparrow != "not_found" || e.SparrowSigil != nil {
+	if got := get.ErrorSigils(); len(got) != 1 || got[0] != 64 {
+		t.Errorf("errors: %v", got)
+	}
+	if e := sparrowMethod(t, m, "createNote").Errors[0]; e.Sparrow != "invalid_argument" || !e.SparrowExplicit {
 		t.Errorf("a core code: %+v", e)
+	}
+	if m.SparrowMethod(get.Op) != get || m.SparrowServiceOf(f.Services[0].API) != f.Services[0] || m.SparrowTypeOf(note.Node) != note {
+		t.Error("lookups")
 	}
 	if code, ok := rpc.SparrowCode("not_found"); !ok || code != 5 {
 		t.Error("not_found is 5")
 	}
-	label := sparrowMethod(t, m, "createLabel")
-	if e := label.Errors[0]; e.Sparrow != "" || e.SparrowSigil == nil || e.SparrowSigil.ID != 80 || e.SparrowSigil.Kind != schema.SigilError {
-		t.Errorf("a sigil of its own: %+v", e)
+}
+
+// The parcels example: a facet over the shared example tree.
+func TestSparrowParcels(t *testing.T) {
+	m, _ := parcels(t)
+	if len(m.Facets) != 1 {
+		t.Fatalf("facets: %d", len(m.Facets))
 	}
-	if got := label.ErrorSigils(); len(got) != 1 || got[0] != 80 {
-		t.Errorf("errors: %v", got)
+	f := m.Facets[0]
+	if f.Name != "acme.parcels" || f.Version != "1.0.0" || f.Def == nil || f.Gateway != "/sparrow/call" {
+		t.Fatalf("facet: %+v %v", f, m.Diags)
 	}
-	if nf := sparrowType(t, f, "ParcelNotFound"); len(nf.Fields) != 1 || nf.Fields[0].Name != "id" || !nf.Error {
-		t.Errorf("an error's detail type leaves its message out: %+v", nf)
+	if x := sparrowField(t, sparrowType(t, f, "Parcel"), "volumeCm3"); !x.Removed {
+		t.Errorf("volume_cm3 keeps its slot: %+v", x)
+	}
+	if up := sparrowMethod(t, m, "uploadScans"); up.Shape() != "client" || strings.Join(up.FlagNames(), ",") != "input_end" {
+		t.Errorf("uploadScans: %s %v", up.Shape(), up.FlagNames())
+	}
+	if nav := sparrowMethod(t, m, "navigate"); nav.Shape() != "bidi" {
+		t.Errorf("navigate: %s", nav.Shape())
 	}
 }
 
-const shead = "import(\"std/types@2\", \"std/sparrow@2\", \"std/spec@1\")\n"
+const shead = "import(\"std/types@2\", \"std/sparrow@2\")\n"
 
-// More of the projection: Any as the Value union, the primitive types,
-// optional and nullable values, generic instances and Patch, sparse
-// structs, reserved tags, explicit ids, retired ids, names authors set,
-// a name a type already has, and notifications.
-func TestSparrowProjectionRules(t *testing.T) {
+// The rows of the design doc's drift table that the other tests leave out:
+// dynamic, uuid, symbol, alias definitions, annotations and sparse
+// structs.
+func TestSparrowDrift(t *testing.T) {
 	m, res := build(t, map[string]string{"index.heron": shead + `
 shop: service {
-  list(cursor?: String): call(Page(Item))
-  get(id: String): call(GetInput)
-  stats(): call(Map(String, Int))
-  ping(): call
-  touched(at: Timestamp): notification
-  update(p: Patch(Item), mode: Mode): call(Item)
-}
-
-shop_sparrow: sparrow.facet("acme.shop", version = "2.1.0") {
-  service(shop, name = "Shop", id = 3) {
-    list = method(7, name = "find")
-    get = method(8)
-    stats = method(9)
-    ping = method(10)
-    touched = notification(11)
-    update = method(12, p = tag(3), mode = tag(1))
-  }
-
-  retired(types = [64, 65], methods = [0])
-  type_id(Item, 100)
-  sparse(Item)
-  reserved(Item, 1)
-  type_id(Mode, 101)
-  sigil(Mode.fast, 70)
-  sigil(Mode.slow, 71)
-}
-
-GetInput: type { id: String }
-
-Page(T: Any): type {
-  items: List(T)
-  next?: String
+  get(id: Uuid): call(Item)
+  tags(): call(Tags)
 }
 
 Item: type {
-  delta: Int
-  count: u32
-  ratio: f32
   data: Any
-  attrs: Map(String, Any)
-  took: Duration
-  note: String | Null
-  price: Decimal
-  tags: Set(String)
+  attrs: Object
+  kind: sparrow.Symbol
 }
 
-Mode: enum {
-  fast: Self
-  slow: Self
+Tags = List(String)
+
+f: sparrow.facet("acme.shop") {
+  annotation("acme.owner", "shop-team")
+  service(shop) {
+    get = method() {
+      annotation("acme.cost", 3)
+    }
+    tags = method()
+  }
+  Item = struct {
+    annotation("acme.table", "items")
+  }
+  sparse(Item)
+  symbol("acme.red")
 }
 `})
 	if res.Diags.HasErrors() {
 		t.Fatalf("%s", diags(res))
 	}
 	f := m.Facets[0]
-	if f.Name != "acme.shop" || f.Version != "2.1.0" || f.ID != 16 || f.Services[0].Name != "Shop" || f.Services[0].ID != 3 {
-		t.Errorf("facet: %s %s %d %+v", f.Name, f.Version, f.ID, f.Services[0])
-	}
-	if len(f.Retired) != 3 || !f.Def.IsRetired(schema.SpaceType, 65) || !f.Def.IsRetired(schema.SpaceMethod, 0) {
-		t.Errorf("retired: %+v", f.Retired)
-	}
-	find := sparrowMethod(t, m, "find")
-	if find.ID != 7 || find.Output.String() != "PageItem" {
-		t.Errorf("find: %d %s", find.ID, find.Output)
-	}
-	page := sparrowType(t, f, "PageItem")
-	if page.ID < 66 || page.ID == 100 || page.Node != nil || sparrowField(t, page, "items").Type.String() != "list<Item>" {
-		t.Errorf("a generic instance after the retired ids: %+v", page)
-	}
-	if get := sparrowMethod(t, m, "get"); get.InputType.Name != "ShopGetInput" {
-		t.Errorf("a name a type has: %s", get.InputType.Name)
-	}
-	if s := sparrowMethod(t, m, "stats"); s.Input.String() != "unit" || s.Output.String() != "map<string, int>" {
-		t.Errorf("stats: %s %s", s.Input, s.Output)
-	}
-	if p := sparrowMethod(t, m, "ping"); p.Notification || p.Output.String() != "unit" {
-		t.Error("a call without a result is answered")
-	}
-	if tc := sparrowMethod(t, m, "touched"); !tc.Notification || strings.Join(tc.FlagNames(), ",") != "notification" {
-		t.Errorf("a notification: %v", tc.FlagNames())
-	}
-	up := sparrowMethod(t, m, "update")
-	if in := up.InputType; in.Fields[0].Tag != 3 || in.Fields[1].Tag != 1 || in.Fields[1].Type.String() != "Mode" {
-		t.Errorf("tagged params: %+v", in.Fields)
-	}
-	patch := sparrowType(t, f, "PatchItem")
-	for _, x := range patch.Fields {
-		if !x.Optional {
-			t.Errorf("Patch's %s isn't optional", x.Name)
-		}
+	if f.Def == nil {
+		t.Fatalf("not built: %v", m.Diags)
 	}
 	item := sparrowType(t, f, "Item")
-	if item.ID != 100 || !item.Sparse {
-		t.Errorf("Item: %d %v", item.ID, item.Sparse)
-	}
-	for name, want := range map[string]string{"delta": "int", "count": "uint", "ratio": "float32", "data": "Value", "attrs": "map<string, Value>", "took": "int", "note": "optional<string>", "price": "string", "tags": "list<string>"} {
+	for name, want := range map[string]string{"data": "dynamic", "attrs": "map<string, dynamic>", "kind": "symbol"} {
 		if x := sparrowField(t, item, name); x.Type.String() != want {
 			t.Errorf("%s: %s, want %s", name, x.Type, want)
 		}
 	}
-	if sparrowField(t, item, "delta").Tag != 0 || sparrowField(t, item, "count").Tag != 2 {
-		t.Error("tags skip the reserved ones")
+	if !item.Sparse || f.Def.Type(item.ID).Flags == 0 {
+		t.Error("sparse")
 	}
-	mode := sparrowType(t, f, "Mode")
-	if mode.ID != 101 || mode.Values[0].ID != 70 || mode.Values[1].ID != 71 {
-		t.Errorf("Mode: %+v", mode)
+	if item.Annotations["acme.table"] != "items" || f.Def.Type(item.ID).Annotations["acme.table"] != "items" {
+		t.Errorf("a type's annotations: %v", item.Annotations)
 	}
-	// Value and VariantValue: two ids in a row, defined as the helper does.
-	v := sparrowType(t, f, "Value")
-	vv := f.Def.Type(v.ID + 1)
-	if vv == nil || vv.Name != "VariantValue" || f.Def.Type(v.ID).Kind != schema.KindUnion || len(f.Def.Type(v.ID).Fields) != 17 {
-		t.Fatalf("Value: %+v %+v", f.Def.Type(v.ID), vv)
+	if f.Def.Annotations["acme.owner"] != "shop-team" {
+		t.Errorf("the facet's annotations: %v", f.Def.Annotations)
 	}
-	want := rpc.SparrowValueTypes(v.ID)
-	if want[0].Fields[14].Type.ID != v.ID+1 || want[1].Fields[1].Type.ID != v.ID || want[0].Fields[13].Type.Kind != schema.RefMap {
-		t.Errorf("SparrowValueTypes: %+v", want)
+	get := sparrowMethod(t, m, "get")
+	if sparrowField(t, get.InputType, "id").Type.String() != "uuid" {
+		t.Error("Uuid is uuid")
 	}
-	// Without Any, neither is defined.
-	m2, _ := build(t, map[string]string{"index.heron": shead + "x: service {\n  a(s: String): call(String)\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n}\n"})
-	for _, x := range m2.Facets[0].Def.Types {
-		if x.Name == "Value" {
-			t.Error("Value without Any")
-		}
+	if me, _ := f.Def.Method(get.ID); me == nil || me.Annotations["acme.cost"] != uint64(3) {
+		t.Errorf("a method's annotations: %+v", me)
 	}
-	if m2.Facets[0].Name != "x" || m2.Facets[0].Version != rpc.DefaultSparrowVersion || sparrowMethod(t, m2, "a").ID != 0 {
-		t.Errorf("defaults: %+v", m2.Facets[0])
+	tags := sparrowType(t, f, "Tags")
+	if tags.Kind != schema.KindAlias || tags.Target.String() != "list<string>" || sparrowMethod(t, m, "tags").Output.String() != "Tags" {
+		t.Errorf("an alias: %+v", tags)
+	}
+	if len(f.Sigils) != 1 || f.Sigils[0].Name != "acme.red" || f.Sigils[0].Kind != schema.SigilSymbol || f.Sigils[0].ID != 64 {
+		t.Errorf("a symbol: %+v", f.Sigils)
 	}
 }
 
-// A facet holds the services of its blocks, and facets without an id take
-// the next free one from 16.
-func TestSparrowSharedFacet(t *testing.T) {
-	m, res := build(t, map[string]string{"index.heron": shead + `
-one: service {
-  a(): call(String)
-}
-
-two: service {
-  b(): call(String)
-}
-
-three: service {
-  c(): call(String)
-}
-
-a_facet: sparrow.facet("acme.a", version = "2.0.0") {
-  service(one) {
-    a = method()
-  }
-  service(two) {
-    b = method()
-  }
-}
-
-b_facet: sparrow.facet("acme.b", id = 16) {
-  service(three) {
-    c = method()
-  }
-}
-`})
-	if res.Diags.HasErrors() {
-		t.Fatalf("%s", diags(res))
-	}
-	if len(m.Facets) != 2 || m.Facets[0].Name != "acme.b" || m.Facets[1].Name != "acme.a" || m.Facets[1].ID != 17 {
-		t.Fatalf("facets: %+v", m.Facets)
-	}
-	a := m.Facets[1]
-	if a.Version != "2.0.0" {
-		t.Errorf("version: %s", a.Version)
-	}
-	if len(a.Services) != 2 || a.Services[1].ID != 1 || sparrowMethod(t, m, "b").ID != 1 {
-		t.Errorf("one facet, two services, methods numbered across it: %+v", a.Services)
-	}
-	s := m.SparrowSchema()
-	if s == nil || len(s.Facets) != 2 || s.Validate() != nil {
-		t.Fatalf("schema: %+v", s)
-	}
-}
-
-// What the checker reports about Sparrow bindings.
+// What the checker reports about Sparrow facets and interfaces.
 func TestSparrowDiagnostics(t *testing.T) {
+	svc := "x: service {\n  a(): call\n}\n"
 	for src, want := range map[string]string{
-		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"Acme_Parcels\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                                          "Acme_Parcels isn't a valid facet name",
-		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\", version = \"one\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                                  "one isn't a version",
-		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\", id = 3) {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                                             "3 can't be the id of facet x",
-		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"f\", id = 20) {\n  service(x) {\n    a = method()\n  }\n}\ng: sparrow.facet(\"g\", id = 20) {\n  service(x) {\n    a = method()\n  }\n}\n":              "facet g has id 20, which facet f already has",
-		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"f\") {\n  service(x) {\n    a = method()\n  }\n}\ng: sparrow.facet(\"f\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                "g is facet f, which f already is: a facet is declared once",
-		"x: service {\n  a(): call\n  b(): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method(1)\n    b = method(1)\n  }\n}\n":                                                                    "b has method id 1, which a already has in facet x",
-		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method(1)\n  }\n  retired(methods = [1])\n}\n":                                                                          "a has method id 1, which facet x retires",
-		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method(-1)\n  }\n}\n":                                                                                                   "-1 can't be the id of method a: ids can't be negative",
-		"x: service {\n  a(s: Stream(String), b: String): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                         "a streams from the client, so b has no place in its call",
-		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  tag(T.a, 0)\n}\nT: type {\n  a: String\n  b: String\n}\n":                                          "T tags some fields with tag(…) and not b",
-		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  tag(T.a, 0)\n  tag(T.b, 0)\n}\nT: type {\n  a: String\n  b: String\n}\n":                           "b has tag 0, which a already has in T",
-		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  tag(T.a, 2)\n  reserved(T, 2)\n}\nT: type {\n  a: String\n}\n":                                     "a has tag 2, which T reserves",
-		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  tag(T.a, -1)\n}\nT: type {\n  a: String\n}\n":                                                      "-1 can't tag a",
-		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  type_id(T, 12)\n}\nT: type {\n  a: String\n}\n":                                                    "12 can't be the TypeId of T",
-		"x: service {\n  a(t: T, u: U): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  type_id(T, 64)\n  type_id(U, 64)\n}\nT: type {\n  a: String\n}\nU: type {\n  b: String\n}\n": "U has TypeId 64, which T already has in facet x",
-		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  retired(types = [64])\n  type_id(T, 64)\n}\nT: type {\n  a: String\n}\n":                           "T has TypeId 64, which facet x retires",
-		"x: service {\n  a(t: P(String)): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  type_id(P, 70)\n}\nP(X: Any): type {\n  a: X\n}\n":                                         "P is generic",
-		"x: service {\n  a(e: E): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  sigil(E.A, 64)\n}\nE: enum {\n  A: Self\n  B: Self\n}\n":                                           "E gives some values a sigil(…) and not B",
-		"x: service {\n  a(e: E): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  sigil(E.A, 5)\n}\nE: enum {\n  A: Self\n}\n":                                                       "5 can't be the sigil of A",
-		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\", id = 9007199254740992) {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                              "9007199254740992 can't be the id of facet x: a Sparrow message holds no integer above 2^53 - 1",
-		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method(9007199254740992)\n  }\n}\n":                                                                                     "9007199254740992 can't be the id of method a: a Sparrow message holds no integer above 2^53 - 1",
-		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  tag(T.a, 9007199254740992)\n}\nT: type {\n  a: String\n}\n":                                        "9007199254740992 can't be the tag of a: a Sparrow message holds no integer above 2^53 - 1",
-		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  type_id(T, 9007199254740992)\n}\nT: type {\n  a: String\n}\n":                                      "9007199254740992 can't be the TypeId of T: a Sparrow message holds no integer above 2^53 - 1",
-		"x: service {\n  a(e: E): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  sigil(E.A, 9007199254740992)\n}\nE: enum {\n  A: Self\n}\n":                                        "9007199254740992 can't be the sigil of A: a Sparrow message holds no integer above 2^53 - 1",
-		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  retired(types = [9007199254740992])\n}\n":                                                              "9007199254740992 can't be the retired id of facet x: a Sparrow message holds no integer above 2^53 - 1",
-		"x: service {\n  a(t: String | Int): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                                      "has no Sparrow form: a union expression other than T | Null",
-		"x: service {\n  @throws(E)\n  a(): call(String)\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  code(E, not_found)\n  sigil(E, 70)\n}\nE: error(500) {}\n":                       "E has a core code, code(not_found), and a sigil of its own",
+		svc + "f: sparrow.facet(\"Acme_Parcels\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                                                         "Acme_Parcels isn't a valid facet name",
+		svc + "f: sparrow.facet(\"x\", version = \"one\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                                                 "one isn't a version",
+		svc + "f: sparrow.facet(\"f\") {\n  service(x) {\n    a = method()\n  }\n}\ng: sparrow.facet(\"f\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                               "g is facet f, which f already is: a facet is declared once",
+		svc + "f: sparrow.facet(\"x\") {\n  service(x) {\n    a = method(1)\n  }\n}\n":                                                                                                                   "has an id, which only a sparrow.interface writes: facet x gives its ids in the order written",
+		svc + "f: sparrow.interface(\"x\") {\n  service(x, id = 0) {\n    a = method()\n  }\n}\n":                                                                                                        "method a has no id: an interface writes every id, as a = method(0)",
+		svc + "f: sparrow.interface(\"x\") {\n  service(x) {\n    a = method(0)\n  }\n}\n":                                                                                                               "service X has no id: an interface writes every id, as service(x, id = 0)",
+		svc + "f: sparrow.interface(\"x\") {\n  service(x, id = 0) {\n    a = method(-1)\n  }\n}\n":                                                                                                      "-1 can't be the id of",
+		svc + "f: sparrow.interface(\"x\") {\n  service(x, id = 0) {\n    a = method(9007199254740992)\n  }\n}\n":                                                                                        "a Sparrow message holds no integer above 2^53 - 1",
+		"x: service {\n  a(t: T): call\n}\nT: type {\n  b: String\n}\nf: sparrow.interface(\"x\") {\n  service(x, id = 0) {\n    a = method(0)\n  }\n}\n":                                                "interface x reaches T, which has no id: write T = struct(N) in its body",
+		"x: service {\n  a(s: Stream(String), b: String): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                "a streams from the client, so b has no place in its call",
+		svc + "f: sparrow.facet(\"x\") {\n  service(x) {\n    a = method<unwrap>()\n  }\n}\n":                                                                                                            "a takes no parameters, so its input is unit and there's nothing to unwrap",
+		"x: service {\n  a(p: String, q: String): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method<unwrap>()\n  }\n}\n":                                                                "a takes 2 parameters, so unwrap has no single parameter",
+		"x: service {\n  a(p: String): call(String)\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method<byte_stream>()\n  }\n}\n":                                                              "a is a byte_stream method, but neither its one parameter nor its result is Bytes",
+		"x: service {\n  a(t: String | Int): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                             "has no Sparrow form: a union expression other than T | Null",
+		"x: service {\n  @throws(E)\n  a(): call(String)\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  code(E, not_found)\n  sigil(E)\n}\nE: error(500) {}\n":                  "E has a core code, code(not_found), and a sigil of its own",
+		"x: service {\n  @throws(E)\n  a(): call(String)\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  code(E, protocol_error)\n}\nE: error(500) {}\n":                         "an error is answered with a code from cancelled to unauthenticated",
+		"x: service {\n  @throws(E)\n  a(): call(String)\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  code(E, aborted, details = nope)\n}\nE: error(409) {\n  b: String\n}\n": "E has no member nope to send as its details",
+		"x: service {\n  a(t: T): call\n}\nT: type {\n  b: String\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  T = struct {\n    removed(b: String, after = b)\n  }\n}\n":     "T still has b",
+		"x: service {\n  a(t: T): call\n}\nT: type {\n  b: String\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  T = struct {\n    removed(c: String, after = z)\n  }\n}\n":     "T has no member z to keep removed(c) after",
+		"x: service {\n  a(t: T): call\n}\nT: type {\n  b: String\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  removed(Gone)\n}\n":                                            "has no type or sigil Gone",
 	} {
 		_, res := build(t, map[string]string{"index.heron": shead + src})
 		if got := diags(res); !strings.Contains(got, want) {
-			t.Errorf("%q: got %q, want %q", src, got, want)
+			t.Errorf("%q:\ngot  %q\nwant %q", src, got, want)
 		}
 	}
 }
 
-// What the linter reports: ids left to the order types and ops are
-// reached in when others of the facet are written.
-func TestSparrowIDLints(t *testing.T) {
-	m, res := build(t, map[string]string{"index.heron": shead + `
-x: service {
-  a(t: T): call(U)
-  b(): call(String)
+// writeTree writes files to a folder and checks its index.heron.
+func writeTree(t *testing.T, dir string, files map[string]string) (*rpc.Model, *check.Result) {
+	t.Helper()
+	for name, src := range files {
+		p := filepath.Join(dir, name)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, _ := resolve.Canonical(filepath.Join(dir, "index.heron"))
+	res := check.NewSession().Check(id)
+	return rpc.Build(res.Tree, res.Checker), res
 }
 
-f: sparrow.facet("x") {
-  service(x) {
-    a = method(5)
-    b = method()
-  }
-  type_id(T, 64)
-}
-
-T: type { a: String }
-
-U: type { b: String }
-`})
+// sparrow.lock records the released facets, and the checker compares each
+// facet with its entry: a field dropped without a tombstone and methods
+// reordered are reported; the tombstone and a new version are not.
+func TestSparrowRelease(t *testing.T) {
+	dir := t.TempDir()
+	m, res := writeTree(t, dir, map[string]string{"index.heron": notesSrc})
+	if res.Diags.HasErrors() {
+		t.Fatalf("%s", diags(res))
+	}
+	lock, err := m.SparrowLockFor()
+	if err != nil || lock == nil {
+		t.Fatalf("lock: %v", err)
+	}
+	for _, want := range []string{`"//": "Written by heron generate sparrow`, `"name": "acme.notes"`, `"version": "1.0.0"`, `"hash": "` + m.Facets[0].HashHex() + `"`} {
+		if !strings.Contains(string(lock), want) {
+			t.Errorf("missing %s in\n%s", want, lock)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, rpc.SparrowLockFile), lock, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	same, _ := writeTree(t, dir, nil)
+	if len(same.Lints) != 0 || same.Facets[0].Released == nil {
+		t.Errorf("the released version itself: %v", same.Lints)
+	}
+	// Draft loses body; watch_note moves after delete_note.
+	changed := strings.Replace(notesSrc, "  title: String\n  body?: String\n", "  title: String\n", 1)
+	changed = strings.Replace(changed, "    watch_note      = method<shared>()\n", "", 1)
+	changed = strings.Replace(changed, "    delete_note     = method()\n", "    delete_note     = method()\n    watch_note      = method<shared>()\n", 1)
+	m2, res := writeTree(t, dir, map[string]string{"index.heron": changed})
 	if res.Diags.HasErrors() {
 		t.Fatalf("%s", diags(res))
 	}
 	var got []string
-	for _, f := range m.Lints {
-		got = append(got, f.Message)
+	for _, l := range m2.Lints {
+		if l.Lint == "sparrow-release" {
+			got = append(got, l.Message)
+		}
 	}
 	all := strings.Join(got, "\n")
 	for _, want := range []string{
-		"U has no type_id(…) while other types of facet x do: its TypeId, 65,",
-		"b has no id in its method(…) while other methods of facet x do: its method id, 0,",
+		"Draft lost body, a field of the released 1.0.0, without a tombstone, so the fields after it would move: keep its slot with removed(body: …, after = title) in Draft = struct { … }",
+		"the method order of Notes changed against the released 1.0.0, so method ids would shift: watchNote was method 3 and is 6 now",
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("missing %q in\n%s", want, all)
 		}
 	}
-	if len(got) != 2 {
-		t.Errorf("an input struct isn't reported:\n%s", all)
+	// A tombstone keeps the slot; a new version is a new release.
+	kept := strings.Replace(changed, "  Note = struct {", "  Draft = struct {\n    removed(body?: String, after = title)\n  }\n\n  Note = struct {", 1)
+	m3, _ := writeTree(t, dir, map[string]string{"index.heron": kept})
+	for _, l := range m3.Lints {
+		if strings.Contains(l.Message, "Draft lost body") {
+			t.Errorf("the tombstone: %s", l.Message)
+		}
+	}
+	bumped := strings.Replace(changed, `version = "1.0.0"`, `version = "2.0.0"`, 1)
+	m4, _ := writeTree(t, dir, map[string]string{"index.heron": bumped})
+	if len(m4.Lints) != 0 {
+		t.Errorf("a new version: %v", m4.Lints)
+	}
+	l4, _ := m4.SparrowLockFor()
+	if !strings.Contains(string(l4), `"version": "2.0.0"`) {
+		t.Errorf("the lock takes the new version:\n%s", l4)
 	}
 }
 
 // The generated files: each facet's canonical CBOR, which decodes to the
-// facet and hashes to its hash, a JSON rendering, and the schema.
+// facet and hashes to its hash, its readable form, each interface, and the
+// schema.
 func TestSparrowFiles(t *testing.T) {
-	m, _ := parcels(t)
+	src, err := os.ReadFile(filepath.Join("testdata", "hub_admin", "index.heron"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := build(t, map[string]string{"index.heron": string(src)})
 	files, err := m.SparrowFiles()
 	if err != nil {
 		t.Fatal(err)
@@ -427,17 +549,24 @@ func TestSparrowFiles(t *testing.T) {
 		byPath[f.Path] = f.Content
 		paths = append(paths, f.Path)
 	}
-	if strings.Join(paths, ",") != "acme.parcels.sparrow,acme.parcels.json,schema.sparrow,schema.json" {
+	if strings.Join(paths, ",") != "sparrow.hub.admin.interface.sparrow,sparrow.hub.admin.interface.json,sparrow.hub.admin.sparrow,sparrow.hub.admin.json,schema.sparrow,schema.json" {
 		t.Fatalf("files: %v", paths)
 	}
-	f, err := schema.DecodeFacet(byPath["acme.parcels.sparrow"])
+	in, err := schema.DecodeInterface(byPath["sparrow.hub.admin.interface.sparrow"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := in.Hash(); !bytes.Equal(h, m.Interfaces[0].Hash) {
+		t.Error("the interface file doesn't hash to the interface's hash")
+	}
+	f, err := schema.DecodeFacet(byPath["sparrow.hub.admin.sparrow"])
 	if err != nil {
 		t.Fatal(err)
 	}
 	if h, _ := f.Hash(); !bytes.Equal(h, m.Facets[0].Hash) {
 		t.Error("the file doesn't hash to the facet's hash")
 	}
-	if canon, _ := f.CanonicalBytes(); !bytes.Equal(canon, byPath["acme.parcels.sparrow"]) {
+	if canon, _ := f.CanonicalBytes(); !bytes.Equal(canon, byPath["sparrow.hub.admin.sparrow"]) {
 		t.Error("the file isn't canonical")
 	}
 	s, err := schema.DecodeSchema(byPath["schema.sparrow"])
@@ -445,13 +574,54 @@ func TestSparrowFiles(t *testing.T) {
 		t.Fatalf("schema: %v", err)
 	}
 	sh, _ := s.Hash()
-	j := string(byPath["acme.parcels.json"])
-	for _, want := range []string{`"name": "acme.parcels"`, `"hash": "` + m.Facets[0].HashHex() + `"`, `"name": "getParcel"`, `"output": "stream<ParcelEvent>"`, `"kind": "error"`, `"type": "map<string, string>"`} {
+	j := string(byPath["sparrow.hub.admin.json"])
+	for _, want := range []string{`"name": "sparrow.hub.admin"`, `"hash": "` + m.Facets[0].HashHex() + `"`, `"name": "setSecret"`, `"output": "stream<Event>"`, `"kind": "alias"`} {
 		if !strings.Contains(j, want) {
 			t.Errorf("missing %s in\n%s", want, j)
 		}
 	}
 	if !strings.Contains(string(byPath["schema.json"]), hex.EncodeToString(sh)) {
 		t.Error("schema.json lacks the schema hash")
+	}
+}
+
+// codeEnum reads a constant enum's values, name to number, from a tree or
+// from the package of it named pkg.
+func codeEnum(tr *resolve.Tree, pkg, name string) map[string]uint64 {
+	for _, p := range tr.Imports {
+		if p.Name == pkg {
+			tr = p.Tree
+		}
+	}
+	out := map[string]uint64{}
+	tr.Walk(func(n *resolve.Node) {
+		if n.Name != name || len(out) > 0 {
+			return
+		}
+		for _, c := range n.Children {
+			if c.Value == nil {
+				continue
+			}
+			var v uint64
+			if err := json.Unmarshal([]byte(c.Value.Syntax().Text()), &v); err == nil {
+				out[c.Name] = v
+			}
+		}
+	})
+	return out
+}
+
+// std/sparrow keeps its own copy of the core status codes, which must be
+// the table sparrowschema carries.
+func TestSparrowCodes(t *testing.T) {
+	_, res := build(t, map[string]string{"index.heron": shead})
+	got := codeEnum(res.Tree, "std/sparrow", "Code")
+	if len(got) != len(schema.StatusCodes) {
+		t.Fatalf("std/sparrow has %d codes, sparrowschema %d", len(got), len(schema.StatusCodes))
+	}
+	for _, c := range schema.StatusCodes {
+		if v, ok := got[c.Name]; !ok || v != c.Code {
+			t.Errorf("%s: std/sparrow has %d (%v), the table %d", c.Name, v, ok, c.Code)
+		}
 	}
 }

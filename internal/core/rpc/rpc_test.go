@@ -540,7 +540,7 @@ x_rpc: jsonrpc.binding<all_calls>(x) {
 }
 
 x_sparrow: sparrow.facet("a") {
-  service(x, id = 1) {
+  service(x) {
     a = method()
   }
 }

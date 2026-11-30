@@ -3,6 +3,7 @@ package lint
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/aiviarium/heron/internal/core/ast"
@@ -30,7 +31,10 @@ import (
 //     <api>_grpc, <api>_rpc, <api>_ws, and a facet per Sparrow facet,
 //     <api>_sparrow. Annotations on types, members and errors, such as
 //     @field(1) or @proto.status(NOT_FOUND), become statements of the first
-//     binding of their transport, as field(Parcel.id, 1).
+//     binding of their transport, as field(Parcel.id, 1). A facet writes
+//     no ids: its entries follow the method ids v1 gave, and v1's tags,
+//     TypeIds, reserved and retired ids and enum values' sigils go, since
+//     a v2 facet takes them in the order written.
 //
 // An annotation the fix can't move, such as one whose transport has no
 // binding in the tree, stays, and the checker names the binding kind that
@@ -487,21 +491,17 @@ func (mg *migration) addBinding(transport string, api *resolve.Node, text string
 }
 
 type facetMig struct {
-	name, version, id string
-	api               *resolve.Node
-	node              string
-	services          []string
-	retired           []string
-	servers           []string
+	name, version string
+	api           *resolve.Node
+	node          string
+	services      []string
+	servers       []string
 }
 
 func (f *facetMig) text() string {
 	args := []string{f.name}
 	if f.version != "" {
 		args = append(args, "version = "+f.version)
-	}
-	if f.id != "" {
-		args = append(args, "id = "+f.id)
 	}
 	var b strings.Builder
 	b.WriteString(f.node + ": sparrow.facet(" + joinArgs(args) + ") {\n")
@@ -516,9 +516,6 @@ func (f *facetMig) text() string {
 			b.WriteString("\n")
 		}
 		b.WriteString(s)
-	}
-	for _, r := range f.retired {
-		b.WriteString("  retired(" + r + ")\n")
 	}
 	b.WriteString("}\n")
 	return b.String()
@@ -741,36 +738,30 @@ func (mg *migration) api(api *resolve.Node, facets map[string]*facetMig, order *
 		if v := sa.arg(-1, "version"); v != "" {
 			fm.version = v
 		}
-		if v := sa.arg(-1, "facet_id"); v != "" {
-			fm.id = v
-		}
-		if r := findAnn(aas, "sparrow", "retired"); r != nil {
-			var rargs []string
-			for _, k := range []string{"types", "services", "methods", "sigils"} {
-				if v := r.arg(-1, k); v != "" {
-					rargs = append(rargs, k+" = "+v)
-				}
-			}
-			fm.retired = append(fm.retired, joinArgs(rargs))
-		}
+		// A v2 facet writes no ids: its methods take them in the order
+		// written, so the entries follow the ids v1 gave, and the facet id,
+		// retired ids and tags are left to the order.
 		sargs := []string{api.Name}
 		if v := sa.arg(-1, "service"); v != "" {
 			sargs = append(sargs, "name = "+v)
 		}
-		if v := sa.arg(-1, "id"); v != "" {
-			sargs = append(sargs, "id = "+v)
-		}
 		var b strings.Builder
 		b.WriteString("  " + call("service", sargs) + " {\n")
+		type entry struct {
+			id   int
+			line string
+		}
+		var entries []entry
 		for _, oi := range infos {
 			kind := "method"
 			if oi.kind == "notification" {
 				kind = "notification"
 			}
 			var eargs, flags []string
+			id := len(entries) + 1<<20
 			if a := findAnn(oi.anns, "sparrow", "sparrow"); a != nil {
-				if v := a.arg(-1, "id"); v != "" {
-					eargs = append(eargs, v)
+				if v, err := strconv.Atoi(a.arg(-1, "id")); err == nil {
+					id = v
 				}
 				if v := a.arg(-1, "method"); v != "" {
 					eargs = append(eargs, "name = "+v)
@@ -781,18 +772,15 @@ func (mg *migration) api(api *resolve.Node, facets map[string]*facetMig, order *
 					}
 				}
 			}
-			for _, p := range oi.params {
-				for _, x := range p.anns {
-					if x.pkg == "sparrow" && x.name == "tag" {
-						eargs = append(eargs, p.name+" = "+call("tag", x.pos))
-					}
-				}
-			}
 			k := kind
 			if len(flags) > 0 {
 				k += "<" + strings.Join(flags, ", ") + ">"
 			}
-			b.WriteString("    " + oi.op.Name + " = " + call(k, eargs) + "\n")
+			entries = append(entries, entry{id, "    " + oi.op.Name + " = " + call(k, eargs) + "\n"})
+		}
+		sort.SliceStable(entries, func(i, j int) bool { return entries[i].id < entries[j].id })
+		for _, e := range entries {
+			b.WriteString(e.line)
 		}
 		b.WriteString("  }\n")
 		fm.services = append(fm.services, b.String())
@@ -844,16 +832,17 @@ func (mg *migration) typeAnn(n *resolve.Node, a *mAnn) {
 		stmt, transport = call("code", []string{path, a.arg(0, "code")}), "proto"
 	case a.pkg == "jsonrpc" && a.name == "code":
 		stmt, transport = call("code", []string{path, a.arg(0, "code")}), "jsonrpc"
-	case a.pkg == "sparrow" && a.name == "tag":
-		stmt, transport = call("tag", []string{path, a.arg(0, "n")}), "sparrow"
-	case a.pkg == "sparrow" && a.name == "id":
-		stmt, transport = call("type_id", []string{path, a.arg(0, "n")}), "sparrow"
+	case a.pkg == "sparrow" && (a.name == "tag" || a.name == "id" || a.name == "reserved"):
+		// Tags and TypeIds follow the order written in a v2 facet.
+		transport = "sparrow"
 	case a.pkg == "sparrow" && a.name == "sigil":
-		stmt, transport = call("sigil", []string{path, a.arg(0, "n")}), "sparrow"
+		// An enum value's sigil follows its order; an error's is its own.
+		if !strings.Contains(path, ".") {
+			stmt = call("sigil", []string{path})
+		}
+		transport = "sparrow"
 	case a.pkg == "sparrow" && a.name == "sparse":
 		stmt, transport = call("sparse", []string{path}), "sparrow"
-	case a.pkg == "sparrow" && a.name == "reserved":
-		stmt, transport = call("reserved", append([]string{path}, a.pos...)), "sparrow"
 	case a.pkg == "sparrow" && a.name == "status":
 		stmt, transport = call("code", []string{path, a.arg(0, "code")}), "sparrow"
 	default:
@@ -864,6 +853,8 @@ func (mg *migration) typeAnn(n *resolve.Node, a *mAnn) {
 		mg.left = append(mg.left, a)
 		return
 	}
-	mg.stmts[transport] = append(mg.stmts[transport], stmt)
+	if stmt != "" {
+		mg.stmts[transport] = append(mg.stmts[transport], stmt)
+	}
 	mg.remove(a)
 }

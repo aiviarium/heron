@@ -616,8 +616,8 @@ type Finding struct {
 	Node    *resolve.Node
 	Site    resolve.Site
 	Message string
-	// Lint is the lint that reports it: "" for rpc-code, sparrow-id for a
-	// Sparrow id left to the order things are reached in.
+	// Lint is the lint that reports it: "" for rpc-code, sparrow-release
+	// for a Sparrow facet that moves an id its released version gives.
 	Lint string
 }
 

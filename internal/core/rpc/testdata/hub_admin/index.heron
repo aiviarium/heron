@@ -1,0 +1,191 @@
+import("std/types@2", "std/sparrow@2")
+
+/// The interface through which a controller configures any hub.
+admin: service {
+  /// The applied revision and document, and its state.
+  get(): call(Snapshot)
+
+  /// Validates without changing anything; an empty list means valid.
+  @throws(StaleBase)
+  validate(request: ValidateRequest): call(Problems)
+
+  /// Validates and applies, and returns the new revision.
+  @throws(StaleBase, CommitPending, InvalidConfig)
+  commit(request: CommitRequest): call(u64)
+
+  @throws(NotCurrent)
+  confirm(revision: u64): call
+
+  /// Rolls a pending revision back at once and returns the new revision.
+  @throws(NotCurrent)
+  rollback(revision: u64): call(u64)
+
+  @throws(SecretExists, BadSecretName)
+  set_secret(secret: Secret): call
+
+  @throws(SecretInUse)
+  delete_secret(name: String): call
+
+  /// Secret names only; no call ever returns a secret's value.
+  list_secrets(): call(Names)
+
+  /// The hub's state: a snapshot, then every change in order.
+  watch(): call(Stream(Event))
+}
+
+Config: type {
+  nodes: Map(String, NodeConfig)
+  /// Interface hash to preferred facet.
+  defaults?: Map(Bytes, String)
+  extensions?: Map(String, Bytes)
+}
+
+NodeConfig: type {
+  link: Link
+  /// The node is another hub.
+  peer?: Bool
+  enabled?: Bool
+  extensions?: Map(String, Bytes)
+}
+
+Link: union {
+  dial: Dial
+  credential: String
+}
+
+Dial: type {
+  url: String
+  /// SHA-256 of the node's SubjectPublicKeyInfo.
+  pin: Bytes
+  credential: String
+}
+
+Snapshot: type {
+  revision: u64
+  config: Config
+  state: RevisionState
+  confirm_in_ms?: u64
+}
+
+CommitRequest: type {
+  base: u64
+  config: Config
+  confirm_within_ms: u64
+}
+
+ValidateRequest: type {
+  base: u64
+  config: Config
+}
+
+Problem: type {
+  /// Keys from the document root to the problem.
+  path: List(String)
+  message: String
+}
+
+Problems = List(Problem)
+
+Secret: type {
+  name: String
+  value: Bytes
+}
+
+Names = List(String)
+
+Event: union {
+  snapshot: Snapshot
+  revision: RevisionEvent
+  node: NodeEvent
+}
+
+RevisionEvent: type {
+  revision: u64
+  state: RevisionState
+  confirm_in_ms?: u64
+}
+
+RevisionState: enum("pending", "confirmed", "rolled_back")
+
+NodeEvent: type {
+  node: String
+  revision: u64
+  state: NodeState
+  message?: String
+}
+
+NodeState: enum("connected", "offline", "disabled", "removed")
+
+StaleBase: error(409) {
+  title = "The commit's base isn't the current revision."
+}
+
+CommitPending: error(409) {
+  title = "Another commit is waiting to be confirmed."
+}
+
+InvalidConfig: error(412) {
+  title = "The document isn't valid."
+  problems: Problems
+}
+
+NotCurrent: error(404) {
+  title = "That revision is no longer current."
+}
+
+SecretExists: error(409, id = "secret_exists") {
+  title = "A secret with this name is already stored."
+}
+
+BadSecretName: error(400) {
+  title = "Secret names follow the node-id grammar."
+}
+
+SecretInUse: error(412) {
+  title = "The applied or pending document still refers to this secret."
+}
+
+hub_admin_v1: sparrow.interface("sparrow.hub.admin", version = "1.0.0", case = camel) {
+  service(admin, id = 0, name = "Admin") {
+    get           = method<idempotent>(0)
+    validate      = method<idempotent, unwrap>(1)
+    commit        = method<unwrap>(2)
+    confirm       = method<idempotent, unwrap>(3)
+    rollback      = method<unwrap>(4)
+    set_secret    = method<unwrap>(5)
+    delete_secret = method<idempotent, unwrap>(6)
+    list_secrets  = method<idempotent>(7)
+    watch         = method(8)
+  }
+
+  Config          = struct(64)
+  NodeConfig      = struct(65)
+  Link            = union(66)
+  Dial            = struct(67)
+  Snapshot        = struct(68)
+  CommitRequest   = struct(69)
+  ValidateRequest = struct(70)
+  Problem         = struct(71)
+  Problems        = alias(72)
+  Secret          = struct(73)
+  Names           = alias(74)
+  Event           = union(75)
+  RevisionEvent   = struct(76)
+  RevisionState   = enum(77, sigils = [64, 65, 66])
+  NodeEvent       = struct(78)
+  NodeState       = enum(79, sigils = [67, 68, 69, 70])
+
+  // Core codes only: no error adds a type or a sigil, so the interface
+  // stays exactly types 64 to 79.
+  code(StaleBase, aborted)
+  code(CommitPending, aborted)
+  code(InvalidConfig, failed_precondition, details = problems)
+  code(NotCurrent, not_found)
+  code(SecretExists, already_exists)
+  code(BadSecretName, invalid_argument)
+  code(SecretInUse, failed_precondition)
+}
+
+hub_admin: sparrow.facet("sparrow.hub.admin", version = "1.0.0", implements = hub_admin_v1) {
+  method_annotation("sparrow.level", "manage")
+}

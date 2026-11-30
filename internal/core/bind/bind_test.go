@@ -56,9 +56,10 @@ func TestParcelsBindings(t *testing.T) {
 		". reserved Parcel 4",
 		". code InvalidAddress INVALID_ARGUMENT",
 		"parcels_sparrow sparrow sparrow.service",
-		"get_parcel method 0 [idempotent]",
-		". sigil InvalidAddress 80",
-		". tag destination 4",
+		"get_parcel method  [idempotent]",
+		"watch_parcel method  [shared]",
+		". gateway  /sparrow/call",
+		". sigil InvalidAddress ",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)

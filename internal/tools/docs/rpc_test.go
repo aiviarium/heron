@@ -160,7 +160,7 @@ func TestSparrowBinding(t *testing.T) {
 		`<span class="fnum" title="Tag">1</span> <code class="fname">tenant</code> <code class="t"><span class="tk-type">string</span></code> <span class="mark">optional</span>`,
 		`<code class="status err" title="Core code">not_found</code> <code class="status-code">5</code>`,
 	)
-	mustHave(t, "create_label", f["parcels.create_label.html"], `<code class="status err" title="Sigil">InvalidAddress</code> <code class="status-code">80</code>`)
+	mustHave(t, "create_label", f["parcels.create_label.html"], `<code class="status err" title="Sigil">InvalidAddress</code> <code class="status-code">68</code>`)
 	nav := f["parcels.navigate.html"]
 	mustHave(t, "navigate", nav, `<span class="tk-kw">stream</span> <a href="#parcels.navigate.sparrow.input"`, `<code>input_end</code> <code>output_end</code>`)
 	api := f["parcels.html"]
@@ -195,7 +195,7 @@ func TestSparrowExamples(t *testing.T) {
 		`import { connectWebSocket } from "@aiviarium/sparrow/websocket";`,
 		`await Session.connect(await connectWebSocket("wss://parcels.example.com"))`,
 		`await session.call("acme.parcels", "Parcels.getParcel", {`, `"variant": "locker"`,
-		`"status": "not_found"`, `"type": 69`,
+		`"status": "not_found"`, `"type": 75`,
 	)
 	mustNotHave(t, "get_parcel", get, "Try it")
 	mustHave(t, "watch_parcel", aside("parcels.watch_parcel.html"), `for await (const item of session.stream("acme.parcels", "Parcels.watchParcel", {`, "Server to client")

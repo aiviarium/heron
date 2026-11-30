@@ -367,10 +367,10 @@ func (m *Model) SparrowLockFor() ([]byte, error) {
 // releaseLints compares a facet with its released version: a field the
 // released version has that the facet dropped without a tombstone, a
 // method of it that moved or was dropped without removed(…), and a type
-// or sigil whose id changed.
+// or sigil whose id changed. A new major version may break all of that.
 func (m *Model) releaseLints(f *SparrowFacet) {
 	rel := f.Released
-	if rel == nil || f.Def == nil {
+	if rel == nil || f.Def == nil || schema.Major(rel.Version) != schema.Major(f.Version) {
 		return
 	}
 	cur := f.readable()

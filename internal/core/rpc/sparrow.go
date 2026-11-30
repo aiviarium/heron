@@ -505,6 +505,13 @@ func (m *Model) buildSparrow(fn *bind.Facet, iface bool) *SparrowFacet {
 // sparrowStmts reads a facet's statements.
 func (m *Model) sparrowStmts(f *SparrowFacet, ss []*bind.Stmt) {
 	for _, s := range ss {
+		// A name with an entry, as sparse(Item) beside Item = struct {…},
+		// finds the entry first; the statement means the type.
+		if t := s.Target; t != nil && t.Parent == f.node && t.Shape == resolve.ShapeSet {
+			if fd, ok := m.r.c.Field(f.node, t.Name); ok && fd.Entry && fd.Decl != nil {
+				s.Target = fd.Decl
+			}
+		}
 		switch s.Kind {
 		case "server":
 			if u := s.Args.String(0, "url"); u != "" {

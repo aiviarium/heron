@@ -28,7 +28,7 @@ func Register(r *registry.Registry) {
 		{Name: "redundant-code", Summary: "an override of an error's code that sets the code its status derives", Run: wrap(redundantCodes)},
 		{Name: "contract-migration", Summary: "std/types@1's api and op, and the annotations that bound them to transports, with a fix that moves them to service, call and binding kinds", Run: wrap(contractMigration)},
 		{Name: "macro-as-fragment", Summary: "a macro whose template inserts only whole arguments, which a fragment says as tree", Run: wrap(macroAsFragment)},
-		{Name: "sparrow-id", Summary: "a Sparrow TypeId or method id left to the order it's reached in, while others of its facet are written", Run: wrap(sparrowIDs)},
+		{Name: "sparrow-release", Summary: "a Sparrow facet that moves ids its released version in sparrow.lock gives: a field dropped without a tombstone, methods reordered", Run: wrap(sparrowRelease)},
 	} {
 		r.MustAddLint(l)
 	}
@@ -173,12 +173,12 @@ func lineEnd(src string, end int) int {
 	return end
 }
 
-// sparrowIDs reports the TypeIds and method ids of a Sparrow facet left to
-// the order they're reached in while others of the facet are written, as
-// a new type or op reached earlier would shift them.
-func sparrowIDs(in *Input) {
+// sparrowRelease reports a Sparrow facet that moves an id its released
+// version, recorded in sparrow.lock, gives, as the facet's ids follow the
+// order written.
+func sparrowRelease(in *Input) {
 	for _, f := range rpc.Build(in.Tree, in.Checker).Lints {
-		if f.Lint == "sparrow-id" {
+		if f.Lint == "sparrow-release" {
 			in.Report(f.Node, f.Site, diag.Warning, f.Message)
 		}
 	}
