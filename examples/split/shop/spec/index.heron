@@ -21,6 +21,8 @@ shop: package(version = "1.2.0", sealed = true) {
 
   returns: section {
     | How a shopper sends an order back.
+    |
+    | <rule id="refund_paid" refs="shopper"><must>get the order's [total](#checkout.total) back once the return arrives</must></rule>
 
     return_window: rule(shopper) {
       may {{ return an order within 30 days of its delivery }}
