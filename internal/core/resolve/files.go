@@ -1,7 +1,6 @@
 package resolve
 
 import (
-	"strconv"
 	"crypto/sha256"
 	"errors"
 	"io/fs"
@@ -9,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/aiviarium/heron/internal/core/syntax"

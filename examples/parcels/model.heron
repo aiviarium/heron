@@ -1,29 +1,18 @@
-// The parcels service's types and errors. Parcel numbers its fields for
-// protobuf and tags them for Sparrow, so they stay put when it grows; the
-// others are numbered and tagged in the order their fields are written, and
-// every type takes its Sparrow TypeId in the order the facet reaches it.
+// The parcels service's types and errors. The bindings in index.heron
+// number Parcel's fields for protobuf and tag them for Sparrow, so they stay
+// put when it grows; the others are numbered and tagged in the order their
+// fields are written, and every type takes its Sparrow TypeId in the order
+// the facet reaches it.
 
 /// A parcel as the network tracks it.
-@proto.reserved(4)
-@sparrow.reserved(3)
 Parcel: type {
-  @field(1)
-  @tag(0)
   id: String
-  @field(2)
-  @tag(1)
   status: ParcelStatus
   /// What the parcel weighs, as the depot's scale read it.
-  @field(3)
-  @tag(2)
   weight_grams: Int(bits = 32)
   /// Where the parcel goes; left out until it's addressed.
-  @field(5)
-  @tag(4)
   destination?: Destination
   /// Handling notes printed on the label, such as fragile.
-  @field(6)
-  @tag(5)
   labels: Map(String, String) = {}
 }
 
@@ -100,18 +89,14 @@ ParcelNotFound: error(404) {
   id: String = ""
 }
 
-@proto.status(INVALID_ARGUMENT)
-@jsonrpc.code(-32010)
-// Sparrow answers it with a sigil of its own rather than invalid_argument,
-// so a client tells it from any other bad input.
-@sigil(80)
+// Its codes on gRPC and JSON-RPC, and its Sparrow sigil, are set by the
+// bindings.
 InvalidAddress: error(422) {
   title = "The address can't be delivered to: {field} is wrong."
   /// The field of the address that's wrong.
   field: String = ""
 }
 
-@jsonrpc.code(-32011)
 RouteUnavailable: error(503) {
   title = "No route can be planned right now; retry shortly."
 }

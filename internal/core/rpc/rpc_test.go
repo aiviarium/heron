@@ -1,6 +1,7 @@
 package rpc_test
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -181,20 +182,29 @@ func TestMessages(t *testing.T) {
 	}
 }
 
-const head = "import(\"std/types@1\", \"std/proto@1\")\n"
+const head = "import(\"std/types@2\", \"std/proto@2\")\n"
 
 // More of the projection: generic instances, the well-known types, the
 // integer encodings, a message name a type already has, and the service
 // and method names authors set.
 func TestProjectionRules(t *testing.T) {
 	m, res := build(t, map[string]string{"index.heron": head + `
-@proto("acme.shop.v1", service = "Shop")
-shop: api {
-  @proto(method = "Find")
-  list(cursor?: String): op(Page(Item))
-  get(id: String, @metadata("x-key") key: Bytes): op(GetRequest)
-  stats(): op(Map(String, Int))
-  ping(): op
+shop: service {
+  list(cursor?: String): call(Page(Item))
+  get(id: String, key: Bytes): call(GetRequest)
+  stats(): call(Map(String, Int))
+  ping(): call
+}
+
+shop_grpc: proto.service<all_calls>(shop, "acme.shop.v1", name = "Shop") {
+  list = method("Find")
+  get = method(key = metadata("x-key"))
+  field<sint>(Item.delta, 1)
+  field<fixed>(Item.count, 2)
+  field(Item.data, 3)
+  field(Item.attrs, 4)
+  field(Item.took, 5)
+  field(Item.note, 6)
 }
 
 GetRequest: type { id: String }
@@ -205,17 +215,11 @@ Page(T: Any): type {
 }
 
 Item: type {
-  @field<sint>(1)
   delta: Int
-  @field<fixed>(2)
   count: u32
-  @field(3)
   data: Any
-  @field(4)
   attrs: Map(String, Any)
-  @field(5)
   took: Duration
-  @field(6)
   note: String | Null
 }
 `})
@@ -241,7 +245,7 @@ Item: type {
 		t.Errorf("a map result: %+v", f)
 	}
 	if len(s.Methods[3].Response.Fields) != 0 || len(s.Methods[3].Request.Fields) != 0 {
-		t.Error("an op with no result answers with an empty message")
+		t.Error("a call with no result answers with an empty message")
 	}
 	item := message(t, m, "acme.shop.v1", "Item")
 	for name, want := range map[string]string{"delta": "sint64", "count": "fixed32", "data": "google.protobuf.Value", "attrs": "google.protobuf.Struct", "took": "google.protobuf.Duration", "note": "google.protobuf.StringValue"} {
@@ -253,21 +257,20 @@ Item: type {
 
 // What the checker reports about gRPC bindings.
 func TestProtoDiagnostics(t *testing.T) {
+	const svc = "x: service {\n  a(t: T): call\n}\n"
+	const bind = "g: proto.service<all_calls>(x, \"a.v1\") {\n%s}\n"
 	for src, want := range map[string]string{
-		"x: api {\n  @proto(method = \"X\")\n  a(): op\n}\n":                                                                    "a carries @proto, but its api names no protobuf package",
-		"@proto(\"a.v1\", method = \"X\")\nx: api {\n  a(): op\n}\n":                                                            "@proto on api doesn't take method",
-		"@proto(\"a.v1\")\nx: api {\n  @proto(service = \"S\")\n  a(): op\n}\n":                                                 "@proto on op doesn't take service",
-		"@proto(\"Acme-Parcels\")\nx: api {\n  a(): op\n}\n":                                                                    "Acme-Parcels isn't a protobuf package",
-		"@proto(\"a.v1\")\nx: api {\n  a(s: Stream(String), b: String): op\n}\n":                                                "a streams from the client, so b can only travel as @metadata",
-		"@proto(\"a.v1\")\nx: api {\n  a(t: T): op\n}\nT: type {\n  @field(1)\n  a: String\n  b: String\n}\n":                   "T numbers some fields with @field and not b",
-		"@proto(\"a.v1\")\nx: api {\n  a(t: T): op\n}\nT: type {\n  @field(1)\n  a: String\n  @field(1)\n  b: String\n}\n":      "b has number 1, which a already has in T",
-		"@proto(\"a.v1\")\nx: api {\n  a(t: T): op\n}\nT: type {\n  @field(19000)\n  a: String\n}\n":                            "19000 can't number a",
-		"@proto(\"a.v1\")\nx: api {\n  a(t: T): op\n}\n@reserved(2)\nT: type {\n  @field(2)\n  a: String\n}\n":                  "a has number 2, which T reserves",
-		"@proto(\"a.v1\")\nx: api {\n  a(t: T): op\n}\nE: enum {\n  A: Self\n  @field(1)\n  B: Self\n}\nT: type {\n  e: E\n}\n": "E numbers some fields with @field and not A",
-		"@proto(\"a.v1\")\nx: api {\n  a(t: List(List(String))): op\n}\n":                                                       "has no protobuf form: a list of lists or maps",
-		"@proto(\"a.v1\")\nx: api {\n  a(t: Map(Float, String)): op\n}\n":                                                       "a map keyed by anything but a string",
-		"@proto(\"a.v1\")\nx: api {\n  a(t: String | Int): op\n}\n":                                                             "a union expression other than T | Null",
-		"@proto(\"a.v1\")\nx: api {\n  a(u: U): op\n}\nU: union {\n  l: List(String)\n}\n":                                      "a list or map can't be a variant of a union",
+		"x: service {\n  a(): call\n}\ng: proto.service(x, \"Acme-Parcels\") {\n  a = method()\n}\n":                "Acme-Parcels isn't a protobuf package",
+		"x: service {\n  a(s: Stream(String), b: String): call\n}\ng: proto.service<all_calls>(x, \"a.v1\") {}\n":   "a streams from the client, so b can only travel as metadata",
+		svc + "T: type {\n  a: String\n  b: String\n}\n" + fmt.Sprintf(bind, "  field(T.a, 1)\n"):                   "T numbers some fields with field(…) and not b",
+		svc + "T: type {\n  a: String\n  b: String\n}\n" + fmt.Sprintf(bind, "  field(T.a, 1)\n  field(T.b, 1)\n"):  "b has number 1, which a already has in T",
+		svc + "T: type {\n  a: String\n}\n" + fmt.Sprintf(bind, "  field(T.a, 19000)\n"):                            "19000 can't number a",
+		svc + "T: type {\n  a: String\n}\n" + fmt.Sprintf(bind, "  field(T.a, 2)\n  reserved(T, 2)\n"):              "a has number 2, which T reserves",
+		svc + "E: enum {\n  A: Self\n  B: Self\n}\nT: type {\n  e: E\n}\n" + fmt.Sprintf(bind, "  field(E.B, 1)\n"): "E numbers some fields with field(…) and not A",
+		"x: service {\n  a(t: List(List(String))): call\n}\n" + fmt.Sprintf(bind, ""):                               "has no protobuf form: a list of lists or maps",
+		"x: service {\n  a(t: Map(Float, String)): call\n}\n" + fmt.Sprintf(bind, ""):                               "a map keyed by anything but a string",
+		"x: service {\n  a(t: String | Int): call\n}\n" + fmt.Sprintf(bind, ""):                                     "a union expression other than T | Null",
+		"x: service {\n  a(u: U): call\n}\nU: union {\n  l: List(String)\n}\n" + fmt.Sprintf(bind, ""):              "a list or map can't be a variant of a union",
 	} {
 		_, res := build(t, map[string]string{"index.heron": head + src})
 		if got := diags(res); !strings.Contains(got, want) {
@@ -276,27 +279,32 @@ func TestProtoDiagnostics(t *testing.T) {
 	}
 }
 
-const jhead = "import(\"std/types@1\", \"std/jsonrpc@1\")\n"
+const jhead = "import(\"std/types@2\", \"std/jsonrpc@2\")\n"
 
 // JSON-RPC methods: names, params by name, by position and whole,
 // notifications, null results, framing and encoding.
 func TestJSONRPC(t *testing.T) {
 	m, res := build(t, map[string]string{"index.heron": jhead + `
-@jsonrpc(framing = content_length, batch = true)
-ls: api {
-  @jsonrpc("textDocument/hover")
-  hover(@params p: P): op(String)
-  shutdown(): op(Null)
-  @jsonrpc("exit")
-  exit(): op
-  @jsonrpc(params = by_position)
-  move(a: Int, b: Int): op(Int)
+ls: service {
+  hover(p: P): call(String)
+  shutdown(): call
+  exit(): notification
+  move(a: Int, b: Int): call(Int)
 }
 
-other: api {
-  @jsonrpc
-  lone(x: String): op(String)
-  plain(): op
+ls_rpc: jsonrpc.binding<all_calls>(ls, framing = content_length, batch = true) {
+  hover = method("textDocument/hover", p = params())
+  exit = notification("exit")
+  move = method(params = by_position)
+}
+
+other: service {
+  lone(x: String): call(String)
+  plain(): call
+}
+
+other_rpc: jsonrpc.binding(other) {
+  lone = method()
 }
 
 P: type { uri: String }
@@ -319,27 +327,24 @@ P: type { uri: String }
 		t.Errorf("shutdown: %+v", shutdown)
 	}
 	if !exit.Notification {
-		t.Error("an op with no result is a notification")
+		t.Error("a notification is a notification")
 	}
 	if !move.ByPosition || len(move.Params) != 2 {
 		t.Errorf("move: %+v", move)
 	}
 	other := m.JSONAPIs[1]
 	if len(other.Methods) != 1 || other.Methods[0].Name != "lone" || other.Framing != "http" {
-		t.Errorf("an op bound alone: %+v", other)
+		t.Errorf("a call bound alone: %+v", other)
 	}
 }
 
 // What the checker reports about JSON-RPC bindings.
 func TestJSONRPCDiagnostics(t *testing.T) {
 	for src, want := range map[string]string{
-		"@jsonrpc\nx: api {\n  a(): op(String)\n  @jsonrpc(\"a\")\n  b(): op(String)\n}\n": "b is the JSON-RPC method a, which a already is",
-		"@jsonrpc(\"m\")\nx: api {\n  a(): op\n}\n":                                        "@jsonrpc on api doesn't take method",
-		"x: api {\n  @jsonrpc(batch = true)\n  a(): op\n}\n":                               "@jsonrpc on op doesn't take batch",
-		"@jsonrpc\nx: api {\n  a(): op(Stream(String))\n}\n":                               "a streams, and a JSON-RPC method answers once",
-		"@jsonrpc\nx: api {\n  @throws(E)\n  a(): op\n}\nE: error(500) {}\n":               "a is a notification, which is never answered, so it can't throw E",
-		"@jsonrpc\nx: api {\n  a(@params p: P, q: String): op\n}\nP: type { u: String }\n": "@params p must be the only parameter of a, of a record type",
-		"@jsonrpc\nx: api {\n  a(@params p: String): op\n}\n":                              "@params p must be the only parameter of a",
+		"x: service {\n  a(): call(String)\n  b(): call(String)\n}\nj: jsonrpc.binding<all_calls>(x) {\n  b = method(\"a\")\n}\n":      "b is the JSON-RPC method a, which a already is",
+		"x: service {\n  a(): call(Stream(String))\n}\nj: jsonrpc.binding<all_calls>(x) {}\n":                                          "a streams, and a JSON-RPC method answers once",
+		"x: service {\n  a(p: P, q: String): call\n}\nj: jsonrpc.binding(x) {\n  a = method(p = params())\n}\nP: type { u: String }\n": "params() places p, so it must be the only parameter of a, of a record type",
+		"x: service {\n  a(p: String): call\n}\nj: jsonrpc.binding(x) {\n  a = method(p = params())\n}\n":                              "params() places p, so it must be the only parameter of a",
 	} {
 		_, res := build(t, map[string]string{"index.heron": jhead + src})
 		if got := diags(res); !strings.Contains(got, want) {
@@ -350,22 +355,26 @@ func TestJSONRPCDiagnostics(t *testing.T) {
 
 // What the linter reports: JSON-RPC codes in the reserved range.
 func TestCodeLints(t *testing.T) {
-	m, res := build(t, map[string]string{"index.heron": "import(\"std/types@1\", \"std/proto@1\", \"std/jsonrpc@1\")\n" + `
-@proto("a.v1")
-x: api {
-  @jsonrpc
+	m, res := build(t, map[string]string{"index.heron": "import(\"std/types@2\", \"std/proto@2\", \"std/jsonrpc@2\")\n" + `
+x: service {
   @throws(Bare, Reserved, Server)
-  a(): op(String)
+  a(): call(String)
+}
+
+x_grpc: proto.service<all_calls>(x, "a.v1") {
+  code(Reserved, INTERNAL)
+  code(Server, INTERNAL)
+}
+
+x_rpc: jsonrpc.binding<all_calls>(x) {
+  code(Reserved, -32500)
+  code(Server, -32050)
 }
 
 Bare: error(500) {}
 
-@jsonrpc.code(-32500)
-@proto.status(INTERNAL)
 Reserved: error(500) {}
 
-@jsonrpc.code(-32050)
-@proto.status(INTERNAL)
 Server: error(500) {}
 `})
 	if res.Diags.HasErrors() {
@@ -381,24 +390,6 @@ Server: error(500) {}
 	}
 	if strings.Contains(all, "-32050") || len(got) != 1 {
 		t.Errorf("a server code is allowed, and nothing else is reported:\n%s", all)
-	}
-}
-
-// An unqualified annotation two imported packages declare is ambiguous,
-// as @reserved and @status of std/proto and std/sparrow are; the
-// qualified form names one.
-func TestAmbiguousCode(t *testing.T) {
-	_, res := build(t, map[string]string{"index.heron": "import(\"std/types@1\", \"std/proto@1\", \"std/sparrow@1\")\n@reserved(2)\n@status(not_found)\nE: error(500) {}\n"})
-	if got := diags(res); !strings.Contains(got, "@reserved is declared by more than one imported package: write @proto.reserved or @sparrow.reserved") || !strings.Contains(got, "@status is declared by more than one imported package: write @proto.status or @sparrow.status") {
-		t.Errorf("got %q", got)
-	}
-	_, res = build(t, map[string]string{"index.heron": "import(\"std/types@1\", \"std/proto@1\", \"std/sparrow@1\")\n@proto.status(INVALID_ARGUMENT)\nE: error(404) {}\n"})
-	if res.Diags.HasErrors() {
-		t.Errorf("@proto.status: %s", diags(res))
-	}
-	_, res = build(t, map[string]string{"index.heron": head + "@proto.status(NOT_FOUND)\nE: error(500) {}\n"})
-	if res.Diags.HasErrors() {
-		t.Errorf("one package: %s", diags(res))
 	}
 }
 
@@ -440,7 +431,7 @@ func TestDerivedCodes(t *testing.T) {
 	if rpc.GRPCCode("") != "" {
 		t.Error("no status derives no code")
 	}
-	m, res := build(t, map[string]string{"index.heron": "import(\"std/types@1\", \"std/proto@1\", \"std/jsonrpc@1\")\n@proto(\"a.v1\")\nx: api {\n  @jsonrpc\n  @throws(Gone, Odd)\n  a(): op(String)\n}\nGone: error(404) {}\n@proto.status(INVALID_ARGUMENT)\n@jsonrpc.code(-32602)\nOdd: error(422) {}\n"})
+	m, res := build(t, map[string]string{"index.heron": "import(\"std/types@2\", \"std/proto@2\", \"std/jsonrpc@2\")\nx: service {\n  @throws(Gone, Odd)\n  a(): call(String)\n}\ng: proto.service<all_calls>(x, \"a.v1\") {\n  code(Odd, INVALID_ARGUMENT)\n}\nj: jsonrpc.binding<all_calls>(x) {\n  code(Odd, -32602)\n}\nGone: error(404) {}\nOdd: error(422) {}\n"})
 	if res.Diags.HasErrors() {
 		t.Fatal(diags(res))
 	}
@@ -508,9 +499,9 @@ func TestProtoFiles(t *testing.T) {
 }
 
 // An example's stream is a list of the stream's messages, in order, and
-// every op has a streaming kind, whatever binds it.
+// every call has a streaming kind, whatever binds it.
 func TestStreamExamples(t *testing.T) {
-	src := "import(\"std/types@1\")\nP: type { x: Int }\nsvc: api {\n  nav(ps: Stream(P)): op(Stream(P)) {\n    ok: example {\n      ps = [P(x = 1), P(x = 2)]\n      returns = [P(x = 3)]\n    }\n    bad: example {\n      ps = P(x = 1)\n    }\n    worse: example {\n      ps = [\"x\"]\n    }\n  }\n  one(p: P): op(P)\n}\n"
+	src := "import(\"std/types@2\")\nP: type { x: Int }\nsvc: service {\n  nav(ps: Stream(P)): call(Stream(P)) {\n    ok: example {\n      ps = [P(x = 1), P(x = 2)]\n      returns = [P(x = 3)]\n    }\n    bad: example {\n      ps = P(x = 1)\n    }\n    worse: example {\n      ps = [\"x\"]\n    }\n  }\n  one(p: P): call(P)\n}\n"
 	_, res := build(t, map[string]string{"index.heron": src})
 	got := diags(res)
 	if strings.Count(got, "expected a list of the stream's messages") != 1 || !strings.Contains(got, "expected P, got a string") {
@@ -534,17 +525,26 @@ func TestStreamExamples(t *testing.T) {
 // ordinary message of its members, the inherited ones flattened in after
 // its own, with its id, status and title, and the overrides it inherits.
 func TestErrorExtensionsFlattened(t *testing.T) {
-	m, res := build(t, map[string]string{"index.heron": "import(\"std/types@1\", \"std/proto@1\", \"std/jsonrpc@1\", \"std/sparrow@1\")\n" + `
-@proto("a.v1")
-@sparrow("a", id = 1)
-x: api {
-  @jsonrpc
+	m, res := build(t, map[string]string{"index.heron": "import(\"std/types@2\", \"std/proto@2\", \"std/jsonrpc@2\", \"std/sparrow@2\")\n" + `
+x: service {
   @throws(StoreError)
-  a(): op(String)
+  a(): call(String)
 }
 
-@proto.status(FAILED_PRECONDITION)
-@jsonrpc.code(-32050)
+x_grpc: proto.service<all_calls>(x, "a.v1") {
+  code(StoreError, FAILED_PRECONDITION)
+}
+
+x_rpc: jsonrpc.binding<all_calls>(x) {
+  code(StoreError, -32050)
+}
+
+x_sparrow: sparrow.facet("a") {
+  service(x, id = 1) {
+    a = method()
+  }
+}
+
 StoreError: error(400, id = "store.REFUSED") {
   title = "refused {order}"
   order: String
@@ -567,7 +567,7 @@ NotFound: error(StoreError, 404) {
 		t.Errorf("NotFound: id %q, status %q, title %q", nf.ID, nf.Status, nf.Message)
 	}
 	if nf.GRPC != "FAILED_PRECONDITION" || !nf.GRPCExplicit {
-		t.Errorf("NotFound inherits @proto.status: %s", nf.GRPC)
+		t.Errorf("NotFound inherits the gRPC code: %s", nf.GRPC)
 	}
 	var fields []string
 	for _, f := range nf.Fields {

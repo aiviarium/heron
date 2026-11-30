@@ -1,8 +1,9 @@
 package rpc
 
-// The Sparrow binding of std/sparrow: an api with @sparrow is a
-// service of a facet, its ops are the facet's methods, and the types they
-// reach are the facet's type definitions, numbered so a payload is read by
+// The Sparrow binding of std/sparrow: a sparrow.facet holds service
+// blocks, each binding a contract service whose calls and notifications
+// are the facet's methods, and the types they reach are the facet's type
+// definitions, numbered so a payload is read by
 // numbers alone. The facets are built with the reference library's schema
 // package, so their canonical bytes and hashes are Sparrow's own, and each
 // is validated by it.
@@ -23,6 +24,7 @@ import (
 	"github.com/aiviarium/sparrow/go/status"
 
 	"github.com/aiviarium/heron/internal/core/ast"
+	"github.com/aiviarium/heron/internal/core/bind"
 	"github.com/aiviarium/heron/internal/core/project"
 	"github.com/aiviarium/heron/internal/core/resolve"
 	"github.com/aiviarium/heron/internal/core/syntax"
@@ -48,8 +50,9 @@ type SparrowFacet struct {
 	Def  *schema.Facet
 	Hash []byte
 
-	api        *resolve.Node
-	versionAt  *resolve.Node // the api that set the version
+	// Binding is the facet node read as bindings.
+	Binding    *bind.Facet
+	node       *resolve.Node
 	explicitID bool
 	idSite     resolve.Site
 	byKey      map[string]*SparrowType
@@ -64,9 +67,11 @@ type SparrowFacet struct {
 // HashHex is the facet hash in lower-case hex.
 func (f *SparrowFacet) HashHex() string { return hex.EncodeToString(f.Hash) }
 
-// SparrowService is an api as a service of its facet.
+// SparrowService is a service block of a facet, binding a contract
+// service.
 type SparrowService struct {
 	API      *resolve.Node
+	Binding  *bind.Binding
 	Facet    *SparrowFacet
 	ID       uint64
 	Name     string
@@ -376,9 +381,11 @@ func (m *Model) idTooLarge(n int64, s resolve.Site, what, name string) bool {
 	return true
 }
 
-// intArg reads an integer argument of an annotation.
-func intArg(a ast.Annotation, index int, name string) (int64, bool) {
-	e := arg(a, index, name)
+// intArg reads an integer argument of an annotation or statement.
+func intArg(a interface {
+	arg(int, string) ast.Expr
+}, index int, name string) (int64, bool) {
+	e := a.arg(index, name)
 	if e == nil {
 		return 0, false
 	}
@@ -408,72 +415,49 @@ func isSparrow(a ann, name string) bool {
 	return a.name == name && (a.pkg == "sparrow" || a.pkg == "")
 }
 
-// buildSparrow reads an api's Sparrow service into its facet.
-func (m *Model) buildSparrow(api *resolve.Node) {
-	r := m.r
-	as := r.annsOf(api)
-	sa := find(as, "sparrow", "sparrow")
-	ops := m.opsOf(api)
-	if sa == nil {
-		for _, op := range ops {
-			if a := find(r.annsOf(op), "sparrow", "sparrow"); a != nil {
-				m.errorf(a.site, "sparrow", "%s carries @sparrow, but its api isn't bound to a Sparrow facet", op.Name)
-			}
-		}
-		return
-	}
-	for _, name := range []string{"method", "idempotent", "shared"} {
-		if e := arg(sa.a, -1, name); e != nil {
-			m.errorf(siteOf(sa.site, e.Syntax()), "sparrow", "@sparrow on api doesn't take %s", name)
-		}
-	}
-	name := exprString(arg(sa.a, 0, "facet"))
-	at := sa.site
-	if e := arg(sa.a, 0, "facet"); e != nil {
-		at = siteOf(sa.site, e.Syntax())
-	}
-	if name == "" {
-		name = strings.ToLower(strings.ReplaceAll(api.Name, "_", "-"))
+// buildSparrow reads a facet and its service blocks.
+func (m *Model) buildSparrow(fn *bind.Facet) {
+	name := fn.Args.String(0, "name")
+	at := fn.Node.Decl
+	if e := fn.Args.Get(0, "name"); e != nil {
+		at = fn.Args.SiteOf(e)
 	}
 	if !names.IsFacetName(name) {
 		m.errorf(at, "sparrow", "%s isn't a valid facet name: write lower-case words, digits and hyphens joined by dots, as acme.parcels", name)
 		return
 	}
-	f := m.sparrowFacets[name]
-	if f == nil {
-		f = &SparrowFacet{Name: name, Version: DefaultSparrowVersion, api: api, byKey: map[string]*SparrowType{}, sigilOf: map[*resolve.Node]*SparrowSigil{}, both: map[*resolve.Node]bool{}, names: map[string]bool{}, retired: map[schema.Retired]bool{}}
-		m.sparrowFacets[name] = f
-		m.Facets = append(m.Facets, f)
+	if prev := m.sparrowFacets[name]; prev != nil {
+		m.errorf(at, "sparrow", "%s is facet %s, which %s already is: a facet is declared once", fn.Node.Name, name, prev.node.Name)
+		return
 	}
-	if e := arg(sa.a, -1, "version"); e != nil {
-		v := exprString(e)
-		switch {
-		case !sparrowVersion.MatchString(v):
-			m.errorf(siteOf(sa.site, e.Syntax()), "sparrow", "%s isn't a version: write numbers joined by dots, as 1.2.0", v)
-		case f.versionAt != nil && f.Version != v:
-			m.errorf(siteOf(sa.site, e.Syntax()), "sparrow", "%s puts facet %s at version %s, which %s puts at %s", api.Name, name, v, f.versionAt.Name, f.Version)
-		default:
-			f.Version, f.versionAt = v, api
+	f := &SparrowFacet{Name: name, Version: DefaultSparrowVersion, node: fn.Node, Binding: fn, byKey: map[string]*SparrowType{}, sigilOf: map[*resolve.Node]*SparrowSigil{}, both: map[*resolve.Node]bool{}, names: map[string]bool{}, retired: map[schema.Retired]bool{}}
+	m.sparrowFacets[name] = f
+	m.Facets = append(m.Facets, f)
+	if e := fn.Args.Get(-1, "version"); e != nil {
+		v := bind.Text(e)
+		if !sparrowVersion.MatchString(v) {
+			m.errorf(fn.Args.SiteOf(e), "sparrow", "%s isn't a version: write numbers joined by dots, as 1.2.0", v)
+		} else {
+			f.Version = v
 		}
 	}
-	if n, ok := intArg(sa.a, -1, "facet_id"); ok {
-		e := arg(sa.a, -1, "facet_id")
-		s := siteOf(sa.site, e.Syntax())
-		switch {
-		case n < int64(schema.FirstFreeFacetID):
-			m.errorf(s, "sparrow-id", "%d can't be the id of facet %s: 0 to 15 are Sparrow's own", n, name)
-		case m.idTooLarge(n, s, "id", "facet "+name):
-		case f.explicitID && f.ID != uint64(n):
-			m.errorf(s, "sparrow-id", "%s gives facet %s the id %d, which it already has as %d", api.Name, name, n, f.ID)
-		default:
-			f.ID, f.explicitID, f.idSite = uint64(n), true, s
+	if e := fn.Args.Get(-1, "id"); e != nil {
+		s := fn.Args.SiteOf(e)
+		if n, err := strconv.ParseInt(strings.TrimSpace(e.Syntax().Text()), 10, 64); err == nil {
+			switch {
+			case n < int64(schema.FirstFreeFacetID):
+				m.errorf(s, "sparrow-id", "%d can't be the id of facet %s: 0 to 15 are Sparrow's own", n, name)
+			case m.idTooLarge(n, s, "id", "facet "+name):
+			default:
+				f.ID, f.explicitID, f.idSite = uint64(n), true, s
+			}
 		}
 	}
-	if a := find(as, "sparrow", "retired"); a != nil {
+	for _, st := range fn.StmtsOf("retired") {
 		for i, space := range []string{"types", "services", "methods", "sigils"} {
-			for _, n := range intList(arg(a.a, -1, space)) {
+			for _, n := range intList(st.Args.Get(-1, space)) {
 				rt := schema.Retired{Space: schema.Space(i), ID: uint64(n)}
-				if m.idTooLarge(n, a.site, "retired id", "facet "+name) {
+				if m.idTooLarge(n, st.Site(), "retired id", "facet "+name) {
 					continue
 				}
 				if n >= 0 && !f.retired[rt] {
@@ -483,16 +467,29 @@ func (m *Model) buildSparrow(api *resolve.Node) {
 			}
 		}
 	}
-	svc := &SparrowService{API: api, Facet: f, Name: exprString(arg(sa.a, -1, "service")), Doc: DocOf(api)}
+	for _, b := range fn.Services {
+		if b.Service != nil {
+			m.sparrowService(f, b)
+		}
+	}
+}
+
+// sparrowService reads one service block of a facet.
+func (m *Model) sparrowService(f *SparrowFacet, b *bind.Binding) {
+	r := m.r
+	api := b.Service
+	svc := &SparrowService{API: api, Binding: b, Facet: f, Name: b.Args.String(-1, "name"), Doc: DocOf(api)}
 	if svc.Name == "" {
 		svc.Name = Pascal(api.Name)
 	}
-	if n, ok := intArg(sa.a, -1, "id"); ok {
-		s := siteOf(sa.site, arg(sa.a, -1, "id").Syntax())
-		if n < 0 {
-			m.errorf(s, "sparrow-id", "%d can't be the id of service %s: ids can't be negative", n, svc.Name)
-		} else if !m.idTooLarge(n, s, "id", "service "+svc.Name) {
-			svc.ID, svc.explicit, svc.idSite = uint64(n), true, s
+	if e := b.Args.Get(-1, "id"); e != nil {
+		s := b.Args.SiteOf(e)
+		if n, err := strconv.ParseInt(strings.TrimSpace(e.Syntax().Text()), 10, 64); err == nil {
+			if n < 0 {
+				m.errorf(s, "sparrow-id", "%d can't be the id of service %s: ids can't be negative", n, svc.Name)
+			} else if !m.idTooLarge(n, s, "id", "service "+svc.Name) {
+				svc.ID, svc.explicit, svc.idSite = uint64(n), true, s
+			}
 		}
 	}
 	f.Services = append(f.Services, svc)
@@ -503,25 +500,20 @@ func (m *Model) buildSparrow(api *resolve.Node) {
 		result Type
 	}
 	var todo []pending
-	for _, op := range ops {
+	for _, e := range b.Entries {
+		op := e.Call
+		if op == nil {
+			continue
+		}
 		meth := &SparrowMethod{Op: op, Service: svc, Name: lowerFirst(Pascal(op.Name)), Kind: StreamKind(r.c, op)}
-		if a := find(r.annsOf(op), "sparrow", "sparrow"); a != nil {
-			for _, name := range []string{"facet", "version", "facet_id", "service"} {
-				idx := -1
-				if name == "facet" {
-					idx = 0
-				}
-				if e := arg(a.a, idx, name); e != nil {
-					m.errorf(siteOf(a.site, e.Syntax()), "sparrow", "@sparrow on op doesn't take %s", name)
-				}
-			}
-			if v := exprString(arg(a.a, -1, "method")); v != "" {
-				meth.Name = v
-			}
-			meth.Idempotent = exprString(arg(a.a, -1, "idempotent")) == "true"
-			meth.Shared = exprString(arg(a.a, -1, "shared")) == "true"
-			if n, ok := intArg(a.a, -1, "id"); ok {
-				s := siteOf(a.site, arg(a.a, -1, "id").Syntax())
+		if v := bind.Text(entryArg(e, 1, "name")); v != "" {
+			meth.Name = v
+		}
+		meth.Idempotent = bind.Has(e.Flags, "idempotent") || bind.Text(entryArg(e, -1, "idempotent")) == "true"
+		meth.Shared = bind.Has(e.Flags, "shared") || bind.Text(entryArg(e, -1, "shared")) == "true"
+		if x := entryArg(e, 0, "id"); x != nil {
+			s := e.Args.SiteOf(x)
+			if n, err := strconv.ParseInt(strings.TrimSpace(x.Syntax().Text()), 10, 64); err == nil {
 				if n < 0 {
 					m.errorf(s, "sparrow-id", "%d can't be the id of method %s: ids can't be negative", n, meth.Name)
 				} else if !m.idTooLarge(n, s, "id", "method "+meth.Name) {
@@ -530,6 +522,9 @@ func (m *Model) buildSparrow(api *resolve.Node) {
 			}
 		}
 		params, result := r.opSignature(op)
+		for i := range params {
+			params[i].anns = placements(e, params[i].name)
+		}
 		var fields []param
 		var stream *param
 		for i, p := range params {
@@ -544,16 +539,11 @@ func (m *Model) buildSparrow(api *resolve.Node) {
 			}
 			fields = append(fields, p)
 		}
-		hasResult := result.Name != "" || len(result.Union) > 0
-		meth.Notification = !hasResult && stream == nil
+		meth.Notification = bind.IsNotification(r.c, op)
 		meth.Errors = m.errorsOf(op, nil)
-		if meth.Notification {
-			for _, e := range meth.Errors {
-				m.errorf(e.Throws, "sparrow", "%s is a notification, which is never answered, so it can't throw %s", op.Name, e.Node.Name)
-				break
-			}
+		if m.sparrowOps[op] == nil {
+			m.sparrowOps[op] = meth
 		}
-		m.sparrowOps[op] = meth
 		svc.Methods = append(svc.Methods, meth)
 		todo = append(todo, pending{meth, fields, result})
 	}
@@ -578,10 +568,10 @@ func (m *Model) buildSparrow(api *resolve.Node) {
 			case e.SparrowSigilAt.N != nil && e.SparrowExplicit:
 				if !f.both[e.Node] {
 					f.both[e.Node] = true
-					m.errorf(e.SparrowSigilAt, "sparrow", "%s has a core code, @sparrow.status(%s), and a sigil of its own: give it one or the other", e.Node.Name, e.Sparrow)
+					m.errorf(e.SparrowSigilAt, "sparrow", "%s has a core code, code(%s), and a sigil of its own: give it one or the other", e.Node.Name, e.Sparrow)
 				}
 			case e.SparrowSigilAt.N != nil || e.Sparrow == "":
-				// A sigil of its own: its @sigil, or a type with no code.
+				// A sigil of its own: its sigil(…), or a type with no code.
 				e.Sparrow = ""
 				e.SparrowSigil = f.errorSigil(m, e)
 			}
@@ -621,11 +611,10 @@ func (m *Model) sparrowInput(f *SparrowFacet, svc *SparrowService, meth *Sparrow
 	var fs []tagField
 	for _, p := range params {
 		x := tagField{name: p.name, site: p.site}
-		for _, a := range p.anns {
-			an := m.r.annAt(a, p.site)
+		for _, an := range p.anns {
 			if isSparrow(an, "tag") {
 				x.has, x.at = true, an.site
-				x.n, _ = intArg(a, 0, "n")
+				x.n, _ = intArg(an, 0, "n")
 			}
 		}
 		fs = append(fs, x)
@@ -650,7 +639,7 @@ type tagField struct {
 }
 
 // sparrowTags tags a struct's fields or a union's variants in place: by
-// @tag, or else from 0 in the order written skipping the reserved tags,
+// tag(…), or else from 0 in the order written skipping the reserved tags,
 // and reports what's wrong.
 func (m *Model) sparrowTags(owner string, fs []tagField, reserved map[int64]bool) {
 	some, all := false, true
@@ -664,7 +653,7 @@ func (m *Model) sparrowTags(owner string, fs []tagField, reserved map[int64]bool
 	if some && !all {
 		for _, f := range fs {
 			if !f.has {
-				m.errorf(f.site, "sparrow-id", "%s tags some fields with @tag and not %s: tag all of them or none", owner, f.name)
+				m.errorf(f.site, "sparrow-id", "%s tags some fields with tag(…) and not %s: tag all of them or none", owner, f.name)
 				break
 			}
 		}
@@ -811,14 +800,14 @@ func (f *SparrowFacet) valueType() *SparrowType {
 	return f.value
 }
 
-// typeID reads a type's @sparrow.id.
+// typeID reads a type's type_id(…).
 func (m *Model) typeID(t *SparrowType, d *resolve.Node, generic bool) {
 	if a := find(m.r.annsOf(d), "sparrow", "id"); a != nil {
 		if generic {
-			m.errorf(a.site, "sparrow-id", "%s is generic, and each of its instances is a type of its own: @sparrow.id can't number them", d.Name)
+			m.errorf(a.site, "sparrow-id", "%s is generic, and each of its instances is a type of its own: type_id(…) can't number them", d.Name)
 			return
 		}
-		if n, ok := intArg(a.a, 0, "n"); ok {
+		if n, ok := intArg(a, 0, "n"); ok {
 			t.explicit, t.idSite = true, a.site
 			if n >= 0 {
 				t.ID = uint64(n)
@@ -863,7 +852,7 @@ func (m *Model) sparrowStruct(f *SparrowFacet, t Type) *SparrowType {
 	as := m.r.annsOf(d)
 	reserved := map[int64]bool{}
 	if a := find(as, "sparrow", "reserved"); a != nil {
-		for _, e := range argAll(a.a) {
+		for _, e := range a.all() {
 			if n, err := strconv.ParseInt(strings.TrimSpace(e.Syntax().Text()), 10, 64); err == nil {
 				reserved[n] = true
 			}
@@ -903,7 +892,7 @@ func (m *Model) sparrowStruct(f *SparrowFacet, t Type) *SparrowType {
 		for _, a := range m.r.annsOf(p.node) {
 			if isSparrow(a, "tag") {
 				x.has, x.at = true, a.site
-				x.n, _ = intArg(a.a, 0, "n")
+				x.n, _ = intArg(a, 0, "n")
 			}
 		}
 		fs = append(fs, x)
@@ -958,7 +947,7 @@ func (m *Model) sparrowEnum(f *SparrowFacet, d *resolve.Node) *SparrowType {
 	}
 	for _, v := range vs {
 		if own && some && !all && find(m.r.annsOf(v), "sparrow", "sigil") == nil {
-			m.errorf(v.Decl, "sparrow-id", "%s gives some values a @sigil and not %s: give all of them one or none", d.Name, v.Name)
+			m.errorf(v.Decl, "sparrow-id", "%s gives some values a sigil(…) and not %s: give all of them one or none", d.Name, v.Name)
 			some = false
 		}
 		s := &SparrowSigil{Name: d.Name + "." + v.Name, Kind: schema.SigilEnumValue, Node: v}
@@ -972,13 +961,13 @@ func (m *Model) sparrowEnum(f *SparrowFacet, d *resolve.Node) *SparrowType {
 	return st
 }
 
-// sigilID reads a node's @sparrow.sigil.
+// sigilID reads a node's sigil(…).
 func (m *Model) sigilID(s *SparrowSigil, n *resolve.Node) {
 	a := find(m.r.annsOf(n), "sparrow", "sigil")
 	if a == nil {
 		return
 	}
-	v, ok := intArg(a.a, 0, "n")
+	v, ok := intArg(a, 0, "n")
 	if !ok {
 		return
 	}
@@ -1038,12 +1027,12 @@ func (m *Model) finishSparrow() {
 	for _, f := range m.Facets {
 		def := f.build()
 		if err := def.Validate(); err != nil {
-			m.errorf(f.api.Decl, "sparrow", "facet %s isn't a valid Sparrow facet: %v", f.Name, err)
+			m.errorf(f.node.Decl, "sparrow", "facet %s isn't a valid Sparrow facet: %v", f.Name, err)
 			continue
 		}
 		h, err := def.Hash()
 		if err != nil {
-			m.errorf(f.api.Decl, "sparrow", "facet %s can't be hashed: %v", f.Name, err)
+			m.errorf(f.node.Decl, "sparrow", "facet %s can't be hashed: %v", f.Name, err)
 			continue
 		}
 		f.Def, f.Hash = def, h
@@ -1136,7 +1125,7 @@ func (m *Model) numberFacet(f *SparrowFacet) {
 		default:
 			t.ID = types.assign(t.Name)
 			if someTypes && t.Node != nil && Own(t.Node) {
-				m.sparrowLint(t.Node, t.Node.Decl, "%s has no @sparrow.id while other types of facet %s do: its TypeId, %d, follows the order the facet's methods reach it", t.Name, f.Name, t.ID)
+				m.sparrowLint(t.Node, t.Node.Decl, "%s has no type_id(…) while other types of facet %s do: its TypeId, %d, follows the order the facet's methods reach it", t.Name, f.Name, t.ID)
 			}
 		}
 	}
@@ -1153,7 +1142,7 @@ func (m *Model) numberFacet(f *SparrowFacet) {
 			if !me.explicit {
 				me.ID = meths.assign(me.Name)
 				if someMethods {
-					m.sparrowLint(me.Op, me.Op.Decl, "%s has no id in @sparrow while other methods of facet %s do: its method id, %d, follows the order the ops are written", me.Op.Name, f.Name, me.ID)
+					m.sparrowLint(me.Op, me.Op.Decl, "%s has no id in its method(…) while other methods of facet %s do: its method id, %d, follows the order the entries are written", me.Op.Name, f.Name, me.ID)
 				}
 			}
 		}

@@ -145,7 +145,7 @@ func TestSparrowFacet(t *testing.T) {
 	}
 }
 
-const shead = "import(\"std/types@1\", \"std/sparrow@1\", \"std/spec@1\")\n"
+const shead = "import(\"std/types@2\", \"std/sparrow@2\", \"std/spec@1\")\n"
 
 // More of the projection: Any as the Value union, the primitive types,
 // optional and nullable values, generic instances and Patch, sparse
@@ -153,21 +153,32 @@ const shead = "import(\"std/types@1\", \"std/sparrow@1\", \"std/spec@1\")\n"
 // a name a type already has, and notifications.
 func TestSparrowProjectionRules(t *testing.T) {
 	m, res := build(t, map[string]string{"index.heron": shead + `
-@sparrow("acme.shop", version = "2.1.0", service = "Shop", id = 3)
-@retired(types = [64, 65], methods = [0])
-shop: api {
-  @sparrow(method = "find", id = 7)
-  list(cursor?: String): op(Page(Item))
-  @sparrow(id = 8)
-  get(id: String): op(GetInput)
-  @sparrow(id = 9)
-  stats(): op(Map(String, Int))
-  @sparrow(id = 10)
-  ping(): op(Null)
-  @sparrow(id = 11)
-  touched(at: Timestamp): op
-  @sparrow(id = 12)
-  update(@tag(3) p: Patch(Item), @tag(1) mode: Mode): op(Item)
+shop: service {
+  list(cursor?: String): call(Page(Item))
+  get(id: String): call(GetInput)
+  stats(): call(Map(String, Int))
+  ping(): call
+  touched(at: Timestamp): notification
+  update(p: Patch(Item), mode: Mode): call(Item)
+}
+
+shop_sparrow: sparrow.facet("acme.shop", version = "2.1.0") {
+  service(shop, name = "Shop", id = 3) {
+    list = method(7, name = "find")
+    get = method(8)
+    stats = method(9)
+    ping = method(10)
+    touched = notification(11)
+    update = method(12, p = tag(3), mode = tag(1))
+  }
+
+  retired(types = [64, 65], methods = [0])
+  type_id(Item, 100)
+  sparse(Item)
+  reserved(Item, 1)
+  type_id(Mode, 101)
+  sigil(Mode.fast, 70)
+  sigil(Mode.slow, 71)
 }
 
 GetInput: type { id: String }
@@ -177,9 +188,6 @@ Page(T: Any): type {
   next?: String
 }
 
-@id(100)
-@sparse
-@reserved(1)
 Item: type {
   delta: Int
   count: u32
@@ -192,11 +200,8 @@ Item: type {
   tags: Set(String)
 }
 
-@id(101)
 Mode: enum {
-  @sigil(70)
   fast: Self
-  @sigil(71)
   slow: Self
 }
 `})
@@ -225,10 +230,10 @@ Mode: enum {
 		t.Errorf("stats: %s %s", s.Input, s.Output)
 	}
 	if p := sparrowMethod(t, m, "ping"); p.Notification || p.Output.String() != "unit" {
-		t.Error("a Null result is answered")
+		t.Error("a call without a result is answered")
 	}
 	if tc := sparrowMethod(t, m, "touched"); !tc.Notification || strings.Join(tc.FlagNames(), ",") != "notification" {
-		t.Errorf("an op with no result is a notification: %v", tc.FlagNames())
+		t.Errorf("a notification: %v", tc.FlagNames())
 	}
 	up := sparrowMethod(t, m, "update")
 	if in := up.InputType; in.Fields[0].Tag != 3 || in.Fields[1].Tag != 1 || in.Fields[1].Type.String() != "Mode" {
@@ -267,7 +272,7 @@ Mode: enum {
 		t.Errorf("SparrowValueTypes: %+v", want)
 	}
 	// Without Any, neither is defined.
-	m2, _ := build(t, map[string]string{"index.heron": shead + "@sparrow\nx: api {\n  a(s: String): op(String)\n}\n"})
+	m2, _ := build(t, map[string]string{"index.heron": shead + "x: service {\n  a(s: String): call(String)\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n}\n"})
 	for _, x := range m2.Facets[0].Def.Types {
 		if x.Name == "Value" {
 			t.Error("Value without Any")
@@ -278,23 +283,35 @@ Mode: enum {
 	}
 }
 
-// Apis naming one facet share it, and facets without an id take the next
-// free one from 16.
+// A facet holds the services of its blocks, and facets without an id take
+// the next free one from 16.
 func TestSparrowSharedFacet(t *testing.T) {
 	m, res := build(t, map[string]string{"index.heron": shead + `
-@sparrow("acme.a")
-one: api {
-  a(): op(String)
+one: service {
+  a(): call(String)
 }
 
-@sparrow("acme.a", version = "2.0.0")
-two: api {
-  b(): op(String)
+two: service {
+  b(): call(String)
 }
 
-@sparrow("acme.b", facet_id = 16)
-three: api {
-  c(): op(String)
+three: service {
+  c(): call(String)
+}
+
+a_facet: sparrow.facet("acme.a", version = "2.0.0") {
+  service(one) {
+    a = method()
+  }
+  service(two) {
+    b = method()
+  }
+}
+
+b_facet: sparrow.facet("acme.b", id = 16) {
+  service(three) {
+    c = method()
+  }
 }
 `})
 	if res.Diags.HasErrors() {
@@ -305,7 +322,7 @@ three: api {
 	}
 	a := m.Facets[1]
 	if a.Version != "2.0.0" {
-		t.Errorf("a version any api of the facet sets: %s", a.Version)
+		t.Errorf("version: %s", a.Version)
 	}
 	if len(a.Services) != 2 || a.Services[1].ID != 1 || sparrowMethod(t, m, "b").ID != 1 {
 		t.Errorf("one facet, two services, methods numbered across it: %+v", a.Services)
@@ -319,38 +336,33 @@ three: api {
 // What the checker reports about Sparrow bindings.
 func TestSparrowDiagnostics(t *testing.T) {
 	for src, want := range map[string]string{
-		"x: api {\n  @sparrow(id = 1)\n  a(): op\n}\n":                                                                             "a carries @sparrow, but its api isn't bound to a Sparrow facet",
-		"@sparrow(method = \"m\")\nx: api {\n  a(): op\n}\n":                                                                       "@sparrow on api doesn't take method",
-		"@sparrow\nx: api {\n  @sparrow(service = \"S\")\n  a(): op\n}\n":                                                          "@sparrow on op doesn't take service",
-		"@sparrow(\"Acme_Parcels\")\nx: api {\n  a(): op\n}\n":                                                                     "Acme_Parcels isn't a valid facet name",
-		"@sparrow(version = \"one\")\nx: api {\n  a(): op\n}\n":                                                                    "one isn't a version",
-		"@sparrow(\"f\", version = \"1.0\")\nx: api {\n  a(): op\n}\n@sparrow(\"f\", version = \"2.0\")\ny: api {\n  b(): op\n}\n": "y puts facet f at version 2.0, which x puts at 1.0",
-		"@sparrow(facet_id = 3)\nx: api {\n  a(): op\n}\n":                                                                         "3 can't be the id of facet x",
-		"@sparrow(\"f\", facet_id = 20)\nx: api {\n  a(): op\n}\n@sparrow(\"g\", facet_id = 20)\ny: api {\n  b(): op\n}\n":         "facet g has id 20, which facet f already has",
-		"@sparrow\nx: api {\n  @sparrow(id = 1)\n  a(): op\n  @sparrow(id = 1)\n  b(): op\n}\n":                                    "b has method id 1, which a already has in facet x",
-		"@sparrow\n@retired(methods = [1])\nx: api {\n  @sparrow(id = 1)\n  a(): op\n}\n":                                          "a has method id 1, which facet x retires",
-		"@sparrow(\"f\", facet_id = 20)\nx: api {\n  a(): op\n}\n@sparrow(\"f\", facet_id = 21)\ny: api {\n  b(): op\n}\n":         "y gives facet f the id 21, which it already has as 20",
-		"@sparrow\nx: api {\n  @sparrow(id = -1)\n  a(): op\n}\n":                                                                  "-1 can't be the id of method a: ids can't be negative",
-		"@sparrow\nx: api {\n  a(s: Stream(String), b: String): op\n}\n":                                                           "a streams from the client, so b has no place in its call",
-		"@sparrow\nx: api {\n  @throws(E)\n  a(): op\n}\nE: error(500) {}\n":                                                       "a is a notification, which is never answered, so it can't throw E",
-		"@sparrow\nx: api {\n  a(t: T): op\n}\nT: type {\n  @tag(0)\n  a: String\n  b: String\n}\n":                                "T tags some fields with @tag and not b",
-		"@sparrow\nx: api {\n  a(t: T): op\n}\nT: type {\n  @tag(0)\n  a: String\n  @tag(0)\n  b: String\n}\n":                     "b has tag 0, which a already has in T",
-		"@sparrow\nx: api {\n  a(t: T): op\n}\n@reserved(2)\nT: type {\n  @tag(2)\n  a: String\n}\n":                               "a has tag 2, which T reserves",
-		"@sparrow\nx: api {\n  a(t: T): op\n}\nT: type {\n  @tag(-1)\n  a: String\n}\n":                                            "-1 can't tag a",
-		"@sparrow\nx: api {\n  a(t: T): op\n}\n@id(12)\nT: type {\n  a: String\n}\n":                                               "12 can't be the TypeId of T",
-		"@sparrow\nx: api {\n  a(t: T, u: U): op\n}\n@id(64)\nT: type {\n  a: String\n}\n@id(64)\nU: type {\n  b: String\n}\n":     "U has TypeId 64, which T already has in facet x",
-		"@sparrow\n@retired(types = [64])\nx: api {\n  a(t: T): op\n}\n@id(64)\nT: type {\n  a: String\n}\n":                       "T has TypeId 64, which facet x retires",
-		"@sparrow\nx: api {\n  a(t: P(String)): op\n}\n@id(70)\nP(X: Any): type {\n  a: X\n}\n":                                    "P is generic",
-		"@sparrow\nx: api {\n  a(e: E): op\n}\nE: enum {\n  @sigil(64)\n  A: Self\n  B: Self\n}\n":                                 "E gives some values a @sigil and not B",
-		"@sparrow\nx: api {\n  a(e: E): op\n}\nE: enum {\n  @sigil(5)\n  A: Self\n}\n":                                             "5 can't be the sigil of A",
-		"@sparrow(facet_id = 9007199254740992)\nx: api {\n  a(): op\n}\n":                                                          "9007199254740992 can't be the id of facet x: a Sparrow message holds no integer above 2^53 - 1",
-		"@sparrow\nx: api {\n  @sparrow(id = 9007199254740992)\n  a(): op\n}\n":                                                    "9007199254740992 can't be the id of method a: a Sparrow message holds no integer above 2^53 - 1",
-		"@sparrow\nx: api {\n  a(t: T): op\n}\nT: type {\n  @tag(9007199254740992)\n  a: String\n}\n":                              "9007199254740992 can't be the tag of a: a Sparrow message holds no integer above 2^53 - 1",
-		"@sparrow\nx: api {\n  a(t: T): op\n}\n@id(9007199254740992)\nT: type {\n  a: String\n}\n":                                 "9007199254740992 can't be the TypeId of T: a Sparrow message holds no integer above 2^53 - 1",
-		"@sparrow\nx: api {\n  a(e: E): op\n}\nE: enum {\n  @sigil(9007199254740992)\n  A: Self\n}\n":                              "9007199254740992 can't be the sigil of A: a Sparrow message holds no integer above 2^53 - 1",
-		"@sparrow\n@retired(types = [9007199254740992])\nx: api {\n  a(): op\n}\n":                                                 "9007199254740992 can't be the retired id of facet x: a Sparrow message holds no integer above 2^53 - 1",
-		"@sparrow\nx: api {\n  a(t: String | Int): op\n}\n":                                                                        "has no Sparrow form: a union expression other than T | Null",
-		"@sparrow\nx: api {\n  @throws(E)\n  a(): op(String)\n}\n@sparrow.status(not_found)\n@sigil(70)\nE: error(500) {}\n":       "E has a core code, @sparrow.status(not_found), and a sigil of its own",
+		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"Acme_Parcels\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                                          "Acme_Parcels isn't a valid facet name",
+		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\", version = \"one\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                                  "one isn't a version",
+		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\", id = 3) {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                                             "3 can't be the id of facet x",
+		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"f\", id = 20) {\n  service(x) {\n    a = method()\n  }\n}\ng: sparrow.facet(\"g\", id = 20) {\n  service(x) {\n    a = method()\n  }\n}\n":              "facet g has id 20, which facet f already has",
+		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"f\") {\n  service(x) {\n    a = method()\n  }\n}\ng: sparrow.facet(\"f\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                "g is facet f, which f already is: a facet is declared once",
+		"x: service {\n  a(): call\n  b(): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method(1)\n    b = method(1)\n  }\n}\n":                                                                    "b has method id 1, which a already has in facet x",
+		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method(1)\n  }\n  retired(methods = [1])\n}\n":                                                                          "a has method id 1, which facet x retires",
+		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method(-1)\n  }\n}\n":                                                                                                   "-1 can't be the id of method a: ids can't be negative",
+		"x: service {\n  a(s: Stream(String), b: String): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                         "a streams from the client, so b has no place in its call",
+		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  tag(T.a, 0)\n}\nT: type {\n  a: String\n  b: String\n}\n":                                          "T tags some fields with tag(…) and not b",
+		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  tag(T.a, 0)\n  tag(T.b, 0)\n}\nT: type {\n  a: String\n  b: String\n}\n":                           "b has tag 0, which a already has in T",
+		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  tag(T.a, 2)\n  reserved(T, 2)\n}\nT: type {\n  a: String\n}\n":                                     "a has tag 2, which T reserves",
+		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  tag(T.a, -1)\n}\nT: type {\n  a: String\n}\n":                                                      "-1 can't tag a",
+		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  type_id(T, 12)\n}\nT: type {\n  a: String\n}\n":                                                    "12 can't be the TypeId of T",
+		"x: service {\n  a(t: T, u: U): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  type_id(T, 64)\n  type_id(U, 64)\n}\nT: type {\n  a: String\n}\nU: type {\n  b: String\n}\n": "U has TypeId 64, which T already has in facet x",
+		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  retired(types = [64])\n  type_id(T, 64)\n}\nT: type {\n  a: String\n}\n":                           "T has TypeId 64, which facet x retires",
+		"x: service {\n  a(t: P(String)): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  type_id(P, 70)\n}\nP(X: Any): type {\n  a: X\n}\n":                                         "P is generic",
+		"x: service {\n  a(e: E): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  sigil(E.A, 64)\n}\nE: enum {\n  A: Self\n  B: Self\n}\n":                                           "E gives some values a sigil(…) and not B",
+		"x: service {\n  a(e: E): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  sigil(E.A, 5)\n}\nE: enum {\n  A: Self\n}\n":                                                       "5 can't be the sigil of A",
+		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\", id = 9007199254740992) {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                              "9007199254740992 can't be the id of facet x: a Sparrow message holds no integer above 2^53 - 1",
+		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method(9007199254740992)\n  }\n}\n":                                                                                     "9007199254740992 can't be the id of method a: a Sparrow message holds no integer above 2^53 - 1",
+		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  tag(T.a, 9007199254740992)\n}\nT: type {\n  a: String\n}\n":                                        "9007199254740992 can't be the tag of a: a Sparrow message holds no integer above 2^53 - 1",
+		"x: service {\n  a(t: T): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  type_id(T, 9007199254740992)\n}\nT: type {\n  a: String\n}\n":                                      "9007199254740992 can't be the TypeId of T: a Sparrow message holds no integer above 2^53 - 1",
+		"x: service {\n  a(e: E): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  sigil(E.A, 9007199254740992)\n}\nE: enum {\n  A: Self\n}\n":                                        "9007199254740992 can't be the sigil of A: a Sparrow message holds no integer above 2^53 - 1",
+		"x: service {\n  a(): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  retired(types = [9007199254740992])\n}\n":                                                              "9007199254740992 can't be the retired id of facet x: a Sparrow message holds no integer above 2^53 - 1",
+		"x: service {\n  a(t: String | Int): call\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n}\n":                                                                                      "has no Sparrow form: a union expression other than T | Null",
+		"x: service {\n  @throws(E)\n  a(): call(String)\n}\nf: sparrow.facet(\"x\") {\n  service(x) {\n    a = method()\n  }\n  code(E, not_found)\n  sigil(E, 70)\n}\nE: error(500) {}\n":                       "E has a core code, code(not_found), and a sigil of its own",
 	} {
 		_, res := build(t, map[string]string{"index.heron": shead + src})
 		if got := diags(res); !strings.Contains(got, want) {
@@ -363,14 +375,19 @@ func TestSparrowDiagnostics(t *testing.T) {
 // reached in when others of the facet are written.
 func TestSparrowIDLints(t *testing.T) {
 	m, res := build(t, map[string]string{"index.heron": shead + `
-@sparrow
-x: api {
-  @sparrow(id = 5)
-  a(t: T): op(U)
-  b(): op(String)
+x: service {
+  a(t: T): call(U)
+  b(): call(String)
 }
 
-@id(64)
+f: sparrow.facet("x") {
+  service(x) {
+    a = method(5)
+    b = method()
+  }
+  type_id(T, 64)
+}
+
 T: type { a: String }
 
 U: type { b: String }
@@ -384,8 +401,8 @@ U: type { b: String }
 	}
 	all := strings.Join(got, "\n")
 	for _, want := range []string{
-		"U has no @sparrow.id while other types of facet x do: its TypeId, 65,",
-		"b has no id in @sparrow while other methods of facet x do: its method id, 0,",
+		"U has no type_id(…) while other types of facet x do: its TypeId, 65,",
+		"b has no id in its method(…) while other methods of facet x do: its method id, 0,",
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("missing %q in\n%s", want, all)

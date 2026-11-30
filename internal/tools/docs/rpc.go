@@ -37,7 +37,7 @@ func (s *Site) opBindings(op *resolve.Node) []string {
 		return nil
 	}
 	var out []string
-	if rpc.HTTPBound(s.Checker, op) {
+	if m.HTTPBound(op) {
 		out = append(out, bindHTTP)
 	}
 	if me != nil && (me.Service.Has("grpc") || me.Service.Has("grpc_web")) {

@@ -37,6 +37,9 @@ func (t Type) Elem() Type {
 
 type reader struct {
 	c *types.Checker
+	// stmts holds the binding statements that name each node, such as
+	// field(Parcel.id, 1), as annotations of their transport.
+	stmts map[*resolve.Node][]ann
 }
 
 // resolvePath resolves a path syntax node written at a site.
