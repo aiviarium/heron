@@ -225,6 +225,32 @@ let url = (f) => "file://" + path.join(dir, f)
     if (b !== browser) await b.close()
   }))
 
+  // A link followed from the keyboard shows its page in place with the
+  // page column focused, as a load leaves it, and no focus ring around the
+  // column: the ring is for controls and links.
+  {
+    const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    await p.goto(served(linkTo))
+    await p.waitForFunction(() => document.documentElement.dataset.islands === "ready")
+    const h = await p.evaluate(() => {
+      const a = [...document.querySelectorAll(".sidebar a[href]")].find((a) => (a.checkVisibility ? a.checkVisibility() : a.offsetParent) && !a.getAttribute("aria-current") && !/^([a-z]+:|#)/.test(a.getAttribute("href")))
+      if (a) a.focus()
+      return a?.getAttribute("href")
+    })
+    if (h) {
+      const before = await p.evaluate(() => Number(document.documentElement.dataset.navs) || 0)
+      await p.keyboard.press("Enter")
+      await p.waitForFunction((n) => (Number(document.documentElement.dataset.navs) || 0) > n, before, { timeout: 15000 }).catch(() => {})
+      await p.waitForFunction(() => document.documentElement.dataset.islands === "ready", null, { timeout: 15000 })
+      const f = await p.evaluate(() => {
+        const a = document.activeElement
+        return { main: a?.id === "main", ring: a ? getComputedStyle(a).outlineStyle : "" }
+      })
+      if (f.main && f.ring !== "none") fail.push(`focus: following ${h} from the keyboard rings the page column (${f.ring})`)
+    }
+    await p.close()
+  }
+
   // Back and forward between pages shown in place: the page the URL names.
   {
     const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
