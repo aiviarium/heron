@@ -29,7 +29,7 @@ const (
 )
 
 func (s Shape) String() string {
-	return [...]string{"root", "declared", "value", "anonymous", "scope", "set", "implicit", "mounted", "heading", "element", "builtin", "step"}[s]
+	return [...]string{"root", "declared", "value", "anonymous", "scope", "set", "implicit", "mounted", "heading", "element", "builtin", "step", "constant"}[s]
 }
 
 // Site is a member in a file, with the scope it was read in.

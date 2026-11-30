@@ -87,7 +87,7 @@ func (c *Checker) value(e ast.Expr, want ty, sc *resolve.Scope, file *resolve.Fi
 	if e == nil {
 		return
 	}
-	if p != nil && p.Name == "binding" && p.std == "schema" {
+	if p != nil && (p.Name == "binding" || p.Name == "entries_from") && p.std == "schema" {
 		// accept(binding = returns) names the field it admits; it
 		// declares the name rather than referring to one.
 		return
@@ -353,6 +353,7 @@ func (c *Checker) expr(e ast.Expr, sc *resolve.Scope, file *resolve.File, loc *l
 			case d == nil:
 				c.argExprsIn(e.Args(), sc, file, loc)
 			case c.IsKind(d):
+				d = c.pick(d, e.Args(), nil, sc, file)
 				c.args(e.Args(), c.Params(d), "kind "+d.Name, sc, file, false)
 			case c.IsType(d):
 				c.construct(d, e.Args(), sc, file)

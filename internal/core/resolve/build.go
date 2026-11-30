@@ -78,7 +78,7 @@ func prelude(name string) []string {
 // written with, std/schema, std/types and std/doc: the format describes
 // itself with them, and they reach each other, as std/types's ops take
 // std/spec's examples and reference its touchable kinds.
-var bootstrap = map[string]bool{PreludeName + "@1": true, SpecName + "@1": true, "std/schema@1": true, "std/types@1": true, "std/doc@1": true}
+var bootstrap = map[string]bool{PreludeName + "@1": true, SpecName + "@1": true, "std/schema@1": true, "std/types@1": true, "std/types@2": true, "std/doc@1": true}
 
 // Resolve reads the tree of an entry point.
 func (r *Resolver) Resolve(entry FileID) *Tree {
@@ -184,6 +184,7 @@ func (b *builder) member(f *File, m ast.Member, target *Node, sc *Scope) {
 		if n != nil {
 			body := b.bodyScope(f, n, sc, m.Params())
 			body.directives = isPackageNode(n)
+			b.constants(n, m.Type(), site)
 			b.body(f, m.Body(), n, body)
 			b.macroSource(n, m.Type(), site)
 		}
@@ -369,6 +370,66 @@ func (b *builder) declare(site Site, segs []string, target *Node, shape Shape) *
 	parent.add(n)
 	b.attach(n, site)
 	return n
+}
+
+// constants gives an enum written with arguments, as `enum("info",
+// "warning")` or `enum(low = 1, high = 9)`, a node per value, so
+// `Level.info` names one as it names a variant of an enum's body. The
+// checker holds them to the enum's rules; here a text that isn't a name or
+// a value named twice is left out or reported as any name is.
+func (b *builder) constants(n *Node, t ast.Type, site Site) {
+	nt, ok := t.(ast.NamedType)
+	if !ok || nt.Args().N == nil {
+		return
+	}
+	segs := PathSegs(nt.Path().N)
+	if len(segs) == 0 || segs[len(segs)-1] != "enum" {
+		return
+	}
+	for _, a := range nt.Args().Args() {
+		var name string
+		var at *syntax.Node
+		var val ast.Expr
+		switch a := a.(type) {
+		case ast.PositionalArg:
+			sl, ok := a.Expr().(ast.StringLit)
+			if !ok {
+				return // the other form: implements = […] or an interface
+			}
+			v, ok := StringValue(sl.N)
+			if !ok || !isName(v) {
+				continue
+			}
+			name, at, val = v, sl.N, sl
+		case ast.NamedArg:
+			if a.Ident() == nil || a.Ident().Text == "implements" {
+				return
+			}
+			name, at, val = a.Ident().Text, a.N, a.Expr()
+		}
+		if name == "" || n.byName[name] != nil {
+			continue
+		}
+		c := &Node{Name: name, Shape: ShapeConstant, Decl: Site{File: site.File, N: at, Scope: site.Scope}, Value: val}
+		c.ValueSite = c.Decl
+		n.add(c)
+	}
+}
+
+// isName reports whether a text is a name a path can hold.
+func isName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i, r := range s {
+		switch {
+		case r == '_', r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
+		case r >= '0' && r <= '9' && i > 0:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func qualified(parent *Node, name string) string {
@@ -763,7 +824,7 @@ func (b *builder) pkg(spec string, from *File, site Site) *Package {
 		major = v
 		key = name + "@" + strconv.Itoa(major)
 		if strings.HasPrefix(name, "std/") {
-			entry = FileID(stdPrefix + strings.TrimPrefix(name, "std/") + "/package.heron")
+			entry = StdEntry(name, major)
 		} else {
 			for _, d := range b.r.PackageDirs {
 				id, err := join(d, name+"/package.heron")

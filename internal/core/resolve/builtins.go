@@ -17,6 +17,11 @@ const ShapeBuiltin Shape = ShapeElement + 1
 // number, as `3` or `2a`.
 const ShapeStep Shape = ShapeElement + 2
 
+// ShapeConstant marks a value of an enum written as arguments, as info in
+// `enum("info", "warning")` or low in `enum(low = 1)`: its Decl is the
+// argument and its Value the constant.
+const ShapeConstant Shape = ShapeElement + 3
+
 var (
 	builtinsOnce  sync.Once
 	builtinsScope *Scope

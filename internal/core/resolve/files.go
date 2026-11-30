@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"strconv"
 	"crypto/sha256"
 	"errors"
 	"io/fs"
@@ -24,6 +25,43 @@ const stdPrefix = "std:"
 
 // IsStd reports whether the file is embedded in the binary.
 func (id FileID) IsStd() bool { return strings.HasPrefix(string(id), stdPrefix) }
+
+// StdEntry is the entry file of a standard package's major version, such
+// as "std:types/package.heron", or "std:types/v1/package.heron" for an
+// earlier major the binary keeps beside the current one.
+func StdEntry(name string, major int) FileID {
+	name = strings.TrimPrefix(name, "std/")
+	if major > 0 {
+		id := FileID(stdPrefix + name + "/v" + strconv.Itoa(major) + "/package.heron")
+		if _, err := fs.Stat(std.FS, strings.TrimPrefix(string(id), stdPrefix)); err == nil {
+			return id
+		}
+	}
+	return FileID(stdPrefix + name + "/package.heron")
+}
+
+// StdPackage is the standard package an embedded package's entry file
+// declares, as "types" for "std:types/package.heron" and for
+// "std:types/v1/package.heron", or "" for any other file.
+func (id FileID) StdPackage() string {
+	s, ok := strings.CutPrefix(string(id), stdPrefix)
+	if !ok {
+		return ""
+	}
+	s, ok = strings.CutSuffix(s, "/package.heron")
+	if !ok {
+		return ""
+	}
+	if i := strings.Index(s, "/v"); i > 0 {
+		if _, err := strconv.Atoi(s[i+2:]); err == nil {
+			s = s[:i]
+		}
+	}
+	if strings.Contains(s, "/") {
+		return ""
+	}
+	return s
+}
 
 // Dir returns the identity's directory, in the same namespace.
 func (id FileID) Dir() string {

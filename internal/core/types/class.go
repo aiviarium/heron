@@ -20,7 +20,18 @@ func stdFile(pkg string) resolve.FileID { return resolve.FileID("std:" + pkg + "
 // IsStd reports whether n is the declaration at path in the standard
 // package pkg, such as IsStd(n, "schema", "schema.kind").
 func IsStd(n *resolve.Node, pkg, path string) bool {
-	return n != nil && n.Decl.File != nil && n.Decl.File.ID == stdFile(pkg) && n.Path() == path
+	return n != nil && n.Decl.File != nil && n.Decl.File.ID.StdPackage() == pkg && n.Path() == path
+}
+
+// sameStd reports whether two declarations are one standard declaration in
+// two major versions of its package, as types.type of std/types@1 and @2,
+// which hold the same place wherever a kind is named.
+func sameStd(a, b *resolve.Node) bool {
+	if a == nil || b == nil || a.Decl.File == nil || b.Decl.File == nil {
+		return false
+	}
+	pa := a.Decl.File.ID.StdPackage()
+	return pa != "" && pa == b.Decl.File.ID.StdPackage() && a.Path() == b.Path()
 }
 
 // meta is what a node's kind slot names, resolved once.
@@ -425,7 +436,7 @@ func (c *Checker) Categories(k *resolve.Node) []*resolve.Node { return c.refList
 // an `on` or `accept` list names.
 func (c *Checker) Fits(k *resolve.Node, targets []*resolve.Node) bool {
 	for _, t := range targets {
-		if t == k {
+		if t == k || sameStd(t, k) {
 			return true
 		}
 		for _, o := range t.Overloads {
@@ -451,8 +462,11 @@ type Param struct {
 	Type     ty
 	Optional bool // `name?:` or a default
 	Variadic bool
-	N        *syntax.Node
-	std      string // the standard package declaring it, or ""
+	// Named marks a variadic parameter that also takes name = value
+	// pairs, as `enum(low = 1, high = 9)` passes them.
+	Named bool
+	N     *syntax.Node
+	std   string // the standard package declaring it, or ""
 }
 
 // Params returns the parameters a declaration takes in its own `( … )`.
@@ -481,11 +495,14 @@ func (c *Checker) Params(n *resolve.Node) []Param {
 		}
 		pp := Param{Name: id.Text, N: p.N, Optional: p.Question() != nil || p.Default() != nil}
 		if n.Decl.File != nil && n.Decl.File.ID.IsStd() {
-			pp.std = strings.TrimSuffix(strings.TrimPrefix(string(n.Decl.File.ID), "std:"), "/package.heron")
+			pp.std = n.Decl.File.ID.StdPackage()
 		}
 		for _, f := range p.Flags().Idents() {
-			if f.Text == "variadic" {
+			switch f.Text {
+			case "variadic":
 				pp.Variadic = true
+			case "named":
+				pp.Named = true
 			}
 		}
 		if t := p.Type(); t != nil {
@@ -501,6 +518,9 @@ func (c *Checker) Params(n *resolve.Node) []Param {
 // kind, as a case takes its scenario's.
 func (c *Checker) KindParams(k *resolve.Node, instance *resolve.Node) []Param {
 	if from := c.refArg(k, "args_from"); from != nil {
+		if instance == nil {
+			return nil
+		}
 		for a := instance.Parent; a != nil; a = a.Parent {
 			if c.KindOf(a) == from {
 				return c.Params(a)
@@ -528,6 +548,35 @@ type Field struct {
 	Flag bool // a flag of the node's kind, set like a boolean
 	Decl *resolve.Node
 	Open bool // the node is open: any name is a field
+	// Entry marks an entry of an `entries_from` kind, named after Decl,
+	// the member it binds; Value is the kind its value must be, or nil.
+	Entry bool
+	Value *resolve.Node
+}
+
+// fieldsHolder is the node a `fields_from` kind's instance takes its fields
+// from: the nearest enclosing node of that kind, or else its parent when
+// the parent's kind is a sibling of it in the same package that takes this
+// kind, as an example takes a notification's parameters as it takes a
+// call's.
+func (c *Checker) fieldsHolder(n, from *resolve.Node) *resolve.Node {
+	for a := n.Parent; a != nil; a = a.Parent {
+		if k := c.KindOf(a); k == from || sameStd(k, from) {
+			return a
+		}
+	}
+	p := n.Parent
+	if p == nil {
+		return nil
+	}
+	pk, k := c.KindOf(p), c.KindOf(n)
+	if pk == nil || k == nil || pk.Decl.File == nil || from.Decl.File == nil {
+		return nil
+	}
+	if pk.Decl.File.ID.StdPackage() != "" && pk.Decl.File.ID.StdPackage() == from.Decl.File.ID.StdPackage() && c.Accepts(p, k) {
+		return p
+	}
+	return nil
 }
 
 // Open reports whether a node accepts members it doesn't declare: the file
@@ -602,15 +651,15 @@ func (c *Checker) Field(n *resolve.Node, name string) (Field, bool) {
 				return f, true
 			}
 		}
+		if f, ok := c.entryField(n, k, name); ok {
+			return f, true
+		}
 		if from := c.refArg(k, "fields_from"); from != nil {
-			for a := n.Parent; a != nil; a = a.Parent {
-				if c.KindOf(a) == from {
-					for _, p := range c.Params(a) {
-						if p.Name == name {
-							return Field{Name: name, Type: p.Type}, true
-						}
+			if a := c.fieldsHolder(n, from); a != nil {
+				for _, p := range c.Params(a) {
+					if p.Name == name {
+						return Field{Name: name, Type: p.Type}, true
 					}
-					break
 				}
 			}
 			for _, b := range c.bindings(k) {
@@ -791,17 +840,142 @@ func (c *Checker) Implements(t *resolve.Node) []*resolve.Node {
 // bindings returns the names a kind's `accept(binding = …)` entries admit.
 func (c *Checker) bindings(k *resolve.Node) []string {
 	var out []string
-	for _, ch := range k.Children {
-		if ch.Shape != resolve.ShapeAnon || calleePath(ch) == nil || resolve.PathText(calleePath(ch)) != "accept" {
-			continue
-		}
-		for _, a := range (ast.Invoke{N: ch.Decl.N}).Args().Args() {
-			if na, ok := a.(ast.NamedArg); ok && na.Ident() != nil && na.Ident().Text == "binding" {
-				out = append(out, strings.TrimSpace(na.Expr().Syntax().Text()))
-			}
+	for _, a := range c.acceptList(k) {
+		if a.bindingText != "" {
+			out = append(out, a.bindingText)
 		}
 	}
 	return out
+}
+
+// EntriesFrom is the parameter an `entries_from` kind names, whose
+// argument references the node its body's entries are named after, or "".
+func (c *Checker) EntriesFrom(k *resolve.Node) string {
+	for x, i := k, 0; x != nil && i < 8; x, i = c.Extends(x), i+1 {
+		if pe, ok := namedArg(x, "entries_from").(ast.PathExpr); ok {
+			return resolve.PathText(pe.Path().N)
+		}
+	}
+	return ""
+}
+
+// EntryTarget is the node an instance of an `entries_from` kind binds: the
+// node its argument for that parameter references, as the service of
+// `notes_http: http.binding(notes)`, or nil.
+func (c *Checker) EntryTarget(n *resolve.Node) *resolve.Node {
+	k := c.KindOf(n)
+	if k == nil {
+		return nil
+	}
+	param := c.EntriesFrom(k)
+	if param == "" {
+		return nil
+	}
+	e := c.KindArgExpr(n, k, param)
+	pe, ok := e.(ast.PathExpr)
+	if !ok || n.Decl.Scope == nil {
+		return nil
+	}
+	if t := c.Refs[pe.Path().N]; t != nil {
+		return t
+	}
+	return c.lookupPath(n.Decl.Scope, n.Decl.File, off(pe.N), resolve.PathSegs(pe.Path().N), nil)
+}
+
+// KindArgExpr is the argument an instance passes for its kind's parameter
+// name, named or positional, or nil.
+func (c *Checker) KindArgExpr(n, k *resolve.Node, name string) ast.Expr {
+	args := declArgs(n)
+	if len(args) == 0 {
+		return nil
+	}
+	params := c.KindParams(k, n)
+	var pos []ast.Arg
+	for _, a := range args {
+		if na, ok := a.(ast.NamedArg); ok {
+			if na.Ident() != nil && na.Ident().Text == name {
+				return na.Expr()
+			}
+			continue
+		}
+		pos = append(pos, a)
+	}
+	i := 0
+	for _, p := range params {
+		if namedArg(n, p.Name) != nil {
+			continue
+		}
+		if i >= len(pos) {
+			return nil
+		}
+		if p.Name == name {
+			return pos[i].(ast.PositionalArg).Expr()
+		}
+		if p.Variadic {
+			return nil
+		}
+		i++
+	}
+	return nil
+}
+
+// EntryKinds are the `accept(binding = …)` entries of an `entries_from`
+// kind: the kind of member an entry is named after, and the kind of its
+// value, nil where any kind goes.
+func (c *Checker) EntryKinds(k *resolve.Node) [][2]*resolve.Node {
+	var out [][2]*resolve.Node
+	for _, a := range c.acceptList(k) {
+		if a.binding != nil {
+			out = append(out, [2]*resolve.Node{a.binding, a.kind})
+		}
+	}
+	return out
+}
+
+// entryField finds name among the members of the node an `entries_from`
+// kind's instance binds, of a kind its `accept(binding = …)` lists.
+func (c *Checker) entryField(n, k *resolve.Node, name string) (Field, bool) {
+	if c.EntriesFrom(k) == "" {
+		return Field{}, false
+	}
+	t := c.EntryTarget(n)
+	if t == nil {
+		// Nothing to check against: the argument is reported on its own.
+		return Field{Name: name, Entry: true}, true
+	}
+	m := c.entryMember(t, name)
+	if m == nil {
+		return Field{}, false
+	}
+	for _, ek := range c.EntryKinds(k) {
+		if mk := c.KindOf(m); mk != nil && c.Fits(mk, []*resolve.Node{ek[0]}) {
+			return Field{Name: name, Entry: true, Decl: m, Value: ek[1]}, true
+		}
+	}
+	return Field{}, false
+}
+
+// entryMember is a member of a bound node by name, its own or one it takes
+// from a node it implements, as a service takes another's calls.
+func (c *Checker) entryMember(t *resolve.Node, name string) *resolve.Node {
+	seen := map[*resolve.Node]bool{}
+	var find func(t *resolve.Node) *resolve.Node
+	find = func(t *resolve.Node) *resolve.Node {
+		if t == nil || seen[t] {
+			return nil
+		}
+		seen[t] = true
+		if m := t.Child(name); m != nil {
+			return m
+		}
+		for _, i := range c.refList(t, "implements") {
+			if m := find(i); m != nil {
+				return m
+			}
+		}
+		return nil
+	}
+	return find(t)
 }
 
 // kindFlag finds a flag in scope that attaches to kind k, so a node may set
@@ -871,6 +1045,12 @@ type acceptEntry struct {
 	text           string // the type of the text, as accept(text = Verbatim) names it
 	max            int    // 0 for no bound
 	site           *resolve.Node
+	// binding is the kind of member an entry of an `entries_from` kind is
+	// named after, as types.call in accept(binding = types.call, kind =
+	// method); kind is then the kind of the entry's value. bindingText is
+	// the binding as written, a field's name in a `fields_from` kind.
+	binding     *resolve.Node
+	bindingText string
 }
 
 func (c *Checker) acceptList(k *resolve.Node) []acceptEntry {
@@ -906,6 +1086,14 @@ func (c *Checker) acceptList(k *resolve.Node) []acceptEntry {
 				e.text = text
 			case "max":
 				fmt.Sscan(text, &e.max)
+			case "binding":
+				e.bindingText = text
+				if pe, ok := x.(ast.PathExpr); ok {
+					e.binding = c.lookupPath(ch.Decl.Scope, ch.Decl.File, off(pe.N), resolve.PathSegs(pe.Path().N), c.IsKind)
+					if e.binding != nil && !c.IsKind(e.binding) {
+						e.binding = nil
+					}
+				}
 			case "kind", "category":
 				pe, ok := x.(ast.PathExpr)
 				if !ok {
