@@ -114,8 +114,8 @@ func TestOpPageParts(t *testing.T) {
 			}
 		}
 	}
-	if h := page("refunds.ping.html"); strings.Contains(h, `class="status ok"`) {
-		t.Error("an op with no result type shows a success response")
+	if h := page("refunds.ping.html"); !strings.Contains(h, `<code class="status ok">204</code></div></div>`) {
+		t.Error("a call without a result doesn't answer 204 with no body")
 	}
 	if h := page("live.talk.html"); !strings.Contains(h, `<code class="path">/live/talk</code>`) {
 		t.Error("an op's own socket doesn't replace its api's")

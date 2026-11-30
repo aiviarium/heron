@@ -22,6 +22,10 @@ interface OpData {
   server?: string
   /** Each example's request message, or JSON-RPC envelope. */
   requests?: unknown[]
+  /** The Content-Type of the body, where it isn't JSON, as an HTTP entry's first `accepts`. */
+  contentType?: string
+  /** The Accept the call sends, an entry's own `produces` on a negotiated route. */
+  accept?: string
 }
 
 const serverKey = "heron-tryit-server"
@@ -130,6 +134,7 @@ export function TryIt(props: { root: HTMLElement }) {
     let path = op.path
     const query = new URLSearchParams()
     const headers: Record<string, string> = {}
+    if (op.accept) headers["Accept"] = op.accept
     let body: string | undefined
     for (const p of params()) {
       const v = values()[p.name] ?? ""
@@ -142,7 +147,8 @@ export function TryIt(props: { root: HTMLElement }) {
       } else if (p.in === "header") headers[p.header] = v
       else {
         body = v
-        headers["Content-Type"] = "application/json"
+        // A Content-Type passed as a parameter, as header("Content-Type"), wins.
+        headers["Content-Type"] ??= op.contentType || "application/json"
       }
     }
     const qs = query.toString()
