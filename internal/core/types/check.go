@@ -1328,6 +1328,15 @@ func (c *Checker) annotation(s resolve.Site) {
 			d, core = x, true
 		}
 	}
+	if d == nil || !c.IsAnnotation(d) {
+		if hint := TransportAnnotation(segs); hint != "" {
+			c.errorf(s.File, a.Path().N, "transport-annotation", "@%s binds the contract to a transport, which a binding does now: %s", strings.Join(segs, "."), hint)
+			if d == nil {
+				c.argExprs(a.Args(), s.Scope, s.File)
+			}
+			return
+		}
+	}
 	if d == nil {
 		c.errorf(s.File, a.Path().N, "unresolved", "unknown annotation @%s%s", strings.Join(segs, "."), c.closestWhere(s.Scope, segs[0], c.IsAnnotation))
 		c.argExprs(a.Args(), s.Scope, s.File)

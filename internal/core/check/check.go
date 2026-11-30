@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/aiviarium/heron/internal/core/bind"
 	"github.com/aiviarium/heron/internal/core/diag"
 	"github.com/aiviarium/heron/internal/core/icon"
 	"github.com/aiviarium/heron/internal/core/lens"
@@ -121,6 +122,9 @@ func (s *Session) checkTree(t *resolve.Tree) *Result {
 	// The RPC bindings: gRPC services and JSON-RPC methods (std/proto,
 	// std/jsonrpc), their names, numbers and what can't be projected.
 	res.Diags = append(res.Diags, rpc.Build(t, c).Diags...)
+	// The contracts on every transport: notifications and services that
+	// implement others.
+	res.Diags = append(res.Diags, bind.Check(t, c)...)
 	// The docs' lenses and authored pages (std/site). Their diagnostics
 	// name a lens where the checker would only say the name is unknown.
 	lds, replaced := lens.Check(t, c, CheckExample)
