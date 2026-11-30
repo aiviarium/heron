@@ -58,10 +58,10 @@ func IsFormat(c *types.Checker, n *resolve.Node) bool {
 	return project.KindPath(c, n) == "apis.format"
 }
 
-// Encodings are the names of the packages whose encodings a binding's
+// EncodingPackages are the names of the packages whose encodings a binding's
 // bodies are written in: those its `encodings` or `encoding` argument
 // names, or json where it names none.
-func (b *Binding) Encodings(c *types.Checker) []string {
+func (b *Binding) EncodingPackages(c *types.Checker) []string {
 	e := b.Args.Get(-1, "encodings")
 	if e == nil {
 		e = b.Args.Get(-1, "encoding")

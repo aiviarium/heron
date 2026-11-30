@@ -879,7 +879,7 @@ func (s *FormatSet) statements(t *resolve.Tree, c *types.Checker) {
 		if f := s.byNode[n]; f != nil {
 			encs, where = []string{f.Encoding}, n.Name+", written in "+f.codecName()
 		} else if b := bindings.Of(n); b != nil {
-			encs = b.Encodings(c)
+			encs = b.EncodingPackages(c)
 			where = b.Name()
 			if where == "" {
 				where = "the binding"
