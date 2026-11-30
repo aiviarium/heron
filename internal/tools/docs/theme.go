@@ -3,12 +3,19 @@ package docs
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
+	"github.com/aiviarium/heron/web/themes/flair"
 	"github.com/aiviarium/heron/web/tokens"
 )
+
+// builtinThemes are the themes Heron ships, which a site names, or a theme
+// extends, as "heron:<name>".
+var builtinThemes = map[string]fs.FS{"flair": flair.FS}
 
 // ThemeManifest is the file a theme package keeps at its root,
 // heron-theme.json. Paths are relative to the package's folder.
@@ -96,8 +103,14 @@ func LoadTheme(spec, dir string) (*Theme, error) {
 	leaf := layers[len(layers)-1]
 	th := &Theme{Spec: spec, Dir: leaf.dir}
 	var pj struct{ Name, Version string }
-	if b, err := os.ReadFile(filepath.Join(leaf.dir, "package.json")); err == nil {
+	if b, err := fs.ReadFile(leaf.fsys, "package.json"); err == nil {
 		_ = json.Unmarshal(b, &pj)
+	}
+	bundleDir := leaf.dir
+	if bundleDir == "" {
+		// A theme Heron ships has no folder; its files are in the
+		// bundler's namespace, and the bundle is written as if from here.
+		bundleDir = dir
 	}
 	th.Name, th.Version = pj.Name, pj.Version
 	var css strings.Builder
@@ -143,12 +156,12 @@ func LoadTheme(spec, dir string) (*Theme, error) {
 				if err != nil {
 					return nil, err
 				}
-				*list.into = append(*list.into, filepath.Join(l.dir, p))
+				*list.into = append(*list.into, l.entry(p))
 			}
 		}
 	}
 	if len(cssEntries) > 0 {
-		b, assets, err := bundleTheme(spec, leaf.dir, "theme.css", cssEntries, true)
+		b, assets, err := bundleTheme(spec, bundleDir, "theme.css", cssEntries, true)
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +169,7 @@ func LoadTheme(spec, dir string) (*Theme, error) {
 		th.Files = append(th.Files, assets...)
 	}
 	if len(jsEntries) > 0 {
-		b, assets, err := bundleTheme(spec, leaf.dir, "theme.js", jsEntries, false)
+		b, assets, err := bundleTheme(spec, bundleDir, "theme.js", jsEntries, false)
 		if err != nil {
 			return nil, err
 		}
@@ -223,7 +236,11 @@ func LoadTheme(spec, dir string) (*Theme, error) {
 // theme further down.
 type themeLayer struct {
 	spec, dir, prefix string
-	m                 ThemeManifest
+	// builtin is the name of a theme Heron ships, read from fsys; dir is
+	// then "".
+	builtin string
+	fsys    fs.FS
+	m       ThemeManifest
 }
 
 // themeLayers reads the theme spec names and the themes it extends, the
@@ -233,27 +250,39 @@ func themeLayers(spec, dir string) ([]*themeLayer, error) {
 	seen := map[string]bool{}
 	prefix := ""
 	for spec != "" {
-		pkgDir, err := findTheme(spec, dir)
-		if err != nil {
-			return nil, err
+		l := &themeLayer{spec: spec, prefix: prefix}
+		if name, ok := strings.CutPrefix(spec, "heron:"); ok {
+			l.builtin, l.fsys = name, builtinThemes[name]
+			if l.fsys == nil {
+				return nil, fmt.Errorf("theme %s: Heron ships no theme %s", spec, name)
+			}
+		} else {
+			pkgDir, err := findTheme(spec, dir)
+			if err != nil {
+				return nil, err
+			}
+			if abs, err := filepath.Abs(pkgDir); err == nil {
+				pkgDir = abs
+			}
+			l.dir, l.fsys = pkgDir, os.DirFS(pkgDir)
 		}
-		if abs, err := filepath.Abs(pkgDir); err == nil {
-			pkgDir = abs
-		}
-		if seen[pkgDir] {
+		key := l.dir + "\x00" + l.builtin
+		if seen[key] {
 			return nil, fmt.Errorf("theme %s: extends itself", spec)
 		}
-		seen[pkgDir] = true
-		raw, err := os.ReadFile(filepath.Join(pkgDir, ThemeFile))
+		seen[key] = true
+		raw, err := fs.ReadFile(l.fsys, ThemeFile)
 		if err != nil {
-			return nil, fmt.Errorf("theme %s: %s has no %s", spec, pkgDir, ThemeFile)
+			return nil, fmt.Errorf("theme %s: %s has no %s", spec, l.where(), ThemeFile)
 		}
-		l := &themeLayer{spec: spec, dir: pkgDir, prefix: prefix}
 		if err := json.Unmarshal(raw, &l.m); err != nil {
 			return nil, fmt.Errorf("theme %s: %s: %v", spec, ThemeFile, err)
 		}
 		chain = append([]*themeLayer{l}, chain...)
-		spec, dir, prefix = l.m.Extends, pkgDir, prefix+"base/"
+		if l.builtin != "" && l.m.Extends != "" {
+			return nil, fmt.Errorf("theme %s: a theme Heron ships extends no other", spec)
+		}
+		spec, dir, prefix = l.m.Extends, l.dir, prefix+"base/"
 	}
 	return chain, nil
 }
@@ -265,11 +294,28 @@ func (l *themeLayer) file(rel string) (string, []byte, error) {
 	if filepath.IsAbs(rel) || clean == ".." || strings.HasPrefix(clean, "../") {
 		return "", nil, fmt.Errorf("theme %s: %s is outside the package", l.spec, rel)
 	}
-	b, err := os.ReadFile(filepath.Join(l.dir, clean))
+	b, err := fs.ReadFile(l.fsys, clean)
 	if err != nil {
 		return "", nil, fmt.Errorf("theme %s: %v", l.spec, err)
 	}
 	return clean, b, nil
+}
+
+// entry is how the bundler finds a stylesheet or script of the theme: its
+// path on disk, or for a theme Heron ships its path in themeNamespace.
+func (l *themeLayer) entry(rel string) string {
+	if l.builtin != "" {
+		return themeNamespace + ":" + path.Join(l.builtin, rel)
+	}
+	return filepath.Join(l.dir, rel)
+}
+
+// where names the theme's folder in an error.
+func (l *themeLayer) where() string {
+	if l.builtin != "" {
+		return "Heron's theme " + l.builtin
+	}
+	return l.dir
 }
 
 // themeTokensCSS writes the tokens a theme sets: colours only where the

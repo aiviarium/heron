@@ -4,9 +4,10 @@ import("std/schema@1", "std/types@2", "std/doc@1", "std/grammar@1")
 site: package(version = "1.0", requires = ["std/doc@1"]) {
   /// The site generator's configuration.
   config: kind {
-    /// The theme package: `npm:<name>@<major>`, found in node_modules, or
-    /// a folder such as "./theme". Its tokens, fonts, logo and CSS go in a
-    /// `theme` layer after the built-in theme.
+    /// The theme package: `npm:<name>@<major>`, found in node_modules, a
+    /// folder such as "./theme", or "heron:flair", the theme Heron ships.
+    /// Its tokens, fonts, logo and CSS go in a `theme` layer after the
+    /// built-in theme, after those of the theme it extends.
     theme?: String
     /// How many levels of sections get pages of their own; 2 unless set.
     /// Components, commands, use cases and screens get pages at any

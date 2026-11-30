@@ -120,3 +120,31 @@ func TestThemeExtends(t *testing.T) {
 		t.Errorf("a loop: %v", err)
 	}
 }
+
+func TestThemeExtendsFlair(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"site/heron-theme.json": `{"extends": "heron:flair", "tokens": "tokens.json", "css": ["site.css"]}`,
+		"site/tokens.json":      `{"color": {"accent": {"dark": "#333333", "light": "#444444", "role": "mark"}}}`,
+		"site/site.css":         `.site { color: red; }`,
+	})
+	th, err := LoadTheme("./site", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(th.CSS)
+	// Flair's tokens, its sheet, then the site's.
+	for _, want := range []string{"--flair-tint", ".site", "#333333", "--h-radius-card"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("css lacks %s:\n%s", want, css)
+		}
+	}
+	if strings.Index(css, "--flair-tint") > strings.Index(css, ".site") {
+		t.Errorf("Flair doesn't come first:\n%s", css)
+	}
+	if th, err := LoadTheme("heron:flair", dir); err != nil || !strings.Contains(string(th.CSS), "--flair-tint") {
+		t.Errorf("heron:flair as the site's theme: %v", err)
+	}
+	if _, err := LoadTheme("heron:nope", dir); err == nil {
+		t.Error("an unknown builtin theme loads")
+	}
+}
