@@ -304,6 +304,9 @@ func (c *Ctx) ruleMeta(n *resolve.Node) string {
 	if st := s.ruleStrength(n); st != "" {
 		parts = append(parts, `<code class="meta-strength">`+esc(st)+`</code>`)
 	}
+	if f := s.fromFragment(n); f != "" {
+		parts = append(parts, f)
+	}
 	for _, l := range []struct {
 		ts  []*resolve.Node
 		key string

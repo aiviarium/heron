@@ -7,6 +7,7 @@ package docs
 
 import (
 	"github.com/aiviarium/heron/internal/core/icon"
+	"github.com/aiviarium/heron/internal/core/jsonnames"
 	"github.com/aiviarium/heron/internal/core/rpc"
 	"slices"
 	"sort"
@@ -169,11 +170,14 @@ type Site struct {
 	navIcons     map[*Page]string // each entry's icon in the navigation, once worked out
 	anchors      map[string]*resolve.Node
 	implementors map[*resolve.Node][]*resolve.Node
-	// rpcModel is the tree's RPC projection, built on first use.
-	rpcModel *rpc.Model
-	// jsonCase is the case of names in JSON an api's @keys sets, while
-	// one api's description is written.
-	jsonCase string
+	// rpcModel is the tree's RPC projection, built on first use, and
+	// formatSet its formats.
+	rpcModel  *rpc.Model
+	formatSet *rpc.FormatSet
+	formats   []*resolve.Node
+	// jsonNames are the names in JSON the binding being rendered gives,
+	// while its pages are written.
+	jsonNames jsonnames.Names
 
 	// modes memoizes how the lens renders each node; lenses is the set
 	// of lens sites this one belongs to, if any.
@@ -264,6 +268,14 @@ func (s *Site) kindPath(n *resolve.Node) string {
 	if k := s.Checker.KindOf(n); k != nil {
 		p = k.Path()
 	}
+	// A service is laid out as an api was, and its calls and
+	// notifications as ops: the pages and the renderers are one for both.
+	switch p {
+	case "types.service":
+		p = "types.api"
+	case "types.call", "types.notification":
+		p = "types.op"
+	}
 	if s.kindPaths != nil {
 		s.kindPaths[n] = p
 	}
@@ -284,7 +296,7 @@ func (s *Site) own(n *resolve.Node) bool {
 			return false
 		}
 	}
-	if n.Decl.File != nil && n.Decl.File.ID.IsStd() {
+	if n.Decl.File != nil && n.Decl.File.ID.IsStd() && !n.Invoked() {
 		return false
 	}
 	return true
@@ -413,6 +425,8 @@ func (s *Site) classify() {
 			s.diagnostics = append(s.diagnostics, n)
 		case k == "types.api":
 			s.apis = append(s.apis, n)
+		case k == "apis.format":
+			s.formats = append(s.formats, n)
 		case k == "spec.states":
 			s.lifecycles = append(s.lifecycles, n)
 		case s.isTypeDecl(n):
@@ -576,7 +590,7 @@ func (s *Site) buildPages() {
 				continue
 			}
 			m, _ := httpRoute(s, op)
-			if m == "" && wsRoute(op) != "" {
+			if m == "" && wsRoute(s, op) != "" {
 				m = "WS"
 			}
 			if m == "" {
@@ -696,6 +710,16 @@ func (s *Site) buildPages() {
 		typeGroup(label("docs.nav.types"), rest)
 	}
 	typeGroup(label("docs.nav.errors"), s.errors)
+	if len(s.formats) > 0 {
+		// Each format with its CDDL, after the types it gives a wire form.
+		g := NavGroup{Title: label("docs.nav.formats")}
+		for _, f := range s.formats {
+			p := &Page{Node: f, File: s.fileFor(f), Title: f.Name, Layout: "type", Area: ref}
+			s.add(p)
+			g.Pages = append(g.Pages, p)
+		}
+		ref.Groups = append(ref.Groups, g)
+	}
 	s.referenceParts(docs, ref)
 
 	// The pages of the whole site: one small group at the bottom of every

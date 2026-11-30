@@ -218,7 +218,11 @@
           "name": "constant.numeric.heron"
         },
         {
-          "match": "\\b(import|include|do|let|if|else|for|in|return|true|false|null|and|or|not|match)\\b",
+          "match": "^\\s*(import|include)\\b",
+          "name": "keyword.control.heron"
+        },
+        {
+          "match": "\\b(do|let|if|else|for|in|return|true|false|null|and|or|not|match)\\b",
           "name": "keyword.control.heron"
         },
         {

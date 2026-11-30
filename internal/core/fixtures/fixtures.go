@@ -21,12 +21,13 @@ import (
 
 // Modes a fixture can be in. Mode decides which checks apply.
 const (
-	ModeHeron  = "heron"        // a Heron file: parses clean, formats to itself, checks clean
-	ModeError  = "heron-error"  // Heron that shows an error on purpose: parses losslessly
-	ModeSketch = "heron-sketch" // Heron with elided parts (…): parses losslessly with recovery
-	ModeProse  = "heron-md"     // a prose file, .heron.md
-	ModeMacro  = "heron-macro"  // a macro's template file, .macro.heron: parses clean as one, formats to itself
-	ModeOther  = "other"        // not Heron: a file tree, a grammar, TS, a commit message
+	ModeHeron    = "heron"          // a Heron file: parses clean, formats to itself, checks clean
+	ModeError    = "heron-error"    // Heron that shows an error on purpose: parses losslessly
+	ModeSketch   = "heron-sketch"   // Heron with elided parts (…): parses losslessly with recovery
+	ModeProse    = "heron-md"       // a prose file, .heron.md
+	ModeMacro    = "heron-macro"    // a macro's template file, .macro.heron: parses clean as one, formats to itself
+	ModeFragment = "heron-fragment" // a fragment file, .fragment.heron: parses clean, formats to itself
+	ModeOther    = "other"          // not Heron: a file tree, a grammar, TS, a commit message
 )
 
 // Block is one fenced code block of an example node of the spec package.
@@ -65,6 +66,8 @@ func (b Block) Ext() string {
 		return ".heron.md"
 	case ModeMacro:
 		return ".macro.heron"
+	case ModeFragment:
+		return ".fragment.heron"
 	}
 	switch b.Lang {
 	case "", "text":
@@ -85,16 +88,17 @@ func (b Block) Name() string {
 
 // IsHeron reports whether the fixture is Heron source of any mode.
 func (b Block) IsHeron() bool {
-	return b.Mode == ModeHeron || b.Mode == ModeError || b.Mode == ModeSketch || b.Mode == ModeProse || b.Mode == ModeMacro
+	return b.Mode == ModeHeron || b.Mode == ModeError || b.Mode == ModeSketch || b.Mode == ModeProse || b.Mode == ModeMacro || b.Mode == ModeFragment
 }
 
-// TemplateName is the file name a template file's block gives itself on
-// its first line, as `// resource_ops.macro.heron`, which the example's
-// Heron block names as a macro's source; "" when it gives none.
+// TemplateName is the file name a template or fragment file's block gives
+// itself on its first line, as `// resource_ops.macro.heron`, which the
+// example's Heron block names as a macro's or fragment's source; "" when
+// it gives none.
 func (b Block) TemplateName() string {
 	line, _, _ := strings.Cut(b.Content, "\n")
 	name, ok := strings.CutPrefix(strings.TrimSpace(line), "//")
-	if name = strings.TrimSpace(name); !ok || !syntax.IsTemplate(name) || strings.ContainsAny(name, " /") {
+	if name = strings.TrimSpace(name); !ok || !syntax.IsTemplate(name) && !syntax.IsFragmentFile(name) || strings.ContainsAny(name, " /") {
 		return ""
 	}
 	return name
@@ -346,7 +350,7 @@ func ReadModes(path string) (map[string]string, error) {
 			return nil, fmt.Errorf("%s:%d: want \"example.path mode\"", path, n)
 		}
 		switch fields[1] {
-		case ModeHeron, ModeError, ModeSketch, ModeProse, ModeMacro, ModeOther:
+		case ModeHeron, ModeError, ModeSketch, ModeProse, ModeMacro, ModeFragment, ModeOther:
 		default:
 			return nil, fmt.Errorf("%s:%d: unknown mode %q", path, n, fields[1])
 		}
@@ -372,6 +376,8 @@ func defaultMode(lang string) string {
 		return ModeProse
 	case "macro.heron":
 		return ModeMacro
+	case "fragment.heron":
+		return ModeFragment
 	}
 	return ModeOther
 }

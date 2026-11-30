@@ -15,7 +15,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/resolve"
 )
 
-const proseSrc = "import = [\"std/doc@1\"]\n" +
+const proseSrc = "import(\"std/doc@1\")\n" +
 	"let simply = \"x\"\n" +
 	"/// Simply documented, not `simply` in code.\n" +
 	"guide: section {\n" +
@@ -111,7 +111,7 @@ func applyFixes(src string, ds diag.List) string {
 }
 
 func TestProseAllow(t *testing.T) {
-	src := "import = [\"std/doc@1\"]\n" +
+	src := "import(\"std/doc@1\")\n" +
 		"@lint(allow = [\"Words.Flagged\"])\na: section {\n  | simply\n}\n" +
 		"@lint(allow = [\"Words\"])\nb: section {\n  | simply\n}\n" +
 		"c: section {\n  | simply\n}\n"
@@ -187,8 +187,10 @@ func TestProseFixtureSourceMaps(t *testing.T) {
 		}
 		seen[run.Result] = true
 		srcs := map[string]string{}
-		// Prose a macro produced is projected from the source it produced.
-		for _, f := range append(append([]*resolve.File(nil), run.Result.Tree.Files...), run.Result.Tree.Expansions...) {
+		// Prose a macro produced is projected from the source it produced,
+		// and a fragment's from its fragment file.
+		fs := append(append([]*resolve.File(nil), run.Result.Tree.Files...), run.Result.Tree.Expansions...)
+		for _, f := range append(fs, run.Result.Tree.Fragments...) {
 			srcs[string(f.ID)] = f.Src
 		}
 		for _, rg := range prose.Project(run.Result.Tree, run.Result.Checker) {

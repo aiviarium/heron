@@ -1,8 +1,8 @@
 // std/csv: comma-separated values, as an embedded language and an encoding
 // code reads and writes, from the Data and Scripting tabs.
-import = ["std/schema@1", "std/types@1"]
+import("std/schema@1", "std/types@2")
 
-csv: package(version = "1.0", requires = ["std/types@1"]) {
+csv: package(version = "1.0", requires = ["std/types@2"]) {
   /// CSV text, as an embedded language.
   csv: language(grammar = "text.csv")
 

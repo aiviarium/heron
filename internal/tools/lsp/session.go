@@ -209,6 +209,7 @@ var requests = map[string]handler{
 	"shutdown":                         func(s *Session, _ json.RawMessage) (any, error) { s.shutdown = true; return nil, nil },
 	"textDocument/completion":          (*Session).completion,
 	"textDocument/hover":               (*Session).hover,
+	"textDocument/signatureHelp":       (*Session).signatureHelp,
 	"textDocument/definition":          (*Session).definition,
 	"textDocument/references":          (*Session).references,
 	"textDocument/prepareRename":       (*Session).prepareRename,
@@ -331,6 +332,7 @@ func (s *Session) initialize(params json.RawMessage) (any, error) {
 				"triggerCharacters": []string{".", ":", "@", "<", "$", "#", "\"", "/", "{"},
 			},
 			"hoverProvider":              true,
+			"signatureHelpProvider":      map[string]any{"triggerCharacters": []string{"(", ","}},
 			"definitionProvider":         true,
 			"referencesProvider":         true,
 			"renameProvider":             map[string]any{"prepareProvider": true},
@@ -638,7 +640,7 @@ func treeHas(r *check.Result, id resolve.FileID) bool {
 			return true
 		}
 	}
-	for _, f := range r.Tree.Templates {
+	for _, f := range append(append([]*resolve.File(nil), r.Tree.Templates...), r.Tree.Fragments...) {
 		if f.ID == id {
 			return true
 		}
@@ -662,7 +664,7 @@ func treeFiles(t *resolve.Tree) []resolve.FileID {
 				out = append(out, f.ID)
 			}
 		}
-		for _, f := range t.Templates {
+		for _, f := range append(append([]*resolve.File(nil), t.Templates...), t.Fragments...) {
 			out = append(out, f.ID)
 		}
 		for _, p := range t.Imports {

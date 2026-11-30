@@ -913,6 +913,12 @@ table.ops col.method-col { width: 92px; }
 table.ops col.path-col { width: 24%; }
 table.ops .ops-group th { padding-top: var(--h-space-4); text-align: left; font: var(--h-font-weight-semibold) 12px var(--h-font-mono); color: var(--h-text-secondary); background: var(--h-bg-soft); }
 table.ops code.path { overflow-wrap: anywhere; }
+/* A negotiated route: request media type by response media type. */
+table.negotiation { margin: var(--h-space-2) 0 0; font-size: var(--h-font-size-ui); }
+table.negotiation th[scope="row"] { text-align: left; }
+table.negotiation td.current { background: var(--h-bg-soft); font-weight: var(--h-font-weight-semibold); }
+table.negotiation td.none { color: var(--h-text-faint); }
+.negotiation-errors code + code { margin-left: var(--h-space-1); }
 }
 
 @layer heron {

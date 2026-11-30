@@ -39,7 +39,7 @@ To build `heron` yourself, see [CONTRIBUTING.md](.github/CONTRIBUTING.md#buildin
 In an empty folder, write `index.heron`:
 
 ```heron
-import = ["std/doc@1"]
+import("std/doc@1")
 
 shopper: actor {{ Someone who buys from the shop. }}
 

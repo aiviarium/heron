@@ -1,8 +1,18 @@
-// std/ws: binds apis and ops to WebSockets, from the APIs tab. Each op
-// becomes a message type on the socket.
-import = ["std/schema@1", "std/types@1"]
+// std/ws: binds services to WebSockets, from the APIs tab. Each call and
+// notification an entry names becomes a message type on the socket.
+import("std/schema@1", "std/types@2", "std/apis@2")
 
-ws: package(version = "1.0", requires = ["std/types@1"]) {
-  /// Opens a socket at a path, on an api or an op.
-  ws(path: String): annotation(on = [types.api, types.op])
+ws: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
+  /// Opens a socket at a path for a service: each entry, named after a call
+  /// or notification, as `watch = message()`, is a message type on it.
+  @icon("radio")
+  socket(service: Ref(types.service), path?: String): kind(layer = Layer.CONTRACT, entries_from = service) {
+    accept(binding = types.call, kind = message)
+    accept(binding = types.notification, kind = message)
+    accept(kind = apis.server)
+  }
+
+  /// A call or notification as a message type on the socket, or on a socket
+  /// of its own at `path`.
+  message(path?: String): kind
 }

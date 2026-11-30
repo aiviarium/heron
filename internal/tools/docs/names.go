@@ -5,6 +5,7 @@ import (
 	"unicode"
 
 	"github.com/aiviarium/heron/internal/core/ast"
+	"github.com/aiviarium/heron/internal/core/bind"
 	"github.com/aiviarium/heron/internal/core/project"
 	"github.com/aiviarium/heron/internal/core/resolve"
 	"github.com/aiviarium/heron/internal/core/syntax"
@@ -357,35 +358,71 @@ func (s *Site) annRef(n *resolve.Node, name string) *resolve.Node {
 	return nil
 }
 
-// httpRoute returns an op's HTTP method and path, from @http<method>(path).
+// httpEntry is the entry of a call's first HTTP binding, or nil.
+func httpEntry(s *Site, op *resolve.Node) *bind.Entry {
+	for _, e := range s.rpc().Bindings.EntriesOf(op) {
+		if e.Binding.Transport == "http" {
+			return e
+		}
+	}
+	return nil
+}
+
+// httpRoute returns a call's HTTP method and path, from the entry of its
+// first HTTP binding, as get_note = get("/notes/:id").
 func httpRoute(s *Site, op *resolve.Node) (method, path string) {
-	for _, a := range annotationsNamed(op, "http") {
-		for _, f := range flagsOf(a.Flags()) {
-			method = strings.ToUpper(f)
-		}
-		if p, ok := argString(a.Args(), 0, "path"); ok {
-			path = p
-		}
+	e := httpEntry(s, op)
+	if e == nil {
+		return "", ""
 	}
-	return method, path
+	return strings.ToUpper(e.Kind), e.Args.String(0, "path")
 }
 
-// basePath returns an api's base path, from @http(base_path = …).
-func basePath(s *Site, api *resolve.Node) string {
-	for _, a := range annotationsNamed(api, "http") {
-		if p, ok := argString(a.Args(), -1, "base_path"); ok {
-			return p
+// basePath returns the base path of a service's first HTTP binding, or of
+// the binding of a call's route.
+func basePath(s *Site, n *resolve.Node) string {
+	if e := httpEntry(s, n); e != nil {
+		return e.Binding.Args.String(-1, "base_path")
+	}
+	for _, b := range s.rpc().Bindings.OfService(n) {
+		if b.Transport == "http" {
+			return b.Args.String(-1, "base_path")
 		}
 	}
 	return ""
 }
 
-// wsRoute returns an op's or api's WebSocket path, from @ws(path).
-func wsRoute(n *resolve.Node) string {
-	for _, a := range annotationsNamed(n, "ws") {
-		if p, ok := argString(a.Args(), 0, "path"); ok {
+// wsRoute returns the WebSocket path of a service's first socket, or of a
+// call's message: its own path, or its socket's.
+func wsRoute(s *Site, n *resolve.Node) string {
+	for _, e := range s.rpc().Bindings.EntriesOf(n) {
+		if e.Binding.Transport != "ws" {
+			continue
+		}
+		if p := e.Args.String(0, "path"); p != "" {
 			return p
+		}
+		return e.Binding.Args.String(-1, "path")
+	}
+	for _, b := range s.rpc().Bindings.OfService(n) {
+		if b.Transport == "ws" {
+			return b.Args.String(-1, "path")
 		}
 	}
 	return ""
+}
+
+// servers are the URLs of a service's bindings, in order, each once.
+func servers(s *Site, svc *resolve.Node) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, b := range s.rpc().Bindings.OfService(svc) {
+		for _, u := range b.Servers() {
+			if !seen[u] {
+				seen[u] = true
+				out = append(out, u)
+			}
+		}
+	}
+	return out
 }

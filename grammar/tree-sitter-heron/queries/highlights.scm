@@ -39,6 +39,10 @@
 (annotation "@" @attribute (path (identifier) @attribute))
 (flags (identifier) @attribute.builtin)
 
+; The directives, which the loader acts on before anything resolves.
+((invoke name: (path . (identifier) @keyword.import .))
+  (#any-of? @keyword.import "import" "include"))
+
 (call callee: (path (identifier) @function.call .))
 (invoke name: (path (identifier) @function.call .) (arguments))
 

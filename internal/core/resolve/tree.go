@@ -29,7 +29,7 @@ const (
 )
 
 func (s Shape) String() string {
-	return [...]string{"root", "declared", "value", "anonymous", "scope", "set", "implicit", "mounted", "heading", "element", "builtin", "step"}[s]
+	return [...]string{"root", "declared", "value", "anonymous", "scope", "set", "implicit", "mounted", "heading", "element", "builtin", "step", "constant", "fragment"}[s]
 }
 
 // Site is a member in a file, with the scope it was read in.
@@ -100,6 +100,11 @@ type Node struct {
 	// read.
 	SourceSite Site
 	Source     *File
+	// Fragment is set on a fragment's declaration: its body as read there.
+	Fragment *Fragment
+	// Use is set on each node an invocation of a fragment added to the
+	// invoking body.
+	Use *FragmentUse
 }
 
 // Child returns the named child, looking through a mounted node to its
@@ -194,6 +199,13 @@ type Local struct {
 	Param bool
 	// Offset is where the local becomes visible in its file.
 	Offset int
+	// Bound is the node a fragment's parameter, its context or an expected
+	// member is bound to at an invocation: a lookup of the name finds the
+	// node itself.
+	Bound *Node
+	// Context marks a fragment's `context`, and Expect a member its
+	// `expects` lists.
+	Context, Expect bool
 }
 
 // Scope is where names are looked up: a node's children, the locals of its
@@ -207,6 +219,18 @@ type Scope struct {
 	// Also holds the scopes of later includes of the same file, which the
 	// include guard turns into extra visibility instead of a second copy.
 	Also []*Scope
+	// Aliases are the imports written with `as`, by the name each is
+	// visible under.
+	Aliases map[string]*Package
+	// directives is set on the bodies directives may stand in: a file's
+	// root, a package's body and a scoped body.
+	directives bool
+	// Fragment is the fragment whose body, at its declaration or at an
+	// invocation, the scope reads.
+	Fragment *Node
+	// Use is set on the scope an invocation of a fragment reads its body
+	// in.
+	Use *FragmentUse
 }
 
 func (s *Scope) addLocal(l *Local) {
@@ -214,6 +238,15 @@ func (s *Scope) addLocal(l *Local) {
 		s.Locals = map[string]*Local{}
 	}
 	s.Locals[l.Name] = l
+}
+
+// binding is what a lookup of the local finds: the node it's bound to, or
+// the local itself.
+func (l *Local) binding() Binding {
+	if l.Bound != nil {
+		return Binding{Node: l.Bound}
+	}
+	return Binding{Local: l}
 }
 
 // Binding is what a name resolves to: a node, a local, or nothing.
@@ -250,7 +283,7 @@ func (s *Scope) each(name string, file *File, off int, seen map[*Scope]bool, f f
 		seen[sc] = true
 		if l := sc.Locals[name]; l != nil {
 			if off < 0 || file == nil || l.Site.File != file || l.Offset <= off {
-				if !f(Binding{Local: l}) {
+				if !f(l.binding()) {
 					return false
 				}
 			}
@@ -260,6 +293,11 @@ func (s *Scope) each(name string, file *File, off int, seen map[*Scope]bool, f f
 				if !f(Binding{Node: c}) {
 					return false
 				}
+			}
+		}
+		if p := sc.Aliases[name]; p != nil {
+			if n := p.aliased(); n != nil && !f(Binding{Node: n}) {
+				return false
 			}
 		}
 		for _, p := range sc.Imports {
@@ -285,13 +323,18 @@ func (s *Scope) Names(f func(name string, b Binding)) {
 		for sc := s; sc != nil && !seen[sc]; sc = sc.Parent {
 			seen[sc] = true
 			for n, l := range sc.Locals {
-				f(n, Binding{Local: l})
+				f(n, l.binding())
 			}
 			if sc.Node != nil {
 				for _, c := range sc.Node.AllChildren() {
 					if c.Name != "" {
 						f(c.Name, Binding{Node: c})
 					}
+				}
+			}
+			for a, p := range sc.Aliases {
+				if n := p.aliased(); n != nil {
+					f(a, Binding{Node: n})
 				}
 			}
 			for _, p := range sc.Imports {
@@ -457,6 +500,12 @@ type Tree struct {
 	// source, once each, in reading order. They belong to their macros,
 	// not to the tree's files.
 	Templates []*File
+	// Fragments are the fragment files the tree's fragments name as their
+	// source, once each, in reading order. Like templates, they add no
+	// nodes of their own.
+	Fragments []*File
+	// FragmentDecls are the fragments the tree declares, in reading order.
+	FragmentDecls []*Node
 }
 
 // ElementNode returns the node a kind element declares, or nil when the

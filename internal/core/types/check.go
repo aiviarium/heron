@@ -2,7 +2,9 @@ package types
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/aiviarium/heron/internal/core/ast"
@@ -14,9 +16,11 @@ import (
 // Checker type-checks one resolved tree. Its queries, such as Meta, Field
 // and KindOf, are what lints and the language server read.
 type Checker struct {
-	Tree  *resolve.Tree
-	diags diag.List
-	metas map[*resolve.Node]*meta
+	Tree *resolve.Tree
+	// annotated is the node whose annotations are being checked.
+	annotated *resolve.Node
+	diags     diag.List
+	metas     map[*resolve.Node]*meta
 
 	aliasBusy map[*resolve.Node]bool
 	fieldBusy map[*resolve.Node]bool
@@ -38,6 +42,10 @@ type Checker struct {
 	errKids map[*resolve.Node][]*resolve.Node
 	// variants caches each union's variants.
 	variants map[*resolve.Node][]UnionVariant
+	// fragDiags caches the problems of each fragment's declaration.
+	fragDiags map[*resolve.Node]map[string]bool
+	// pkgKind is std/schema's package, once found.
+	pkgKind *resolve.Node
 }
 
 // New returns a checker for a tree.
@@ -83,9 +91,27 @@ func (c *Checker) CheckNode(n *resolve.Node) diag.List {
 }
 
 func (c *Checker) walk(n *resolve.Node) {
+	if n.Use != nil {
+		// A member an invocation of a fragment added: only what depends
+		// on the invocation is reported, and at the invocation.
+		saved := c.diags
+		c.diags = nil
+		c.walkNode(n)
+		ds := c.useDiags(n.Use, c.diags)
+		c.diags = append(saved, ds...)
+		return
+	}
+	c.walkNode(n)
+}
+
+func (c *Checker) walkNode(n *resolve.Node) {
 	c.own(n)
 	for _, ch := range n.Children {
 		c.walk(ch)
+	}
+	if n.Fragment != nil && n.Fragment.Body != nil {
+		// A fragment's body is checked once, where it's declared.
+		c.walk(n.Fragment.Body)
 	}
 }
 
@@ -113,8 +139,12 @@ func (c *Checker) own(n *resolve.Node) {
 			c.checkError(n)
 		case c.metaIs(n, "types", "types.union"):
 			c.checkUnion(n)
+		case c.IsEnum(n):
+			c.checkConstants(n)
 		case IsStd(c.KindOf(n), "core", "core.macro"):
 			c.checkMacro(n)
+		case n.Fragment != nil:
+			c.checkFragment(n)
 		}
 	case resolve.ShapeAnon:
 		c.anon(n)
@@ -137,6 +167,90 @@ func (c *Checker) own(n *resolve.Node) {
 	c.bodyContent(n)
 	c.insteadStrength(n)
 	c.sites(n, true)
+}
+
+// snakeName is a value name of an enum written as texts.
+var snakeName = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
+
+// checkConstants holds an enum written with arguments to its rules: a text
+// of the names-alone form is a name in snake_case, names and constants are
+// unique, every constant has one type, all texts or all integers, and the
+// enum has no body.
+func (c *Checker) checkConstants(n *resolve.Node) {
+	k := c.KindOf(n)
+	if k == nil || findParam(c.Params(k), "values") == nil {
+		return
+	}
+	file := n.Decl.File
+	names := map[string]bool{}
+	consts := map[string]bool{}
+	kind := ""
+	for _, a := range declArgs(n) {
+		var name string
+		var at *syntax.Node
+		var val ast.Expr
+		switch a := a.(type) {
+		case ast.PositionalArg:
+			val, at = a.Expr(), a.N
+			if v, ok := resolve.StringValue(val.Syntax()); ok {
+				name = v
+				if !snakeName.MatchString(v) {
+					c.errorf(file, at, "enum", "%q isn't a name in snake_case: write it as name = %q", v, v)
+				}
+			}
+		case ast.NamedArg:
+			if a.Ident() == nil {
+				continue
+			}
+			name, at, val = a.Ident().Text, a.N, a.Expr()
+		}
+		if val == nil {
+			continue
+		}
+		if name != "" {
+			if names[name] {
+				c.errorf(file, at, "enum", "%s names two values of %s", name, n.Name)
+			}
+			names[name] = true
+		}
+		lit := literalKind(val)
+		switch lit {
+		case "a string", "a number":
+		default:
+			c.errorf(file, val.Syntax(), "enum", "a value of %s stands for a text or an integer, not %s", n.Name, orValue(lit))
+			continue
+		}
+		if l, ok := val.(ast.Literal); ok && l.Number() != nil && strings.ContainsAny(l.Number().Text, ".eE") && !strings.HasPrefix(l.Number().Text, "0x") {
+			c.errorf(file, val.Syntax(), "enum", "a value of %s stands for a text or an integer, not %s", n.Name, l.Number().Text)
+			continue
+		}
+		if kind == "" {
+			kind = lit
+		} else if kind != lit {
+			c.errorf(file, val.Syntax(), "enum", "the values of %s stand for %ss, and this one for %s", n.Name, strings.TrimPrefix(kind, "a "), lit)
+		}
+		text := strings.TrimSpace(val.Syntax().Text())
+		if v, ok := resolve.StringValue(val.Syntax()); ok {
+			text = strconv.Quote(v)
+		}
+		if _, positional := a.(ast.PositionalArg); consts[text] && !positional {
+			c.errorf(file, val.Syntax(), "enum", "two values of %s stand for %s", n.Name, text)
+		}
+		consts[text] = true
+	}
+	for _, ch := range n.Children {
+		if ch.Shape != resolve.ShapeConstant && ch.Decl.File != nil {
+			c.errorf(ch.Decl.File, pathNode(ch.Decl.N), "enum", "%s takes its values as arguments, so it has no body", n.Name)
+			break
+		}
+	}
+}
+
+func orValue(lit string) string {
+	if lit == "" {
+		return "a value"
+	}
+	return lit
 }
 
 // checkMacro reports a macro without exactly one of the forms its source
@@ -185,11 +299,30 @@ func (c *Checker) insteadStrength(n *resolve.Node) {
 // bodyContent checks a body against what its kind accepts: prose, code,
 // and child kinds directly or through categories, each up to its max.
 func (c *Checker) bodyContent(n *resolve.Node) {
-	k := c.KindOf(n)
+	if n.Shape == resolve.ShapeFragment {
+		// A body of each kind the fragment's on lists.
+		for _, k := range c.On(n.Parent) {
+			if c.IsKind(k) && !IsStd(k, "schema", "schema.package") {
+				c.bodyContentAs(n, k)
+			}
+		}
+		return
+	}
+	k := c.bodyKind(n)
 	if k == nil || c.IsPackage(n) || n.Decl.File == nil {
 		return
 	}
+	c.bodyContentAs(n, k)
+}
+
+func (c *Checker) bodyContentAs(n, k *resolve.Node) {
 	at := n.Decl
+	if n.Shape == resolve.ShapeFragment && n.Parent.Fragment != nil {
+		at = n.Parent.SourceSite
+		if at.N == nil {
+			at = n.Parent.Decl
+		}
+	}
 	prose := len(n.Prose) > 0
 	if n.Shape == resolve.ShapeValue {
 		switch n.Value.(type) {
@@ -211,7 +344,7 @@ func (c *Checker) bodyContent(n *resolve.Node) {
 			continue
 		}
 		x := c.KindOf(ch)
-		if x == nil || c.isMemberKind(x) {
+		if x == nil || c.isMemberKind(x) || IsStd(x, "schema", "schema.expects") {
 			continue
 		}
 		if ch.Name != "" {
@@ -222,6 +355,9 @@ func (c *Checker) bodyContent(n *resolve.Node) {
 		var hit *acceptEntry
 		for i := range list {
 			a := &list[i]
+			if a.bindingText != "" {
+				continue // an entry's value, never a child
+			}
 			if a.kind == x || (a.category != nil && c.Fits(x, []*resolve.Node{a.category})) {
 				hit = a
 				break
@@ -291,9 +427,11 @@ func childOf(n *syntax.Node, k syntax.Kind) *syntax.Node {
 // sites checks annotations, docs, prose and code from every site.
 func (c *Checker) sites(n *resolve.Node, annotations bool) {
 	if annotations {
+		c.annotated = n
 		for _, a := range n.Annotations {
 			c.annotation(a)
 		}
+		c.annotated = nil
 		for _, a := range n.GroupAnnotations {
 			c.annotation(a)
 		}
@@ -305,6 +443,16 @@ func (c *Checker) sites(n *resolve.Node, annotations bool) {
 		sc := p.Scope
 		if n.Body != nil {
 			sc = n.Body
+		}
+		if u := p.Use(); u != nil && !inUse(n, u) {
+			// Text an invocation of a fragment added reads its names where
+			// the fragment is declared, and only what depends on the
+			// invocation is reported, there.
+			saved := c.diags
+			c.diags = nil
+			c.prose(p.N, p.Scope, p.File)
+			c.diags = append(saved, c.siteUseDiags(n, p, c.diags)...)
+			continue
 		}
 		if n.Shape == resolve.ShapeElement && p.N == n.Decl.N {
 			// An element's own text: its content, its nested elements aside.
@@ -346,7 +494,12 @@ func (c *Checker) declared(n *resolve.Node) {
 	if !isNamed {
 		c.typeNames(tt, d.Scope, d.File)
 	} else {
-		c.slot(n, nt, m.decl, d.Scope, d.File)
+		sc := d.Scope
+		if IsStd(m.decl, "apis", "apis.format") && n.Body != nil {
+			// A format's roots may be types its body declares.
+			sc = n.Body
+		}
+		c.slot(n, nt, m.decl, sc, d.File)
 	}
 	if n.Shape == resolve.ShapeValue && n.Value != nil {
 		sc := n.Body
@@ -618,8 +771,23 @@ func findParam(ps []Param, name string) *Param {
 // Order and references the step, and `op(place_order.3)` only references
 // it.
 func (c *Checker) ArgSlots(args ast.Args, params []Param, sc *resolve.Scope, file *resolve.File) []int {
+	return c.argSlots(args.Args(), params, sc, file)
+}
+
+// namedVariadic is the index of a variadic parameter flagged <named>,
+// which also takes the named arguments no other parameter takes, or -1.
+func namedVariadic(params []Param) int {
+	for i, p := range params {
+		if p.Variadic && p.Named {
+			return i
+		}
+	}
+	return -1
+}
+
+func (c *Checker) argSlots(list []ast.Arg, params []Param, sc *resolve.Scope, file *resolve.File) []int {
 	named := map[string]bool{}
-	for _, a := range args.Args() {
+	for _, a := range list {
 		if na, ok := a.(ast.NamedArg); ok && na.Ident() != nil {
 			named[na.Ident().Text] = true
 		}
@@ -634,7 +802,8 @@ func (c *Checker) ArgSlots(args ast.Args, params []Param, sc *resolve.Scope, fil
 	}
 	var out []int
 	pos := 0
-	for _, a := range args.Args() {
+	nv := namedVariadic(params)
+	for _, a := range list {
 		switch a := a.(type) {
 		case ast.NamedArg:
 			slot := -1
@@ -644,6 +813,9 @@ func (c *Checker) ArgSlots(args ast.Args, params []Param, sc *resolve.Scope, fil
 						slot = i
 					}
 				}
+			}
+			if slot < 0 {
+				slot = nv
 			}
 			out = append(out, slot)
 		case ast.PositionalArg:
@@ -685,9 +857,18 @@ func (c *Checker) namesType(e ast.Expr, sc *resolve.Scope, file *resolve.File) b
 // positional ones fill parameters as ArgSlots says, and each value fits its
 // parameter's type.
 func (c *Checker) args(args ast.Args, params []Param, what string, sc *resolve.Scope, file *resolve.File, required bool) {
+	c.argList(args.Args(), args, params, what, sc, file, required)
+}
+
+// argList checks some of a call's arguments, as args does; whole is the
+// call's argument list, where a missing argument is reported.
+func (c *Checker) argList(list []ast.Arg, whole ast.Args, params []Param, what string, sc *resolve.Scope, file *resolve.File, required bool) {
 	given := map[string]bool{}
-	slots := c.ArgSlots(args, params, sc, file)
-	for i, a := range args.Args() {
+	slots := c.argSlots(list, params, sc, file)
+	// A <named> variadic takes name = value pairs or positional values,
+	// one form per call.
+	var namedForm, posForm ast.Arg
+	for i, a := range list {
 		switch a := a.(type) {
 		case ast.PositionalArg:
 			if slots[i] < 0 {
@@ -698,6 +879,14 @@ func (c *Checker) args(args ast.Args, params []Param, what string, sc *resolve.S
 			p := params[slots[i]]
 			given[p.Name] = true
 			if p.Variadic {
+				if p.Named {
+					if posForm == nil {
+						posForm = a
+					}
+					if namedForm != nil {
+						c.errorf(file, a.N, "argument-form", "%s takes its %s as name = value pairs or as positional values, not both", what, p.Name)
+					}
+				}
 				c.variadic(a.Expr(), p, sc, file)
 			} else {
 				c.value(a.Expr(), p.Type, sc, file, &p)
@@ -708,6 +897,18 @@ func (c *Checker) args(args ast.Args, params []Param, what string, sc *resolve.S
 				continue
 			}
 			p := findParam(params, id.Text)
+			if p == nil && slots[i] >= 0 && params[slots[i]].Named {
+				vp := params[slots[i]]
+				given[vp.Name] = true
+				if namedForm == nil {
+					namedForm = a
+				}
+				if posForm != nil {
+					c.errorf(file, a.N, "argument-form", "%s takes its %s as name = value pairs or as positional values, not both", what, vp.Name)
+				}
+				c.value(a.Expr(), vp.Type, sc, file, &vp)
+				continue
+			}
 			if p == nil {
 				c.errorf(file, a.N, "unknown-argument", "%s takes no argument %s%s", what, id.Text, closestParam(params, id.Text))
 				c.expr(a.Expr(), sc, file, nil)
@@ -726,7 +927,7 @@ func (c *Checker) args(args ast.Args, params []Param, what string, sc *resolve.S
 	}
 	for _, p := range params {
 		if !p.Optional && !p.Variadic && !given[p.Name] {
-			at := args.N
+			at := whole.N
 			c.errorf(file, at, "missing-argument", "%s needs the argument %s", what, p.Name)
 		}
 	}
@@ -734,21 +935,32 @@ func (c *Checker) args(args ast.Args, params []Param, what string, sc *resolve.S
 
 // pick selects the signature of a declaration with <overload>s: the first,
 // in declaration order, whose parameters accept the arguments. When none
-// does, the first is returned and its errors are what the call reports.
+// does, the one with the fewest errors is returned, the first of those,
+// and its errors are what the call reports.
 func (c *Checker) pick(d *resolve.Node, args ast.Args, instance *resolve.Node, sc *resolve.Scope, file *resolve.File) *resolve.Node {
 	if d == nil || len(d.Overloads) == 0 {
 		return d
 	}
+	best, fewest := d, -1
 	for _, k := range append([]*resolve.Node{d}, d.Overloads...) {
-		if c.fits(k, args, instance, sc, file) {
+		n := c.misfits(k, args, instance, sc, file)
+		if n == 0 {
 			return k
 		}
+		if fewest < 0 || n < fewest {
+			best, fewest = k, n
+		}
 	}
-	return d
+	return best
 }
 
 // fits reports whether arguments check against a signature without errors.
 func (c *Checker) fits(k *resolve.Node, args ast.Args, instance *resolve.Node, sc *resolve.Scope, file *resolve.File) bool {
+	return c.misfits(k, args, instance, sc, file) == 0
+}
+
+// misfits counts the errors arguments have against a signature.
+func (c *Checker) misfits(k *resolve.Node, args ast.Args, instance *resolve.Node, sc *resolve.Scope, file *resolve.File) int {
 	saved, savedStrict := c.diags, c.strict
 	uses := make(map[*resolve.Local]int, len(c.LocalUses))
 	for l, n := range c.LocalUses {
@@ -760,9 +972,14 @@ func (c *Checker) fits(k *resolve.Node, args ast.Args, instance *resolve.Node, s
 		params = c.Params(k)
 	}
 	c.args(args, params, k.Name, sc, file, c.IsKind(k))
-	ok := !c.diags.HasErrors()
+	n := 0
+	for _, d := range c.diags {
+		if d.Severity == diag.Error {
+			n++
+		}
+	}
 	c.diags, c.strict, c.LocalUses = saved, savedStrict, uses
-	return ok
+	return n
 }
 
 // variadic checks the values of a <variadic> parameter: any number of
@@ -805,6 +1022,9 @@ func (c *Checker) anon(n *resolve.Node) {
 		c.args(args, nil, segs[0], sc, file, false)
 		return
 	}
+	if b.Node == nil && len(segs) == 1 {
+		b.Node = c.acceptedNamed(n.Parent, segs[0])
+	}
 	if b.Node == nil {
 		if c.methodCall(n, segs, p, args, sc, file) {
 			return
@@ -819,6 +1039,10 @@ func (c *Checker) anon(n *resolve.Node) {
 	}
 	c.Refs[p] = d
 	switch {
+	case c.isInvocable(d):
+		c.invocation(n, d, args, sc, file)
+	case IsStd(d, "schema", "schema.expects"):
+		c.expectsCall(n)
 	case c.IsKind(d):
 		c.kindFlags(flags, d, sc, file)
 		c.flagGroups(flags.Idents(), file)
@@ -904,6 +1128,9 @@ func (c *Checker) construct(t *resolve.Node, args ast.Args, sc *resolve.Scope, f
 				c.expr(a.Expr(), sc, file, nil)
 				continue
 			}
+			if c.literalSet(id.Text, f, a.N, file) {
+				continue
+			}
 			c.value(a.Expr(), f.Type, sc, file, nil)
 		}
 	}
@@ -933,6 +1160,21 @@ func (c *Checker) setValue(n *resolve.Node) {
 		return
 	}
 	f, ok := c.Field(n.Parent, n.Name)
+	if !ok && c.entryKind(n.Parent) {
+		t := c.EntryTarget(n.Parent)
+		what := []string{}
+		for _, ek := range c.EntryKinds(c.KindOf(n.Parent)) {
+			what = append(what, ek[0].Name)
+		}
+		c.errorf(site.File, pathNode(site.N), "unknown-entry", "%s isn't a %s of %s%s", n.Name, strings.Join(what, " or "), qualified(t), c.closestEntry(n.Parent, t, n.Name))
+		c.entryValue(n.Value, Field{Name: n.Name, Entry: true}, site.Scope, site.File)
+		return
+	}
+	if !ok && c.acceptsTypes(c.KindOf(n.Parent)) && c.aliasOf(n) != nil {
+		// An alias in a body that declares types, as a format's.
+		c.expr(n.Value, site.Scope, site.File, nil)
+		return
+	}
 	if !ok {
 		c.errorf(site.File, pathNode(site.N), "unknown-field", "%s has no field %s%s", describe(c, n.Parent), n.Name, c.closestField(n.Parent, n.Name))
 		c.expr(n.Value, site.Scope, site.File, nil)
@@ -942,11 +1184,210 @@ func (c *Checker) setValue(n *resolve.Node) {
 		c.value(n.Value, ty{decl: builtin("Bool")}, site.Scope, site.File, nil)
 		return
 	}
+	if f.Entry {
+		if f.Decl != nil {
+			c.Refs[pathNode(site.N)] = f.Decl
+		}
+		c.entryValue(n.Value, f, site.Scope, site.File)
+		return
+	}
 	if _, isMap := n.Value.(ast.MapExpr); isMap && f.Type.decl != nil && !c.typeOpen(f.Type.decl) && !resolve.IsBuiltin(f.Type.decl) {
 		// The keys were bound as members and are checked one by one.
 		return
 	}
 	c.value(n.Value, f.Type, site.Scope, site.File, nil)
+}
+
+// entryValue checks the value of an `entries_from` kind's entry: a kind
+// that the entry's `accept(binding = …, kind = …)` names, called or bare,
+// whose named arguments are its own parameters or, placing one of them,
+// the parameters of the member the entry is named after, as `tenant =
+// header("Tenant")` places the call's parameter tenant. A named argument
+// whose value calls a kind places a parameter even where the kind has a
+// parameter of that name too, as `id = tag(0)` beside `method(id)`.
+func (c *Checker) entryValue(e ast.Expr, f Field, sc *resolve.Scope, file *resolve.File) {
+	want := func(x *resolve.Node) bool {
+		return c.IsKind(x) && (f.Value == nil || c.Fits(x, []*resolve.Node{f.Value}) || c.IsKindOrExtends(x, f.Value))
+	}
+	var home *resolve.Node
+	if f.Value != nil {
+		home = f.Value.Parent
+	}
+	d, pe, args, flags := c.kindCallee(e, want, home, sc, file)
+	if pe == nil {
+		c.expr(e, sc, file, nil)
+		return
+	}
+	if d == nil {
+		c.argExprs(args, sc, file)
+		return
+	}
+	if !want(d) {
+		what := "a kind"
+		if f.Value != nil {
+			what = f.Value.Name
+		}
+		c.errorf(file, pe.N, "entry", "%s is bound with %s, and %s isn't one", f.Name, what, d.Name)
+		c.argExprs(args, sc, file)
+		return
+	}
+	var bound []Param
+	if f.Decl != nil {
+		bound = c.Params(f.Decl)
+	}
+	placement := func(x ast.Expr) bool {
+		var callee ast.Expr
+		switch x := x.(type) {
+		case ast.CallExpr:
+			callee = x.Callee()
+		case ast.PathExpr:
+			callee = x
+		default:
+		}
+		pe, ok := callee.(ast.PathExpr)
+		if !ok {
+			return false
+		}
+		segs := resolve.PathSegs(pe.Path().N)
+		k := c.lookupPath(sc, file, off(pe.N), segs, c.IsKind)
+		if (k == nil || !c.IsKind(k)) && len(segs) == 1 && d.Parent != nil {
+			k = d.Parent.Child(segs[0])
+		}
+		return k != nil && c.IsKind(k)
+	}
+	var own []ast.Arg
+	for _, a := range args.Args() {
+		na, ok := a.(ast.NamedArg)
+		if !ok || na.Ident() == nil {
+			own = append(own, a)
+			continue
+		}
+		name := na.Ident().Text
+		if findParam(bound, name) != nil && (placement(na.Expr()) || findParam(c.KindParams(d, nil), name) == nil) {
+			c.placement(na.Expr(), d, sc, file)
+			continue
+		}
+		own = append(own, a)
+	}
+	d = c.pickIn(d, own, sc, file)
+	c.kindFlags(flags, d, sc, file)
+	c.flagGroups(flags.Idents(), file)
+	params := c.KindParams(d, nil)
+	for i := 0; i < len(own); i++ {
+		na, ok := own[i].(ast.NamedArg)
+		if !ok || na.Ident() == nil || findParam(params, na.Ident().Text) != nil || namedVariadic(params) >= 0 {
+			continue
+		}
+		hint := closestParam(params, na.Ident().Text)
+		if hint == "" {
+			hint = closestParam(bound, na.Ident().Text)
+		}
+		c.errorf(file, na.N, "unknown-argument", "%s takes no argument %s, and %s has no parameter %s%s", d.Name, na.Ident().Text, f.Name, na.Ident().Text, hint)
+		c.expr(na.Expr(), sc, file, nil)
+		own = append(own[:i], own[i+1:]...)
+		i--
+	}
+	c.argList(own, args, params, "kind "+d.Name, sc, file, true)
+}
+
+// placement checks where an entry places a parameter: a kind of the entry
+// kind's own package, as `header("Tenant")` of std/http.
+func (c *Checker) placement(e ast.Expr, entry *resolve.Node, sc *resolve.Scope, file *resolve.File) {
+	pkg := entry.Parent
+	want := func(x *resolve.Node) bool { return c.IsKind(x) && (pkg == nil || x.Parent == pkg) }
+	d, pe, args, flags := c.kindCallee(e, want, pkg, sc, file)
+	if pe == nil {
+		c.expr(e, sc, file, nil)
+		return
+	}
+	if d == nil {
+		c.argExprs(args, sc, file)
+		return
+	}
+	if !want(d) {
+		where := "its binding's package"
+		if pkg != nil {
+			where = pkg.Name
+		}
+		c.errorf(file, pe.N, "entry", "%s doesn't place a parameter in %s: use a placement of %s", d.Name, entry.Name, where)
+		c.argExprs(args, sc, file)
+		return
+	}
+	d = c.pickIn(d, args.Args(), sc, file)
+	c.kindFlags(flags, d, sc, file)
+	c.args(args, c.KindParams(d, nil), "kind "+d.Name, sc, file, true)
+}
+
+// kindCallee reads a kind written called or bare, as `get("/x")` or
+// `method`, and resolves it, preferring a declaration want takes; a name
+// written alone that nothing in scope declares is looked up in home, the
+// package of the binding kind, too.
+func (c *Checker) kindCallee(e ast.Expr, want func(*resolve.Node) bool, home *resolve.Node, sc *resolve.Scope, file *resolve.File) (*resolve.Node, *ast.PathExpr, ast.Args, ast.Flags) {
+	var callee ast.Expr
+	var args ast.Args
+	var flags ast.Flags
+	switch x := e.(type) {
+	case ast.CallExpr:
+		callee, args, flags = x.Callee(), x.Args(), x.Flags()
+	case ast.PathExpr:
+		callee = x
+	default:
+		return nil, nil, args, flags
+	}
+	pe, ok := callee.(ast.PathExpr)
+	if !ok {
+		return nil, nil, args, flags
+	}
+	segs := resolve.PathSegs(pe.Path().N)
+	if d := c.lookupPath(sc, file, off(pe.N), segs, want); d != nil && want(d) {
+		c.Refs[pe.Path().N] = d
+		return d, &pe, args, flags
+	}
+	if home != nil && len(segs) == 1 {
+		if d := home.Child(segs[0]); d != nil && want(d) {
+			c.Refs[pe.Path().N] = d
+			return d, &pe, args, flags
+		}
+	}
+	return c.pathRef(pe.Path().N, sc, file, nil), &pe, args, flags
+}
+
+// pickIn is pick for some of a call's arguments.
+func (c *Checker) pickIn(d *resolve.Node, list []ast.Arg, sc *resolve.Scope, file *resolve.File) *resolve.Node {
+	if d == nil || len(d.Overloads) == 0 {
+		return d
+	}
+	for _, k := range append([]*resolve.Node{d}, d.Overloads...) {
+		saved, savedStrict := c.diags, c.strict
+		c.diags, c.strict = nil, true
+		c.argList(list, ast.Args{}, c.KindParams(k, nil), k.Name, sc, file, true)
+		ok := !c.diags.HasErrors()
+		c.diags, c.strict = saved, savedStrict
+		if ok {
+			return k
+		}
+	}
+	return d
+}
+
+// entryKind reports whether a node is an instance of an `entries_from`
+// kind whose bound node resolves.
+func (c *Checker) entryKind(n *resolve.Node) bool {
+	k := c.KindOf(n)
+	return k != nil && c.EntriesFrom(k) != "" && c.EntryTarget(n) != nil
+}
+
+// closestEntry suggests the member of a bound node closest to a name.
+func (c *Checker) closestEntry(n, t *resolve.Node, name string) string {
+	var cands []string
+	for _, ch := range t.Children {
+		if ch.Name != "" {
+			if _, ok := c.entryField(n, c.KindOf(n), ch.Name); ok {
+				cands = append(cands, ch.Name)
+			}
+		}
+	}
+	return suggest(name, cands)
 }
 
 func describe(c *Checker, n *resolve.Node) string {
@@ -961,6 +1402,19 @@ func describe(c *Checker, n *resolve.Node) string {
 		return fmt.Sprintf("%s (a %s)", what, t.Name)
 	}
 	return what
+}
+
+// annotatedName is the name a statement of a binding names the node whose
+// annotations are being checked by: Note, or Note.title for a member.
+func (c *Checker) annotatedName() string {
+	n := c.annotated
+	if n == nil || n.Name == "" {
+		return ""
+	}
+	if p := n.Parent; p != nil && p.Name != "" && c.IsType(p) {
+		return p.Name + "." + n.Name
+	}
+	return n.Name
 }
 
 func builtin(name string) *resolve.Node {
@@ -980,6 +1434,22 @@ func (c *Checker) annotation(s resolve.Site) {
 	if len(segs) == 1 {
 		if x := c.coreAnnotation(s.Scope, s.File, off(s.N), segs[0]); x != nil {
 			d, core = x, true
+		}
+	}
+	if d == nil || !c.IsAnnotation(d) {
+		if hint := TransportAnnotation(segs); hint != "" && strings.HasPrefix(hint, "write json.") {
+			c.errorf(s.File, a.Path().N, "encoding-annotation", "@%s puts an encoding's option on the contract, which a binding or format states now: %s", strings.Join(segs, "."), hint)
+			if d == nil {
+				c.argExprs(a.Args(), s.Scope, s.File)
+			}
+			return
+		}
+		if hint := TransportAnnotationOn(segs, c.annotatedName()); hint != "" {
+			c.errorf(s.File, a.Path().N, "transport-annotation", "@%s binds the contract to a transport, which a binding does now: %s", strings.Join(segs, "."), hint)
+			if d == nil {
+				c.argExprs(a.Args(), s.Scope, s.File)
+			}
+			return
 		}
 	}
 	if d == nil {

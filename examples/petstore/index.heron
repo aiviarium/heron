@@ -2,21 +2,21 @@
 // checks pipeline, scenarios, resources, agents and the changelog belong to
 // units 3 and 4, so their files and the includes of them are left out. The
 // repository is the root project, petstore, in projects.heron.
-import = [
+import(
   "std/doc@1",
-  "std/types@1",
+  "std/types@2",
   "std/process@1",
   "std/json@1",
   "std/impl@1",
   "std/site@1",
   "std/lint@1",
-]
+)
 
-include = [
+include(
   "./projects.heron",
   "./specs/store/index.heron",
   "./services/store/tasks.heron",
-]
+)
 
 // Prose linting: Vale with the repository's styles and vocabulary, and
 // the spec-aware prose lints std/lint turns on.

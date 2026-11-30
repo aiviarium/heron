@@ -1,8 +1,8 @@
-// std/types: records, enums, unions, interfaces, apis and the types the
+// std/types: records, enums, unions, interfaces, services and the types the
 // Data and APIs tabs build on.
-import = ["std/schema@1", "std/spec@1", "std/doc@1"]
+import("std/schema@1", "std/spec@1", "std/doc@1")
 
-types: package(version = "1.0") {
+types: package(version = "2.0") {
   /// A record. Each member is `name<flags>?: Type = default`; its
   /// positional arguments are the interfaces it implements.
   @icon("braces")
@@ -17,13 +17,21 @@ types: package(version = "1.0") {
   /// A member of a type: the expression after `:` is its type.
   member: kind(typed = true)
 
-  /// A parameter of an op, func or kind.
+  /// A parameter of a call, notification, func or kind.
   param: kind(typed = true)
 
-  /// A closed set of values; its params are the constructor for them.
-  enum(implements<variadic>?: Ref(interface)): kind(layer = Layer.CONTRACT) {
+  /// A closed set of values written in the body, each a `name: Self` line
+  /// or a variant with prose, examples or parameters; its params are the
+  /// constructor for them.
+  enum<overload>(implements<variadic>?: Ref(interface)): kind(layer = Layer.CONTRACT) {
     accept(kind = variant, infer = true)
   }
+
+  /// A closed set of values written as arguments: texts that are its
+  /// values' names, as `enum("info", "warning")`, or name = constant
+  /// pairs, as `enum(low = 1, high = 9)`. Every constant has the same type,
+  /// all texts or all integers, and the enum has no body.
+  enum<overload>(values<variadic, named>: Any): kind(layer = Layer.CONTRACT)
 
   /// A value of an enum, of the enum's own type, or a variant of a union.
   variant: kind(typed = true)
@@ -49,20 +57,42 @@ types: package(version = "1.0") {
     accept(kind = func)
   }
 
-  /// A group of operations; its references name the rules, use cases and
-  /// parts it carries out.
+  /// A group of calls and notifications that one side implements and the
+  /// other uses; its references name the rules, use cases and parts it
+  /// carries out. A service that implements another has every call and
+  /// notification of it, with the same signatures, and may add its own.
   @icon("server")
-  api(refs<variadic>?: Ref(Any)): kind(layer = Layer.CONTRACT, references = [spec.touchable]) {
+  service(refs<variadic>?: Ref(Any), implements?: List(Ref(service))): kind(
+    layer = Layer.CONTRACT,
+    references = [spec.touchable],
+  ) {
     accept(prose)
-    accept(kind = op)
+    accept(kind = call)
+    accept(kind = notification)
   }
 
-  /// An operation: its inputs as parameters, its result type first, then
-  /// its references: the rules, use case steps and transitions it carries
-  /// out, told from the result type by kind. An op that references a
-  /// transition performs it.
+  /// An exchange that is answered: its inputs as parameters, its result
+  /// type first if it has one, then its references: the rules, use case
+  /// steps and transitions it carries out, told from the result type by
+  /// kind. Without a result type it's answered with no value once it's
+  /// done. A `Stream(T)` result or parameter streams. A call that
+  /// references a transition performs it.
   @icon("zap")
-  op(returns?: Any, refs<variadic>?: Ref(Any)): kind(layer = Layer.CONTRACT, references = [spec.touchable]) {
+  call(returns?: Any, refs<variadic>?: Ref(Any)): kind(
+    layer = Layer.CONTRACT,
+    references = [spec.touchable],
+  ) {
+    accept(prose)
+    accept(kind = spec.example)
+  }
+
+  /// A message that is sent and never answered: the sender learns nothing
+  /// back, neither that it arrived nor that it failed.
+  @icon("send")
+  notification(refs<variadic>?: Ref(Any)): kind(
+    layer = Layer.CONTRACT,
+    references = [spec.touchable],
+  ) {
     accept(prose)
     accept(kind = spec.example)
   }
@@ -133,6 +163,14 @@ types: package(version = "1.0") {
 
   /// Values streamed one after another.
   Stream(T: Any): type
+
+  /// The one value v, as a type: a member of this type always holds v, is
+  /// written on the wire and is never set by hand.
+  Literal(v: Any): type
+
+  /// A universally unique identifier (RFC 9562), written as its 36
+  /// characters, as "0b8e6a2c-5f4d-4c3a-9e1b-7d2f8a6c4e10".
+  Uuid: type
 
   /// What `attempt(…)` returns: the value, or the error thrown.
   Result(T: Any, E: Any): type {

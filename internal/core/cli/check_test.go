@@ -28,7 +28,7 @@ func TestCheckCommand(t *testing.T) {
 	r := registry.New()
 	cli.Register(r)
 	dir := repo(t, map[string]string{
-		"index.heron": "import = [\"std/doc@1\"]\nx: sektion\n",
+		"index.heron": "import(\"std/doc@1\")\nx: sektion\n",
 	})
 	e, out, _ := env(dir)
 	if code := cli.Main(r, []string{"check"}, e); code != 1 {
@@ -37,7 +37,7 @@ func TestCheckCommand(t *testing.T) {
 	if !strings.Contains(out.String(), "index.heron:2:4: error: unknown kind or type sektion; did you mean section? [unresolved]") {
 		t.Errorf("out %q", out)
 	}
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte("import = [\"std/doc@1\"]\nx: section {\n  title_ok = 1\n}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte("import(\"std/doc@1\")\nx: section {\n  title_ok = 1\n}\n"), 0o644)
 	e, out, _ = env(dir)
 	if code := cli.Main(r, []string{"check", "--json", "index.heron"}, e); code != 1 {
 		t.Fatalf("json: code %d", code)
@@ -79,7 +79,7 @@ func TestSampleLint(t *testing.T) {
 		})
 	}})
 	dir := repo(t, map[string]string{
-		"index.heron": "import = [\"std/doc@1\"]\ntodo: section\n@lint(allow = [\"sample-no-todo\"])\nx: section {\n  todo: section\n}\n",
+		"index.heron": "import(\"std/doc@1\")\ntodo: section\n@lint(allow = [\"sample-no-todo\"])\nx: section {\n  todo: section\n}\n",
 	})
 	e, out, _ := env(dir)
 	if code := cli.Main(r, []string{"lint"}, e); code != 1 {

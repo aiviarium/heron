@@ -1,7 +1,6 @@
 package docs
 
 import (
-	"github.com/aiviarium/heron/internal/core/jsonnames"
 	"path/filepath"
 	"strings"
 
@@ -612,7 +611,7 @@ func (c *Ctx) schemaRow(m member) string {
 	var b strings.Builder
 	name := m.name
 	if m.node != nil && m.node.Parent != nil {
-		name = jsonnames.Member(m.node, m.node.Parent, s.jsonCase)
+		name = s.jsonNames.Member(m.node)
 	}
 	b.WriteString(`<span class="row-main"><code class="fname">` + esc(name) + `</code> <code class="t">` + m.typ.html + `</code>`)
 	switch {

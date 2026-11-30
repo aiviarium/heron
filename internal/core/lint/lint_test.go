@@ -52,7 +52,7 @@ func wantOnly(t *testing.T, got []string, want ...string) {
 // stay quiet.
 func TestLintAfterMemoizedCheck(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte("import = [\"std/doc@1\"]\nlet used = \"a\"\nx: section {\n  | Uses $used.\n}\n@lint(allow = [\"unused-let\"])\ny: section {\n  let quiet = 1\n}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte("import(\"std/doc@1\")\nlet used = \"a\"\nx: section {\n  | Uses $used.\n}\n@lint(allow = [\"unused-let\"])\ny: section {\n  let quiet = 1\n}\n"), 0o644)
 	r := registry.New()
 	Register(r)
 	s := check.NewSession()
@@ -66,7 +66,7 @@ func TestLintAfterMemoizedCheck(t *testing.T) {
 }
 
 func TestUnusedLet(t *testing.T) {
-	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import = ["std/doc@1"]
+	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import("std/doc@1")
 let used = "a"
 let unused = "b"
 x: section {
@@ -76,7 +76,7 @@ x: section {
 }
 
 func TestAnnotationPlacement(t *testing.T) {
-	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import = ["std/types@1", "std/http@1", "std/doc@1"]
+	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import("std/types@2", "std/doc@1")
 @exit(3)
 NotFound: error(404) {
   title = "not found"
@@ -85,23 +85,23 @@ NotFound: error(404) {
 @exit(3)
 overview: section
 
-a: api {
-  get_one(@path id: String): op(NotFound)
+a: service {
+  get_one(id: String): call(NotFound)
   @exit(1)
-  @http("/x")
-  @http("/y")
-  other(@exit(2) id: String): op(NotFound)
+  @display("X")
+  @display("Y")
+  other(@exit(2) id: String): call(NotFound)
 }
 `}),
 		"annotation-placement: @exit doesn't attach to section; it attaches to error",
-		"annotation-placement: @exit doesn't attach to op",
-		"annotation-placement: @http stands twice on one node",
+		"annotation-placement: @exit doesn't attach to call",
+		"annotation-placement: @display stands twice on one node",
 		"annotation-placement: @exit doesn't attach to a parameter",
 	)
 }
 
 func TestTagKind(t *testing.T) {
-	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import = ["std/schema@1", "std/doc@1", "std/types@1"]
+	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import("std/schema@1", "std/doc@1", "std/types@1")
 listing: kind(modes = [structure]) {
   accept(prose)
 }
@@ -115,9 +115,9 @@ x: section {
 }
 
 func TestExampleParams(t *testing.T) {
-	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import = ["std/types@1"]
-a: api {
-  get(id: String, verbose?: Bool): op(String) {
+	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import("std/types@2")
+a: service {
+  get(id: String, verbose?: Bool): call(String) {
     good: example {
       id = "1"
       returns = "one"
@@ -133,8 +133,8 @@ a: api {
 
 func TestRepeatedImportAndAllow(t *testing.T) {
 	wantOnly(t, lintFiles(t, map[string]string{
-		"index.heron": "import = [\"std/doc@1\"]\ninclude = [\"./a.heron\"]\n",
-		"a.heron":     "import = [\"std/doc@1\"]\n@lint(allow = [\"unused-let\"])\nx: section {\n  let quiet = 1\n}\n",
+		"index.heron": "import(\"std/doc@1\")\ninclude(\"./a.heron\")\n",
+		"a.heron":     "import(\"std/doc@1\")\n@lint(allow = [\"unused-let\"])\nx: section {\n  let quiet = 1\n}\n",
 	}), "repeated-import: std/doc is already imported")
 }
 
@@ -148,33 +148,45 @@ func TestStdLintsClean(t *testing.T) {
 		if !e.IsDir() {
 			continue
 		}
-		p, _ := res.Package("std/" + e.Name() + "@1")
-		if p == nil {
-			continue
-		}
-		c, _ := types.Check(p.Tree)
-		for _, d := range Run(r, &check.Result{Tree: p.Tree, Checker: c}) {
-			t.Errorf("std/%s: %s: %s", e.Name(), d.Code, d.Message)
+		for _, major := range []string{"@1", "@2"} {
+			p, _ := res.Package("std/" + e.Name() + major)
+			if p == nil {
+				continue
+			}
+			c, _ := types.Check(p.Tree)
+			for _, d := range Run(r, &check.Result{Tree: p.Tree, Checker: c}) {
+				t.Errorf("std/%s%s: %s: %s", e.Name(), major, d.Code, d.Message)
+			}
 		}
 	}
 }
 
-// An override of an error's code that sets the code its @status derives
-// is reported, with a fix that removes the annotation; one that differs
-// is kept.
+// An override of an error's code that sets the code its status derives
+// is reported, with a fix that removes the statement or annotation; one
+// that differs is kept.
 func TestRedundantCode(t *testing.T) {
 	dir := t.TempDir()
-	src := `import = ["std/types@1", "std/proto@1", "std/jsonrpc@1"]
-@proto.status(NOT_FOUND)
-@jsonrpc.code(-32004)
+	src := `import("std/types@2", "std/proto@2", "std/jsonrpc@2")
+x: service {
+  a(): call
+}
+
+x_grpc: proto.service<all_calls>(x, "a.v1") {
+  code(Gone, NOT_FOUND)
+  code(Odd, INVALID_ARGUMENT)
+  // An inherited status derives the code too.
+  code(OddChild, Code.FAILED_PRECONDITION)
+}
+
+x_rpc: jsonrpc.binding<all_calls>(x) {
+  code(Gone, -32004)
+  code(Odd, -32602)
+}
+
 Gone: error(404) { title = "gone" }
 
-@proto.status(INVALID_ARGUMENT)
-@jsonrpc.code(-32602)
 Odd: error(422) { title = "odd" }
 
-// An inherited status derives the code too.
-@proto.status(Code.FAILED_PRECONDITION)
 OddChild: error(Odd) {}
 
 @exit(2)
@@ -210,9 +222,9 @@ crash: error(500, id = "x exit 3") {
 		}
 	}
 	wantOnly(t, got,
-		"redundant-code: @proto.status sets NOT_FOUND, the code Gone's status derives; leave it out",
-		"redundant-code: @jsonrpc.code sets -32004, the code Gone's status derives; leave it out",
-		"redundant-code: @proto.status sets FAILED_PRECONDITION, the code OddChild's status derives; leave it out",
+		"redundant-code: this sets NOT_FOUND, the code Gone's status derives; leave it out",
+		"redundant-code: this sets FAILED_PRECONDITION, the code OddChild's status derives; leave it out",
+		"redundant-code: this sets -32004, the code Gone's status derives; leave it out",
 		"redundant-code: @exit sets 2, the code usage's status derives; leave it out",
 	)
 }

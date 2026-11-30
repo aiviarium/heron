@@ -78,7 +78,7 @@ func prelude(name string) []string {
 // written with, std/schema, std/types and std/doc: the format describes
 // itself with them, and they reach each other, as std/types's ops take
 // std/spec's examples and reference its touchable kinds.
-var bootstrap = map[string]bool{PreludeName + "@1": true, SpecName + "@1": true, "std/schema@1": true, "std/types@1": true, "std/doc@1": true}
+var bootstrap = map[string]bool{PreludeName + "@1": true, SpecName + "@1": true, "std/schema@1": true, "std/types@1": true, "std/types@2": true, "std/doc@1": true}
 
 // Resolve reads the tree of an entry point.
 func (r *Resolver) Resolve(entry FileID) *Tree {
@@ -120,6 +120,10 @@ func (r *Resolver) resolveTree(entry FileID, core []string, self *Package, ctx *
 		t.Diags.Errorf(string(entry), 0, 0, "template-file", "%s is a template file: only a macro's source names it, and it's never a tree's entry point", filepath.Base(string(entry)))
 		return t
 	}
+	if syntax.IsFragmentFile(string(entry)) {
+		t.Diags.Errorf(string(entry), 0, 0, "fragment-file", "%s is a fragment file: only a fragment's source names it, and it's checked with the package that declares the fragment", filepath.Base(string(entry)))
+		return t
+	}
 	b.file(f, t.Root, outer)
 	b.expand()
 	useCaseSteps(t)
@@ -152,7 +156,7 @@ func related(s Site, msg string) diag.Related {
 
 // file reads a file's members into target, in a scope of its own.
 func (b *builder) file(f *File, target *Node, parent *Scope) {
-	sc := &Scope{Parent: parent, Node: target, File: f}
+	sc := &Scope{Parent: parent, Node: target, File: f, directives: true}
 	b.included[f.ID] = sc
 	b.t.scopes[f.ID] = sc
 	b.t.Files = append(b.t.Files, f)
@@ -183,6 +187,12 @@ func (b *builder) member(f *File, m ast.Member, target *Node, sc *Scope) {
 		n := b.declare(site, PathSegs(m.Path().N), target, ShapeDeclared)
 		if n != nil {
 			body := b.bodyScope(f, n, sc, m.Params())
+			body.directives = isPackageNode(n)
+			b.constants(n, m.Type(), site)
+			if IsFragmentType(m.Type()) {
+				b.fragment(f, n, m, body, site)
+				return
+			}
 			b.body(f, m.Body(), n, body)
 			b.macroSource(n, m.Type(), site)
 		}
@@ -210,6 +220,10 @@ func (b *builder) member(f *File, m ast.Member, target *Node, sc *Scope) {
 		n := b.anon(target, site)
 		b.prose(n, Site{File: f, N: m.ProseBlock().N, Scope: sc})
 	case ast.Invoke:
+		if name := DirectiveName(m); name != "" {
+			b.directive(site, name, m, target, sc)
+			return
+		}
 		n := b.anon(target, site)
 		body := &Scope{Parent: sc, Node: n, File: f}
 		n.Body = body
@@ -233,7 +247,7 @@ func (b *builder) member(f *File, m ast.Member, target *Node, sc *Scope) {
 		n := b.walk(target, segs, site, ShapeScoped)
 		n.Sites = append(n.Sites, site)
 		b.attach(n, site)
-		body := &Scope{Parent: sc, Node: n, File: f}
+		body := &Scope{Parent: sc, Node: n, File: f, directives: sc.InFragment() == nil}
 		n.Body = body
 		b.members(f, m.StructBody().Members(), n, body)
 	case ast.Set:
@@ -366,6 +380,66 @@ func (b *builder) declare(site Site, segs []string, target *Node, shape Shape) *
 	return n
 }
 
+// constants gives an enum written with arguments, as `enum("info",
+// "warning")` or `enum(low = 1, high = 9)`, a node per value, so
+// `Level.info` names one as it names a variant of an enum's body. The
+// checker holds them to the enum's rules; here a text that isn't a name or
+// a value named twice is left out or reported as any name is.
+func (b *builder) constants(n *Node, t ast.Type, site Site) {
+	nt, ok := t.(ast.NamedType)
+	if !ok || nt.Args().N == nil {
+		return
+	}
+	segs := PathSegs(nt.Path().N)
+	if len(segs) == 0 || segs[len(segs)-1] != "enum" {
+		return
+	}
+	for _, a := range nt.Args().Args() {
+		var name string
+		var at *syntax.Node
+		var val ast.Expr
+		switch a := a.(type) {
+		case ast.PositionalArg:
+			sl, ok := a.Expr().(ast.StringLit)
+			if !ok {
+				return // the other form: implements = […] or an interface
+			}
+			v, ok := StringValue(sl.N)
+			if !ok || !isName(v) {
+				continue
+			}
+			name, at, val = v, sl.N, sl
+		case ast.NamedArg:
+			if a.Ident() == nil || a.Ident().Text == "implements" {
+				return
+			}
+			name, at, val = a.Ident().Text, a.N, a.Expr()
+		}
+		if name == "" || n.byName[name] != nil {
+			continue
+		}
+		c := &Node{Name: name, Shape: ShapeConstant, Decl: Site{File: site.File, N: at, Scope: site.Scope}, Value: val}
+		c.ValueSite = c.Decl
+		n.add(c)
+	}
+}
+
+// isName reports whether a text is a name a path can hold.
+func isName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i, r := range s {
+		switch {
+		case r == '_', r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
+		case r >= '0' && r <= '9' && i > 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func qualified(parent *Node, name string) string {
 	if p := parent.Path(); p != "" {
 		return p + "." + name
@@ -378,20 +452,21 @@ func qualified(parent *Node, name string) string {
 // which includes the other, is an error.
 func (b *builder) set(site Site, m ast.Set, target *Node, sc *Scope) {
 	segs := PathSegs(m.Path().N)
-	if len(segs) == 1 {
-		switch segs[0] {
-		case "import":
-			b.imports(site, m.Expr(), sc)
-			return
-		case "include":
-			b.includes(site, m.Expr(), target, sc)
-			return
-		}
+	if len(segs) == 1 && (segs[0] == "import" || segs[0] == "include") {
+		b.oldDirective(site, segs[0], m, target, sc)
+		return
 	}
 	if len(segs) == 0 || b.sealedPath(site, segs, target, sc, false) {
 		return
 	}
-	b.attachSet(site, segs, m.Expr(), target, sc)
+	leaf := b.attachSet(site, segs, m.Expr(), target, sc)
+	if body := m.StructBody(); body.N != nil && leaf != nil {
+		// A binding entry's block, as `create = post("/notes") {
+		// returns(…) }`: its statements are the entry's children.
+		sc := &Scope{Parent: sc, Node: leaf, File: site.File}
+		leaf.Body = sc
+		b.members(site.File, body.Members(), leaf, sc)
+	}
 }
 
 // sealedPath reports, with an error at the site, a path that would amend,
@@ -448,7 +523,7 @@ func (b *builder) sealedOf(n *Node) *Package {
 	return nil
 }
 
-func (b *builder) attachSet(site Site, segs []string, e ast.Expr, target *Node, sc *Scope) {
+func (b *builder) attachSet(site Site, segs []string, e ast.Expr, target *Node, sc *Scope) *Node {
 	parent := b.walk(target, segs[:len(segs)-1], site, ShapeImplicit)
 	name := segs[len(segs)-1]
 	leaf := parent.Child(name)
@@ -462,10 +537,10 @@ func (b *builder) attachSet(site Site, segs []string, e ast.Expr, target *Node, 
 		switch {
 		case old.Scope == sc && old.File == site.File:
 			b.conflict(site, old, fmt.Sprintf("%s is set twice in one body", qualified(parent, name)), "set here first")
-			return
+			return nil
 		case old.File != site.File && !b.t.Includes(site.File.ID, old.File.ID) && !b.t.Includes(old.File.ID, site.File.ID):
 			b.conflict(site, old, fmt.Sprintf("%s is set in two files, and neither includes the other", qualified(parent, name)), "also set here")
-			return
+			return nil
 		}
 	}
 	leaf.Sites = append(leaf.Sites, site)
@@ -486,6 +561,7 @@ func (b *builder) attachSet(site Site, segs []string, e ast.Expr, target *Node, 
 			}
 		}
 	}
+	return leaf
 }
 
 func (b *builder) conflict(site, old Site, msg, rel string) {
@@ -495,25 +571,6 @@ func (b *builder) conflict(site, old Site, msg, rel string) {
 	b.t.Diags.Add(d)
 }
 
-// stringList reads a directive's value: a list of plain strings.
-func (b *builder) stringList(site Site, e ast.Expr, what string) []stringAt {
-	arr, ok := e.(ast.ArrayExpr)
-	if !ok {
-		b.errAt(site, "directive", "%s takes a list of strings", what)
-		return nil
-	}
-	var out []stringAt
-	for _, x := range arr.Exprs() {
-		s, ok := StringValue(x.Syntax())
-		if !ok {
-			b.errAt(Site{File: site.File, N: x.Syntax()}, "directive", "%s entries are plain strings", what)
-			continue
-		}
-		out = append(out, stringAt{s, Site{File: site.File, N: x.Syntax(), Scope: site.Scope}})
-	}
-	return out
-}
-
 type stringAt struct {
 	s    string
 	site Site
@@ -521,8 +578,7 @@ type stringAt struct {
 
 // --- include ---
 
-func (b *builder) includes(site Site, e ast.Expr, target *Node, sc *Scope) {
-	entries := b.stringList(site, e, "include")
+func (b *builder) includes(site Site, entries []stringAt, target *Node, sc *Scope) {
 	dir := site.File.ID.Dir()
 	type inc struct {
 		id    FileID
@@ -545,8 +601,9 @@ func (b *builder) includes(site Site, e ast.Expr, target *Node, sc *Scope) {
 				b.errAt(ent.site, "include", "%v", err)
 			}
 			for _, id := range ids {
-				// A template file is its macro's, never the tree's.
-				if syntax.IsTemplate(string(id)) {
+				// A template or fragment file is its macro's or its
+				// fragment's, never the tree's.
+				if syntax.IsTemplate(string(id)) || syntax.IsFragmentFile(string(id)) {
 					continue
 				}
 				if strings.HasSuffix(string(id), ".heron") || strings.HasSuffix(string(id), ".heron.md") {
@@ -569,6 +626,10 @@ func (b *builder) includes(site Site, e ast.Expr, target *Node, sc *Scope) {
 		}
 		if syntax.IsTemplate(string(id)) {
 			b.errAt(ent.site, "template-file", "%s is a template file: only a macro's source names it, and it's never included", s)
+			continue
+		}
+		if syntax.IsFragmentFile(string(id)) {
+			b.errAt(ent.site, "fragment-file", "%s is a fragment file: only a fragment's source names it, and it's never included", s)
 			continue
 		}
 		list = append(list, inc{id: id, site: ent.site})
@@ -665,14 +726,24 @@ func (b *builder) macroSource(n *Node, typ ast.Type, site Site) {
 
 // --- import ---
 
-func (b *builder) imports(site Site, e ast.Expr, sc *Scope) {
-	for _, ent := range b.stringList(site, e, "import") {
+func (b *builder) imports(site Site, entries []stringAt, as string, sc *Scope) {
+	for _, ent := range entries {
 		p := b.pkg(ent.s, site.File, ent.site)
 		if p == nil {
 			continue
 		}
 		if p.Tree != nil && p.Tree.Entry != nil {
 			b.t.Targets[ent.site.N] = p.Tree.Entry.ID
+		}
+		if as != "" {
+			// Visible under that name alone.
+			if sc.Aliases == nil {
+				sc.Aliases = map[string]*Package{}
+			}
+			sc.Aliases[as] = p
+			b.t.Imports = append(b.t.Imports, p)
+			b.mount(p, ent.site)
+			continue
 		}
 		dup := false
 		for _, q := range sc.Imports {
@@ -774,7 +845,7 @@ func (b *builder) pkg(spec string, from *File, site Site) *Package {
 		major = v
 		key = name + "@" + strconv.Itoa(major)
 		if strings.HasPrefix(name, "std/") {
-			entry = FileID(stdPrefix + strings.TrimPrefix(name, "std/") + "/package.heron")
+			entry = StdEntry(name, major)
 		} else {
 			for _, d := range b.r.PackageDirs {
 				id, err := join(d, name+"/package.heron")
@@ -838,7 +909,7 @@ func (b *builder) pkg(spec string, from *File, site Site) *Package {
 	for _, f := range t.Files {
 		hashes[f.ID] = f.Hash
 	}
-	for _, f := range t.Templates {
+	for _, f := range append(append([]*File(nil), t.Templates...), t.Fragments...) {
 		hashes[f.ID] = f.Hash
 	}
 	for _, q := range t.Imports {
@@ -848,7 +919,7 @@ func (b *builder) pkg(spec string, from *File, site Site) *Package {
 		for _, f := range q.Tree.Files {
 			hashes[f.ID] = f.Hash
 		}
-		for _, f := range q.Tree.Templates {
+		for _, f := range append(append([]*File(nil), q.Tree.Templates...), q.Tree.Fragments...) {
 			hashes[f.ID] = f.Hash
 		}
 	}
@@ -993,7 +1064,7 @@ func (b *builder) proseFile(f *File, target *Node, sc *Scope) {
 			if n == nil {
 				continue
 			}
-			body := &Scope{Parent: psc, Node: n, File: f}
+			body := &Scope{Parent: psc, Node: n, File: f, directives: true}
 			n.Body = body
 			stack = append(stack, open{level, n, body})
 		case syntax.HeronFence:

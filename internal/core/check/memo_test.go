@@ -16,7 +16,7 @@ func TestIncrementalRecomputation(t *testing.T) {
 	write := func(name, src string) {
 		os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644)
 	}
-	write("index.heron", "import = [\"std/doc@1\"]\ninclude = [\"./a.heron\", \"./b.heron\"]\n")
+	write("index.heron", "import(\"std/doc@1\")\ninclude(\"./a.heron\", \"./b.heron\")\n")
 	write("a.heron", "one: section {{ One. }}\ntwo: section {{ Two. }}\n")
 	write("b.heron", "three: section {{ Three, after [one](#one). }}\n")
 	id, _ := resolve.Canonical(filepath.Join(dir, "index.heron"))

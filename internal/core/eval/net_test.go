@@ -32,7 +32,7 @@ func (d denyHosts) Allow(a eval.Access, target string) error {
 	return nil
 }
 
-const netSrc = `import = ["std/types@1", "std/http@1", "std/files@1", "std/csv@1"]
+const netSrc = `import("std/types@1", "std/http@1", "std/files@1", "std/csv@1")
 
 Row: type {
   name: String

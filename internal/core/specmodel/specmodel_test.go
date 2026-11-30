@@ -54,7 +54,7 @@ func wantNone(t *testing.T, res *check.Result, nots ...string) {
 	}
 }
 
-const head = `import = ["std/doc@1", "std/types@1", "std/grammar@1", "std/apis@1", "std/http@1"]
+const head = `import("std/doc@1", "std/types@1", "std/grammar@1", "std/apis@1", "std/http@1")
 
 self_service: goal {{ Customers fix a wrong charge themselves. }}
 
@@ -332,7 +332,7 @@ payments: api {
 // A custom kind declares the kinds its references may name, or takes the
 // list of the kind it extends.
 func TestCustomReferenceKinds(t *testing.T) {
-	res := checkSrc(t, `import = ["std/schema@1", "std/doc@1"]
+	res := checkSrc(t, `import("std/schema@1", "std/doc@1")
 
 desk: part {{ The support console. }}
 

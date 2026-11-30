@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const subjectSpec = `import = ["std/schema@1", "std/doc@1", "std/site@1"]
+const subjectSpec = `import("std/schema@1", "std/doc@1", "std/site@1")
 
 @display("Shop")
 shop: package(version = "1.0.0", sealed = true) {
@@ -31,10 +31,10 @@ shop: package(version = "1.0.0", sealed = true) {
 }
 `
 
-const subjectDocs = `import = ["std/schema@1", "std/doc@1", "std/site@1", "../spec/"]
+const subjectDocs = `import("std/schema@1", "std/doc@1", "std/site@1", "../spec/")
 
 shop_docs: package(version = "1.0.0") {
-  include = ["./learn.heron"]
+  include("./learn.heron")
   | The pages for people who use the shop.
 }
 

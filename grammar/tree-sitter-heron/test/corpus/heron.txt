@@ -2,7 +2,7 @@
 Directives and a declaration with docs and annotations
 ==================
 
-import = ["std/doc@1"]
+import("std/doc@1")
 
 /// The guide.
 @lint(allow = ["unused-let"])
@@ -13,10 +13,10 @@ guide: section {
 ---
 
 (source_file
-  (set
+  (invoke
     (path
       (identifier))
-    (array
+    (arguments
       (string)))
   (doc
     (doc_line
@@ -165,6 +165,57 @@ gauge: widget<large>(size = 3) {
                 (path
                   (identifier))))))
         (struct_body)))))
+
+==================
+A set whose value takes a body
+==================
+
+f: facet {
+  Note = struct {
+    removed(pinned?: Bool, after = updated_at)
+  }
+  Config = struct(64)
+}
+
+---
+
+(source_file
+  (declaration
+    (path
+      (identifier))
+    (named_type
+      (path
+        (identifier)))
+    (struct_body
+      (set
+        (path
+          (identifier))
+        (path_expression
+          (path
+            (identifier)))
+        (struct_body
+          (invoke
+            (path
+              (identifier))
+            (arguments
+              (parameter
+                (identifier)
+                (named_type
+                  (path
+                    (identifier))))
+              (named_argument
+                (identifier)
+                (path_expression
+                  (path
+                    (identifier))))))))
+      (set
+        (path
+          (identifier))
+        (call
+          (path
+            (identifier))
+          (arguments
+            (number)))))))
 
 ==================
 Prose lines with links, inserts, tags and code
@@ -656,3 +707,38 @@ get_$name(@path id: Int): op(${name.pascal})
                 (path
                   (identifier)
                   (identifier))))))))))
+
+==================
+A binding entry with a block
+==================
+
+create = post("/notes", status = 201) {
+  returns(location = header("Location"))
+}
+
+---
+
+(source_file
+  (set
+    (path
+      (identifier))
+    (call
+      (path
+        (identifier))
+      (arguments
+        (string)
+        (named_argument
+          (identifier)
+          (number))))
+    (struct_body
+      (invoke
+        (path
+          (identifier))
+        (arguments
+          (named_argument
+            (identifier)
+            (call
+              (path
+                (identifier))
+              (arguments
+                (string)))))))))

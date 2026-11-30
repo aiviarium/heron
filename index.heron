@@ -5,12 +5,12 @@
 // `heron run setup` installs them before the tree checks. The spec imports
 // the authoring guide it adopts from the folder beside its own, and the docs
 // package the spec from its folder, so each is installed beside the other.
-import = [
+import(
   "std/impl@1",
   "git+https://github.com/aiviarium/specs//heron/spec@v0",
   "git+https://github.com/aiviarium/specs//authoring/spec@v0",
   "git+https://github.com/aiviarium/specs//heron/docs@v0",
-]
+)
 
 project(".") {
   implements = [heron]

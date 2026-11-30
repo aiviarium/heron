@@ -29,7 +29,7 @@ func scratch(t *testing.T) (*httptest.Server, string) {
 			t.Fatal(err)
 		}
 	}
-	write("index.heron", "import = [\"std/doc@1\"]\n\nintro: section {\n  | Hi.\n}\n")
+	write("index.heron", "import(\"std/doc@1\")\n\nintro: section {\n  | Hi.\n}\n")
 	r := registry.New()
 	cli.Register(r)
 	docs.Register(r)

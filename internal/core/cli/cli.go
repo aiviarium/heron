@@ -18,6 +18,7 @@ func Register(r *registry.Registry) {
 	r.MustAddCommand(fmtCommand())
 	r.MustAddCommand(checkCommand())
 	r.MustAddCommand(lintCommand(r))
+	r.MustAddCommand(fixCommand(r))
 	r.MustAddCommand(runCommand(r))
 	r.MustAddCommand(versionCommand())
 	lint.Register(r)

@@ -33,7 +33,7 @@ func messages(res *check.Result) string {
 	return strings.Join(out, "\n")
 }
 
-const tree = `import = ["std/doc@1", "std/site@1"]
+const tree = `import("std/doc@1", "std/site@1")
 
 intro: section {
   | Everyone reads this.
@@ -61,7 +61,7 @@ intro: section {
 
     ok: example {
       | ` + "```heron" + `
-      | import = ["std/doc@1"]
+      | import("std/doc@1")
       | a: section {}
       | ` + "```" + `
     }
@@ -254,10 +254,10 @@ func TestAuthoredExamplesCheck(t *testing.T) {
 // imported in either order.
 func TestStepResolvesByParent(t *testing.T) {
 	for _, imports := range []string{
-		`["std/doc@1", "std/site@1"]`,
-		`["std/site@1", "std/doc@1"]`,
+		`("std/doc@1", "std/site@1")`,
+		`("std/site@1", "std/doc@1")`,
 	} {
-		src := "import = " + imports + `
+		src := "import" + imports + `
 shopper: actor {{ Someone who buys. }}
 
 pay: howto {
@@ -331,7 +331,7 @@ func TestStandardLensesInStd(t *testing.T) {
 
 // Two marked runs in a row are two runs, each with its own mark.
 func TestMarkSplitsRun(t *testing.T) {
-	src := `import = ["std/doc@1", "std/site@1"]
+	src := `import("std/doc@1", "std/site@1")
 
 refunds: section {
   @lens(user)
@@ -358,7 +358,7 @@ refunds: section {
 
 // std/site's step stands only in a how-to or a tutorial.
 func TestStepOnlyInTasks(t *testing.T) {
-	res := checkSrc(t, `import = ["std/doc@1", "std/site@1"]
+	res := checkSrc(t, `import("std/doc@1", "std/site@1")
 
 s: section {
   one: step {{ Do it. }}
@@ -373,7 +373,7 @@ s: section {
 // insertion of a fact that's gone and a link that resolves nowhere are
 // errors.
 func TestAuthoredPageChecks(t *testing.T) {
-	base := `import = ["std/doc@1", "std/site@1"]
+	base := `import("std/doc@1", "std/site@1")
 
 cli: section {
   sync(@option dry_run: Bool = false): command("kite sync") {{ Syncs. }}
@@ -409,7 +409,7 @@ page: guide {
 	}
 }
 
-const mdTree = `import = ["std/doc@1", "std/site@1"]
+const mdTree = `import("std/doc@1", "std/site@1")
 
 @lens(user)
 for_users: section {

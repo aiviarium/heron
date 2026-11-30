@@ -32,7 +32,7 @@ func TestSealedPackage(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := writeTree(t, map[string]string{
 				"shop/index.heron": sealedSpec,
-				"app/index.heron":  "import = [\"../shop/\"]\n" + body,
+				"app/index.heron":  "import(\"../shop/\")\n" + body,
 			})
 			tr := resolveDir(t, dir, "app/index.heron")
 			wantDiag(t, tr, "sealed: ")
@@ -46,18 +46,18 @@ func TestSealedPackage(t *testing.T) {
 func TestSealedPackageAllows(t *testing.T) {
 	dir := writeTree(t, map[string]string{
 		"shop/index.heron": sealedSpec,
-		"app/index.heron":  "import = [\"../shop/\"]\nmine: section {}\nmine.{ x = 1 }\nshop_ref = shop.checkout.pay_once\n",
+		"app/index.heron":  "import(\"../shop/\")\nmine: section {}\nmine.{ x = 1 }\nshop_ref = shop.checkout.pay_once\n",
 	})
 	wantNoDiags(t, resolveDir(t, dir, "app/index.heron"))
 	// The sealed package's own tree amends itself freely.
 	dir = writeTree(t, map[string]string{
 		"shop/index.heron": strings.Replace(sealedSpec, "}\n}\n", "}\n  checkout.{ y = 1 }\n}\n", 1),
-		"app/index.heron":  "import = [\"../shop/\"]\n",
+		"app/index.heron":  "import(\"../shop/\")\n",
 	})
 	wantNoDiags(t, resolveDir(t, dir, "app/index.heron"))
 	dir = writeTree(t, map[string]string{
 		"shop/index.heron": strings.Replace(sealedSpec, ", sealed = true", "", 1),
-		"app/index.heron":  "import = [\"../shop/\"]\nparts.cart.{\n  x: section {}\n}\n",
+		"app/index.heron":  "import(\"../shop/\")\nparts.cart.{\n  x: section {}\n}\n",
 	})
 	wantNoDiags(t, resolveDir(t, dir, "app/index.heron"))
 }

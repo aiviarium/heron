@@ -9,7 +9,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/lint"
 )
 
-const gapsIndex = `import = ["std/doc@1", "std/types@1", "std/lint@1"]
+const gapsIndex = `import("std/doc@1", "std/types@1", "std/lint@1")
 
 customer: actor {{ Someone who paid. }}
 
@@ -103,7 +103,7 @@ func TestGapAndLayerLints(t *testing.T) {
 // rationale.
 func TestUnmotivated(t *testing.T) {
 	dir := t.TempDir()
-	write(t, filepath.Join(dir, "index.heron"), `import = ["std/doc@1", "std/lint@1"]
+	write(t, filepath.Join(dir, "index.heron"), `import("std/doc@1", "std/lint@1")
 
 desk: part {{ The console. }}
 
@@ -153,7 +153,7 @@ joins: rule(desk, refunds) {
 // from being an orphan; a soft @see doesn't.
 func TestOrphanCountsHardReferences(t *testing.T) {
 	dir := t.TempDir()
-	write(t, filepath.Join(dir, "index.heron"), `import = ["std/doc@1", "std/lint@1", "std/types@1"]
+	write(t, filepath.Join(dir, "index.heron"), `import("std/doc@1", "std/lint@1", "std/types@1")
 
 desk: part {{ The support console. }}
 

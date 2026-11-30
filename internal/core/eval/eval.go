@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/aiviarium/heron/internal/core/ast"
+	"github.com/aiviarium/heron/internal/core/bind"
 	"github.com/aiviarium/heron/internal/core/registry"
 	"github.com/aiviarium/heron/internal/core/resolve"
 	"github.com/aiviarium/heron/internal/core/syntax"
@@ -44,6 +45,8 @@ type Machine struct {
 	// site is the invocation a macro is expanding at, while it does: a
 	// reference written into its source is written as a path from there.
 	site *resolve.Site
+	// binds are the tree's bindings, read on the first call through one.
+	binds *bind.Set
 }
 
 // New returns a machine for a checked tree.
@@ -380,6 +383,9 @@ func (m *Machine) callNode(ctx context.Context, n *resolve.Node, args callArgs, 
 	if m.isOp(n) {
 		return m.callOp(ctx, n, args, at)
 	}
+	if _, e := m.entryOf(n); e != nil {
+		return m.callOp(ctx, n, args, at)
+	}
 	kind := m.kindName(n)
 	key := qualified(n)
 	native := natives[key]
@@ -611,6 +617,9 @@ func (m *Machine) construct(n *resolve.Node, args callArgs) (Value, error) {
 	}
 	fields := map[string]Value{}
 	for k, v := range args.named {
+		fields[k] = v
+	}
+	for k, v := range literalMembers(n) {
 		fields[k] = v
 	}
 	return &Record{Type: n.Name, Fields: fields}, nil
@@ -887,4 +896,56 @@ func (m *Machine) lookupNode(f *frame, segs []string, at *syntax.Node) *resolve.
 		n = n.Child(s)
 	}
 	return n
+}
+
+// literalMembers are the values of a type's Literal(v) members, which
+// every record of it holds without being set.
+func literalMembers(n *resolve.Node) map[string]Value {
+	out := map[string]Value{}
+	for _, ch := range n.Children {
+		if ch.Name == "" || ch.Decl.N == nil || ch.Decl.N.Kind != syntax.Declare {
+			continue
+		}
+		nt, ok := ast.Declare{N: ch.Decl.N}.Type().(ast.NamedType)
+		if !ok {
+			continue
+		}
+		segs := resolve.PathSegs(nt.Path().N)
+		if len(segs) == 0 || segs[len(segs)-1] != "Literal" {
+			continue
+		}
+		args := nt.Args().Args()
+		if len(args) != 1 {
+			continue
+		}
+		pa, ok := args[0].(ast.PositionalArg)
+		if !ok {
+			continue
+		}
+		if v, ok := constant(pa.Expr()); ok {
+			out[ch.Name] = v
+		}
+	}
+	return out
+}
+
+// constant reads a text, number or Bool written as a Literal's value.
+func constant(e ast.Expr) (Value, bool) {
+	if v, ok := resolve.StringValue(e.Syntax()); ok {
+		return v, true
+	}
+	l, ok := e.(ast.Literal)
+	if !ok {
+		return nil, false
+	}
+	switch {
+	case l.KwTrue() != nil:
+		return true, true
+	case l.KwFalse() != nil:
+		return false, true
+	case l.Number() != nil:
+		v, err := parseNumber(l.Number().Text)
+		return v, err == nil
+	}
+	return nil, false
 }

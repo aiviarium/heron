@@ -6,9 +6,9 @@
 // every tree sees it without an import, as it sees std/core, apart from the
 // packages it's written with. The kinds of other packages join its
 // categories, so it never names a package that isn't core.
-import = ["std/schema@1", "std/types@1", "std/doc@1"]
+import("std/schema@1", "std/types@2", "std/doc@1")
 
-spec: package(version = "1.1", requires = ["std/doc@1", "std/types@1"]) {
+spec: package(version = "1.1", requires = ["std/doc@1", "std/types@2"]) {
   // --- Intent ---
 
   /// Why a requirement exists: the goals and qualities it serves. A
@@ -270,17 +270,17 @@ spec: package(version = "1.1", requires = ["std/doc@1", "std/types@1"]) {
 
   /// A concrete case with exact inputs and outputs; its reference names the
   /// outcome scenario it pins down. As a rule's child, a key or boundary
-  /// case of the rule; inside an op, it sets the op's parameters as fields
-  /// and states the outcome as `returns` or `throws`, or is only text, as
-  /// in `example {{ … }}`.
-  example(refs<variadic>?: Ref(Any)): kind(in = [block], layer = Layer.CONTRACT, references = [scenario], fields_from = types.op) {
+  /// case of the rule; inside a call or a notification, it sets its
+  /// parameters as fields and, in a call, states the outcome as `returns`
+  /// or `throws`, or is only text, as in `example {{ … }}`.
+  example(refs<variadic>?: Ref(Any)): kind(in = [block], layer = Layer.CONTRACT, references = [scenario], fields_from = types.call) {
     accept(prose)
     accept(binding = returns, max = 1)
     accept(binding = throws, max = 1)
   }
 
   /// A command of a command-line tool, an entry of its surface, declared
-  /// as an op is: its parameters are its inputs, each a positional
+  /// as a call is: its parameters are its inputs, each a positional
   /// argument unless `@option` makes it an option, optional with `?` or a
   /// default and repeated with `<variadic>`. Its body holds the errors it
   /// exits with, which `@throws` may name instead, its examples and its
@@ -318,8 +318,9 @@ spec: package(version = "1.1", requires = ["std/doc@1", "std/types@1"]) {
     accept(category = block)
   }
 
-  /// An entry of a surface that's no longer to be used.
-  deprecated: flag(on = [command, screen, region, types.op, types.error])
+  /// An entry of a surface, or a member of a type, that's no longer to be
+  /// used. Over Sparrow a deprecated member is a field with flag 0x2.
+  deprecated: flag(on = [command, screen, region, types.call, types.notification, types.error, types.member])
 
   // --- Context for implementors ---
 

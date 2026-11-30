@@ -87,7 +87,7 @@ func (c *Checker) value(e ast.Expr, want ty, sc *resolve.Scope, file *resolve.Fi
 	if e == nil {
 		return
 	}
-	if p != nil && p.Name == "binding" && p.std == "schema" {
+	if p != nil && (p.Name == "binding" || p.Name == "entries_from") && p.std == "schema" {
 		// accept(binding = returns) names the field it admits; it
 		// declares the name rather than referring to one.
 		return
@@ -99,6 +99,21 @@ func (c *Checker) value(e ast.Expr, want ty, sc *resolve.Scope, file *resolve.Fi
 	}
 	if a := c.aliasOf(d); a != nil {
 		d = a
+	}
+	if IsStd(d, "schema", "schema.Name") {
+		// A name taken as written, never looked up, as the name of
+		// something removed.
+		switch x := e.(type) {
+		case ast.PathExpr:
+			if len(resolve.PathSegs(x.Path().N)) == 1 {
+				return
+			}
+		case ast.StringLit:
+			return
+		default:
+		}
+		c.errorf(file, e.Syntax(), "type", "expected a name, as removed_field")
+		return
 	}
 	if want.optional {
 		if pe, ok := e.(ast.PathExpr); ok && resolve.PathText(pe.Path().N) == "null" {
@@ -276,6 +291,9 @@ func (c *Checker) value(e ast.Expr, want ty, sc *resolve.Scope, file *resolve.Fi
 					key := resolve.PathSegs(ent.Path().N)
 					if len(key) == 1 {
 						if f, ok := c.typeMember(d, key[0], map[*resolve.Node]bool{}); ok {
+							if c.literalSet(key[0], f, ent.Path().N, file) {
+								continue
+							}
 							c.value(ent.Expr(), c.subst(f.Type, want), sc, file, nil)
 							continue
 						}
@@ -353,6 +371,7 @@ func (c *Checker) expr(e ast.Expr, sc *resolve.Scope, file *resolve.File, loc *l
 			case d == nil:
 				c.argExprsIn(e.Args(), sc, file, loc)
 			case c.IsKind(d):
+				d = c.pick(d, e.Args(), nil, sc, file)
 				c.args(e.Args(), c.Params(d), "kind "+d.Name, sc, file, false)
 			case c.IsType(d):
 				c.construct(d, e.Args(), sc, file)
@@ -372,6 +391,13 @@ func (c *Checker) expr(e ast.Expr, sc *resolve.Scope, file *resolve.File, loc *l
 	case ast.BinaryExpr:
 		c.expr(e.Lhs(), sc, file, loc)
 		c.expr(e.Rhs(), sc, file, loc)
+		if isUnion(e) {
+			for _, x := range []ast.Expr{e.Lhs(), e.Rhs()} {
+				if !c.typeOperand(x, sc, file) {
+					c.errorf(file, x.Syntax(), "union", "| joins types into a union, and %s isn't a type: it never combines values", strings.TrimSpace(x.Syntax().Text()))
+				}
+			}
+		}
 	case ast.UnaryExpr:
 		c.expr(e.Expr(), sc, file, loc)
 	case ast.ParenExpr:
@@ -759,5 +785,46 @@ func (c *Checker) block(code ast.Code, sc *resolve.Scope, file *resolve.File, lo
 			}
 		default:
 		}
+	}
+}
+
+// literalSet reports a member of a Literal type set by hand: it always
+// holds its one value, written on the wire for it.
+func (c *Checker) literalSet(name string, f Field, at *syntax.Node, file *resolve.File) bool {
+	if !IsStd(f.Type.decl, "types", "types.Literal") || len(f.Type.args) == 0 {
+		return false
+	}
+	v := strings.TrimSpace(f.Type.args[0].Syntax().Text())
+	if pa, ok := f.Type.args[0].(ast.PositionalArg); ok {
+		v = strings.TrimSpace(pa.Expr().Syntax().Text())
+	}
+	c.errorf(file, at, "literal", "%s is Literal(%s), which always holds %s: it's never set by hand", name, v, v)
+	return true
+}
+
+// isUnion reports whether a binary expression is a union of types, `A | B`.
+func isUnion(e ast.BinaryExpr) bool {
+	for _, ch := range e.N.Children {
+		if t, ok := ch.(*syntax.Token); ok && t.Kind == syntax.Bar {
+			return true
+		}
+	}
+	return false
+}
+
+// typeOperand reports whether an operand of `|` is a type: a path or a
+// generic type's call naming one, or another union.
+func (c *Checker) typeOperand(e ast.Expr, sc *resolve.Scope, file *resolve.File) bool {
+	switch x := e.(type) {
+	case ast.BinaryExpr:
+		return isUnion(x)
+	case ast.ParenExpr:
+		return c.typeOperand(x.Expr(), sc, file)
+	case ast.PathExpr:
+		return c.namesType(x, sc, file)
+	case ast.CallExpr:
+		return c.typeOperand(x.Callee(), sc, file)
+	default:
+		return false
 	}
 }

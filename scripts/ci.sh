@@ -158,6 +158,9 @@ lane_lint() {
   step go-check-sumtype
   go-check-sumtype ./...
 
+  step "the vendored Sparrow test vectors equal Sparrow's at the pin"
+  scripts/sparrow-vectors.sh --check
+
   step "syntax and eval do no I/O"
   for pkg in ./internal/core/syntax ./internal/core/eval; do
     [ -d "$pkg" ] || continue

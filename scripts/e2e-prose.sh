@@ -11,7 +11,7 @@ export HERON_WORDS="simply=,utilize=use"
 mkdir "$tmp/p"; cd "$tmp/p"
 
 cat > index.heron <<'EOF'
-import = ["std/doc@1"]
+import("std/doc@1")
 let simply = "x"
 
 /// Simply put, the guide.
@@ -52,7 +52,7 @@ set +e
 set -e
 [ "$code" = 0 ] || fail "lint --fix left findings (exit $code)"
 expected=$(sed -e 's|^/// Simply put|/// put|' -e 's|We utilize|We use|' -e 's|are simply issued|are issued|' <<'EOF'
-import = ["std/doc@1"]
+import("std/doc@1")
 let simply = "x"
 
 /// Simply put, the guide.

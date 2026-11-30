@@ -1,8 +1,9 @@
-// std/proto: binds apis to gRPC services, served over gRPC, gRPC-Web and
-// Connect, and types to protobuf messages, from the Data and APIs tabs.
-import = ["std/schema@1", "std/types@1"]
+// std/proto: binds services to gRPC services, served over gRPC, gRPC-Web
+// and Connect, and the types their calls reach to protobuf messages, from
+// the Data and APIs tabs.
+import("std/schema@1", "std/types@2", "std/apis@2")
 
-proto: package(version = "1.0", requires = ["std/types@1"]) {
+proto: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
   /// A wire protocol a service is served with.
   Protocol: enum {
     /// gRPC over HTTP/2.
@@ -41,20 +42,50 @@ proto: package(version = "1.0", requires = ["std/types@1"]) {
     UNAUTHENTICATED: Self
   }
 
-  /// On an api, the protobuf package, the service's name and the protocols
-  /// it's served over; on an op, its method's name, idempotency level and
-  /// default time limit.
-  proto(
-    package?: String,
-    service?: String,
+  /// Binds a service's calls to the methods of one gRPC service of a
+  /// protobuf package, served over the protocols it lists, gRPC alone
+  /// where it lists none. `name` is the gRPC service's name, the service's
+  /// in upper camel case followed by `Service` where it's left out. Each
+  /// entry is named after a call, as `get_parcel = method()`; with
+  /// `<all_calls>` every call it doesn't list is a method too.
+  @icon("network")
+  service(
+    service: Ref(types.service),
+    package: String,
     protocols?: List(Protocol),
-    method?: String,
-    idempotency?: Idempotency,
-    timeout?: Duration,
-  ): annotation(on = [types.api, types.op])
+    name?: String,
+  ): kind(layer = Layer.CONTRACT, entries_from = service) {
+    accept(binding = types.call, kind = method)
+    accept(kind = apis.server)
+    accept(kind = code)
+    accept(kind = field)
+    accept(kind = reserved)
+  }
 
-  /// A member's, parameter's or enum value's field number.
-  field(number: Int): annotation(on = [types.member, types.param, types.variant])
+  /// Binds every call of the service that the binding doesn't list, with
+  /// the defaults a method has.
+  all_calls: flag(on = [service])
+
+  /// A gRPC method: its name, the call's in upper camel case where it's
+  /// left out, its idempotency level and its default time limit. Its named
+  /// arguments that name the call's parameters place them, with
+  /// `metadata(name)` or `field(n)`.
+  method(name?: String, idempotency?: Idempotency, timeout?: Duration): kind
+
+  /// A parameter that travels as gRPC metadata, by its own name or this one.
+  metadata(name?: String): kind
+
+  /// The gRPC status code an error is answered with, where the one derived
+  /// from its status doesn't fit.
+  code(error: Ref(types.error), code: Code): kind
+
+  /// A member's or enum value's field number in the messages of the
+  /// binding's package, as `field(Parcel.id, 1)`.
+  field<overload>(member: Ref(Any), number: Int): kind
+
+  /// In a method's arguments, a parameter's number in the request message,
+  /// as `id = field(1)`.
+  field<overload>(number: Int): kind
 
   /// An integer field encoded as sint32 or sint64.
   sint: flag(group = "encoding", on = [field])
@@ -62,13 +93,7 @@ proto: package(version = "1.0", requires = ["std/types@1"]) {
   /// An integer field encoded as fixed32, fixed64, sfixed32 or sfixed64.
   fixed: flag(group = "encoding", on = [field])
 
-  /// Field numbers that are never reused.
-  reserved(numbers<variadic>: Int): annotation(on = [types.type, types.error, types.enum, types.union])
-
-  /// A parameter that travels as gRPC metadata, by its own name or this one.
-  metadata(name?: String): annotation(on = [types.param])
-
-  /// The gRPC status code an error is answered with, where the one derived
-  /// from its status doesn't fit.
-  status(code: Code): annotation(on = [types.error])
+  /// Field numbers of a type's message, or an enum's values, that are never
+  /// reused.
+  reserved(type: Ref(Any), numbers<variadic>: Int): kind
 }

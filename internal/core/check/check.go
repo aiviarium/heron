@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/aiviarium/heron/internal/core/bind"
 	"github.com/aiviarium/heron/internal/core/diag"
 	"github.com/aiviarium/heron/internal/core/icon"
 	"github.com/aiviarium/heron/internal/core/lens"
@@ -121,6 +122,12 @@ func (s *Session) checkTree(t *resolve.Tree) *Result {
 	// The RPC bindings: gRPC services and JSON-RPC methods (std/proto,
 	// std/jsonrpc), their names, numbers and what can't be projected.
 	res.Diags = append(res.Diags, rpc.Build(t, c).Diags...)
+	// The contracts on every transport: notifications and services that
+	// implement others.
+	res.Diags = append(res.Diags, bind.Check(t, c)...)
+	// The formats, the types they reach and the encodings' statements and
+	// annotations around them.
+	res.Diags = append(res.Diags, rpc.Formats(t, c).Diags...)
 	// The docs' lenses and authored pages (std/site). Their diagnostics
 	// name a lens where the checker would only say the name is unknown.
 	lds, replaced := lens.Check(t, c, CheckExample)
@@ -137,7 +144,7 @@ func (s *Session) checkTree(t *resolve.Tree) *Result {
 	res.Diags = append(res.Diags, lds...)
 	// Icon marks name icons a package declares (std/site).
 	res.Diags = append(res.Diags, icon.Check(t, c)...)
-	res.Diags = t.MapDiags(res.Diags).Sort()
+	res.Diags = resolve.DropDeclared(t.MapDiags(res.Diags)).Sort()
 	return res
 }
 
@@ -157,6 +164,7 @@ func interfaceHash(t *resolve.Tree) [32]byte {
 			}
 			seen[p] = true
 			files = append(files, p.Tree.Files...)
+			files = append(files, p.Tree.Fragments...)
 			pkgs(p.Tree)
 		}
 	}
@@ -168,6 +176,7 @@ func interfaceHash(t *resolve.Tree) [32]byte {
 	// template file is what it produces from.
 	files = append(files, t.Expansions...)
 	files = append(files, t.Templates...)
+	files = append(files, t.Fragments...)
 	for _, f := range files {
 		h.Write([]byte(f.ID))
 		h.Write([]byte{0})
@@ -229,6 +238,10 @@ func nodeKey(n *resolve.Node, iface [32]byte) [32]byte {
 			}
 		}
 		site(n.ValueSite)
+		if n.Use != nil {
+			// What an invocation added depends on its arguments too.
+			site(n.Use.Inv.Decl)
+		}
 		if deep {
 			for _, c := range n.Children {
 				walk(c, true)

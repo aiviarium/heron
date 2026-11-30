@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const homeSrc = `import = ["std/doc@1", "std/site@1"]
+const homeSrc = `import("std/doc@1", "std/site@1")
 
 /// The first line of a doc comment
 /// and its second line.

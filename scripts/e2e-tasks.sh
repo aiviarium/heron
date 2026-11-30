@@ -15,7 +15,7 @@ export HERON_CONFIG_DIR="$tmp/config" HERON_ALLOW=run:sh
 repo="$tmp/repo"
 mkdir -p "$repo"
 cat >"$repo/index.heron" <<'EOF'
-import = ["std/types@1", "std/files@1", "std/process@1"]
+import("std/types@1", "std/files@1", "std/process@1")
 
 Size: enum {
   SMALL: Self

@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/aiviarium/heron/internal/core/resolve"
@@ -114,8 +115,12 @@ func (r *result) sites() map[*syntax.Node]*resolve.Node {
 	}
 	m := map[*syntax.Node]*resolve.Node{}
 	for _, t := range r.trees() {
-		t.Walk(func(n *resolve.Node) {
-			if n.Decl.N != nil && n.Shape != resolve.ShapeMounted {
+		t.WalkDecls(func(n *resolve.Node) {
+			if n.Use != nil {
+				// A copy of a fragment's member: its syntax is a copy too.
+				return
+			}
+			if n.Decl.N != nil && n.Shape != resolve.ShapeMounted && n.Shape != resolve.ShapeFragment {
 				m[n.Decl.N] = n
 			}
 			for _, s := range n.Sites {
@@ -194,6 +199,13 @@ func (s *Session) targetAt(id resolve.FileID, off int) (target, *result) {
 		if n := res.Checker.FlagRefs[tok]; n != nil {
 			return target{node: n, tok: tok}, r
 		}
+	}
+	// A directive's name: its declaration in std/schema.
+	if directiveAt(tok, anc) != nil {
+		if d := s.directiveDecl(tok.Text); d != nil {
+			return target{node: d, tok: tok}, r
+		}
+		return target{tok: tok}, r
 	}
 	for i, a := range anc {
 		if a.Kind != syntax.Path {
@@ -301,7 +313,13 @@ func (s *Session) localAt(r *result, f *resolve.File, anc []*syntax.Node, tok *s
 func (s *Session) scopeAt(r *result, f *resolve.File, anc []*syntax.Node) *resolve.Scope {
 	sites := r.sites()
 	for _, a := range anc {
-		if n := sites[a]; n != nil && n.Body != nil && n.Body.File == f {
+		n := sites[a]
+		if n != nil && n.Fragment != nil && n.Fragment.Body.Body.File == f {
+			// A fragment's body, with its parameters, context and expected
+			// members in scope.
+			return n.Fragment.Body.Body
+		}
+		if n != nil && n.Body != nil && n.Body.File == f {
 			return n.Body
 		}
 	}
@@ -398,4 +416,27 @@ func docText(n *resolve.Node) string {
 		return docText(n.Origin)
 	}
 	return strings.Join(paras, "\n\n")
+}
+
+// invocationOf names the invocation of a fragment that added a node, with
+// where it stands, as "added by `kit.probes()` at notes/service.heron:4",
+// or "".
+func (s *Session) invocationOf(n *resolve.Node) string {
+	for x := n; x != nil; x = x.Parent {
+		if x.Use == nil {
+			continue
+		}
+		inv := x.Use.Inv
+		if inv.Decl.N == nil || inv.Decl.File == nil {
+			return ""
+		}
+		text := strings.TrimSpace(inv.Decl.N.Text())
+		if i := strings.IndexAny(text, "{\n"); i >= 0 {
+			text = strings.TrimSpace(text[:i])
+		}
+		start, _ := inv.Decl.Span()
+		line, _ := syntax.LineCol(inv.Decl.File.Src, start)
+		return fmt.Sprintf("added by `%s` at %s:%d, from fragment `%s`", text, s.displayID(inv.Decl.File.ID), line, x.Use.Fragment.Name)
+	}
+	return ""
 }

@@ -1,8 +1,8 @@
-// Package rpc projects a tree's apis onto their RPC bindings: gRPC
-// services, served over gRPC, gRPC-Web and Connect, with their methods,
-// messages and enums, by std/proto; JSON-RPC methods by std/jsonrpc; and
-// the services, methods and type definitions of Sparrow facets by
-// std/sparrow (sparrow.go).
+// Package rpc projects a tree's RPC bindings: the gRPC services of
+// std/proto's proto.service bindings, served over gRPC, gRPC-Web and
+// Connect, with their methods, messages and enums; the JSON-RPC methods of
+// std/jsonrpc's jsonrpc.binding; and the services, methods and type
+// definitions of std/sparrow's facets (sparrow.go).
 // The docs, the proto and openrpc generators and the checker all read the
 // one projection built here, so every name and number agrees.
 package rpc
@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/aiviarium/heron/internal/core/ast"
+	"github.com/aiviarium/heron/internal/core/bind"
 	"github.com/aiviarium/heron/internal/core/diag"
 	"github.com/aiviarium/heron/internal/core/project"
 	"github.com/aiviarium/heron/internal/core/resolve"
@@ -24,7 +25,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/types"
 )
 
-// Kind is an op's streaming kind.
+// Kind is a call's streaming kind.
 type Kind int
 
 const (
@@ -49,11 +50,17 @@ type Model struct {
 	// Packages holds each protobuf package's messages and enums, in the
 	// order its services reach them.
 	Packages map[string]*Package
-	// JSONAPIs are the apis with JSON-RPC methods, in tree order.
+	// JSONAPIs are the JSON-RPC bindings, in tree order.
 	JSONAPIs []*JSONAPI
-	// Facets are the Sparrow facets of the apis with @sparrow, by facet id.
+	// Facets are the Sparrow facets, in the order declared, which is the
+	// order of their ids; Interfaces the Sparrow interfaces.
 	Facets        []*SparrowFacet
+	Interfaces    []*SparrowFacet
 	sparrowFacets map[string]*SparrowFacet
+	sparrowIfaces map[string]*SparrowFacet
+	ifaceOf       map[*resolve.Node]*SparrowFacet
+	lock          *SparrowLock
+	fileOrder     map[resolve.FileID]int
 	sparrowOps    map[*resolve.Node]*SparrowMethod
 	methods       map[*resolve.Node]*Method
 	jsonOps       map[*resolve.Node]*JSONMethod
@@ -66,6 +73,9 @@ type Model struct {
 	// on a binding, JSON-RPC codes in the reserved range and Sparrow ids
 	// left to the order things are reached in.
 	Lints []Finding
+
+	// Bindings are the tree's bindings, which the model is built from.
+	Bindings *bind.Set
 
 	r           *reader
 	implementor map[*resolve.Node][]*resolve.Node
@@ -85,9 +95,11 @@ type Package struct {
 	imports map[string]bool
 }
 
-// Service is a gRPC service, an api with @proto(package).
+// Service is a gRPC service: a proto.service binding of a service.
 type Service struct {
+	// API is the contract service it binds, Binding the binding.
 	API       *resolve.Node
+	Binding   *bind.Binding
 	Package   string
 	Name      string
 	Protocols []string // grpc, grpc_web, connect
@@ -109,7 +121,7 @@ func (s *Service) Has(p string) bool {
 	return false
 }
 
-// Method is one op as a gRPC method.
+// Method is one call as a gRPC method.
 type Method struct {
 	Op          *resolve.Node
 	Service     *Service
@@ -189,7 +201,7 @@ type EnumValue struct {
 	Doc     string
 }
 
-// Error is an error an op throws, with its projections.
+// Error is an error a call throws, with its projections.
 type Error struct {
 	Node   *resolve.Node
 	ID     string // its id, its name unless it sets one
@@ -206,17 +218,23 @@ type Error struct {
 	GRPCExplicit    bool
 	JSONRPCExplicit bool
 	SparrowExplicit bool
-	// SparrowSigil is the sigil of its own an error with @sigil, or a type
+	// SparrowSigil is the sigil of its own an error with a sigil(…)
+	// statement, or a type
 	// without a core code, is answered with by a Sparrow method;
-	// SparrowSigilAt is its @sigil.
+	// SparrowSigilAt is its sigil(…) statement.
 	SparrowSigil   *SparrowSigil
 	SparrowSigilAt resolve.Site
-	Message        string // the error's title
-	Fields         []ErrorField
-	Detail         *Message // the error's own message, in the service's package
-	Throws         resolve.Site
-	FromAPI        bool
-	JSONCodes      resolve.Site
+	// SparrowDetails is what a Sparrow method sends as the error's
+	// details: its struct, or the member its code(…, details = …) names,
+	// SparrowDetailsMember; nil when it has no members.
+	SparrowDetails       *SparrowRef
+	SparrowDetailsMember string
+	Message              string // the error's title
+	Fields               []ErrorField
+	Detail               *Message // the error's own message, in the service's package
+	Throws               resolve.Site
+	FromAPI              bool
+	JSONCodes            resolve.Site
 }
 
 // ErrorField is a field an error carries.
@@ -225,21 +243,24 @@ type ErrorField struct {
 	Type string
 }
 
-// JSONAPI is an api with JSON-RPC methods.
+// JSONAPI is a jsonrpc.binding of a service.
 type JSONAPI struct {
+	// API is the contract service it binds, Binding the binding.
 	API      *resolve.Node
+	Binding  *bind.Binding
 	Framing  string // http, content_length, length_prefixed or websocket
 	Encoding string // json or cbor
 	Batch    bool
 	Servers  []string
 	Methods  []*JSONMethod
-	// Bound reports whether the api's own @jsonrpc binds every op.
+	// Bound reports whether the binding binds every call, with all_calls.
 	Bound bool
-	// Case is the case std/json's @keys sets for the api's names in JSON.
-	Case string
+	// Names are the names std/json's statements in the binding give its
+	// parameters and the members of the types they reach.
+	Names jsonnames.Names
 }
 
-// JSONMethod is one op as a JSON-RPC method.
+// JSONMethod is one call or notification as a JSON-RPC method.
 type JSONMethod struct {
 	Op           *resolve.Node
 	API          *JSONAPI
@@ -248,7 +269,8 @@ type JSONMethod struct {
 	NullResult   bool
 	ByPosition   bool
 	Params       []JSONParam
-	// Whole is the @params parameter, whose value is the whole of params.
+	// Whole is the parameter placed with params(), whose value is the
+	// whole of params.
 	Whole  *JSONParam
 	Result Type
 	Errors []Error
@@ -276,7 +298,7 @@ func (m *Model) MessageOf(t *resolve.Node) *Message { return m.typeIn[t] }
 // EnumOf returns the enum a Heron enum is, or nil.
 func (m *Model) EnumOf(t *resolve.Node) *Enum { return m.enumIn[t] }
 
-// ServiceOf returns the gRPC service of an api, or nil.
+// ServiceOf returns the first gRPC service of a contract service, or nil.
 func (m *Model) ServiceOf(api *resolve.Node) *Service {
 	for _, s := range m.Services {
 		if s.API == api {
@@ -286,7 +308,7 @@ func (m *Model) ServiceOf(api *resolve.Node) *Service {
 	return nil
 }
 
-// JSONAPIOf returns the JSON-RPC side of an api, or nil.
+// JSONAPIOf returns the first JSON-RPC binding of a service, or nil.
 func (m *Model) JSONAPIOf(api *resolve.Node) *JSONAPI {
 	for _, a := range m.JSONAPIs {
 		if a.API == api {
@@ -296,7 +318,7 @@ func (m *Model) JSONAPIOf(api *resolve.Node) *JSONAPI {
 	return nil
 }
 
-// StreamKind is an op's streaming kind, whatever binds it.
+// StreamKind is a call's streaming kind, whatever binds it.
 func StreamKind(c *types.Checker, op *resolve.Node) Kind {
 	r := &reader{c: c}
 	in, out := false, false
@@ -324,11 +346,13 @@ type param struct {
 	optional bool
 	doc      string
 	syn      ast.Param
-	anns     []ast.Annotation
-	site     resolve.Site
+	// anns are where its binding places it, such as header("Tenant"), as
+	// annotations of the binding's transport.
+	anns []ann
+	site resolve.Site
 }
 
-// opSignature reads an op's parameters and result type.
+// opSignature reads a call's parameters and result type.
 func (r *reader) opSignature(op *resolve.Node) ([]param, Type) {
 	var ps []param
 	var result Type
@@ -344,7 +368,7 @@ func (r *reader) opSignature(op *resolve.Node) ([]param, Type) {
 		ps = append(ps, param{
 			name: p.Ident().Text, typ: r.readType(p.Type(), site, nil),
 			optional: p.Question() != nil || p.Default() != nil,
-			doc:      docText(p.Doc()), syn: p, anns: p.Annotations(),
+			doc:      docText(p.Doc()), syn: p,
 			site: resolve.Site{File: op.Decl.File, N: p.N, Scope: op.Decl.Scope},
 		})
 	}
@@ -354,17 +378,140 @@ func (r *reader) opSignature(op *resolve.Node) ([]param, Type) {
 	return ps, result
 }
 
-// ann is an annotation with the package that declares it.
+// ann is an annotation with the package that declares it, or a binding's
+// statement or placement standing for one: field(Parcel.id, 1) is the
+// proto field annotation of Parcel.id, with the argument 1.
 type ann struct {
 	a    ast.Annotation
 	pkg  string // proto, jsonrpc, http, ws, apis, types…
 	name string
 	site resolve.Site
+	// syn marks a statement or placement, with its arguments and flags.
+	syn   bool
+	args  bind.Args
+	flags []string
 }
 
-// annsOf reads a node's annotations, each with its declaring package.
+// arg returns an argument by position or name.
+func (x ann) arg(index int, name string) ast.Expr {
+	if x.syn {
+		return x.args.Get(index, name)
+	}
+	return arg(x.a, index, name)
+}
+
+// flagNames are its flags.
+func (x ann) flagNames() []string {
+	if x.syn {
+		return x.flags
+	}
+	var out []string
+	if x.a.Flags().N != nil {
+		for _, t := range x.a.Flags().Idents() {
+			out = append(out, t.Text)
+		}
+	}
+	return out
+}
+
+// all returns every argument expression, lists flattened.
+func (x ann) all() []ast.Expr {
+	var es []ast.Expr
+	if x.syn {
+		es = append(es, x.args.Pos...)
+		for _, e := range x.args.Named {
+			es = append(es, e)
+		}
+	} else {
+		es = project.ArgExprs(x.a.Args())
+	}
+	var out []ast.Expr
+	for _, e := range es {
+		if arr, ok := e.(ast.ArrayExpr); ok {
+			out = append(out, arr.Exprs()...)
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// stmtNames maps a statement kind to the annotation it stands for, by
+// transport, where the names differ.
+var stmtNames = map[string]map[string]string{
+	"proto":   {"code": "status"},
+	"sparrow": {"code": "status", "type_id": "id"},
+}
+
+// index reads the bindings' statements that name a node, each binding's
+// and facet's apart: two bindings of one transport may number or code one
+// node differently.
+func (r *reader) index(set *bind.Set) {
+	r.per = map[*resolve.Node]map[*resolve.Node][]ann{}
+	r.stmts = map[*resolve.Node][]ann{}
+	var into map[*resolve.Node][]ann
+	add := func(transport string, ss []*bind.Stmt) {
+		for _, s := range ss {
+			if s.Target == nil || s.Func {
+				continue
+			}
+			name := s.Kind
+			if x := stmtNames[transport][name]; x != "" {
+				name = x
+			}
+			args := s.Rest
+			if e := args.Named["id"]; e != nil && (name == "id" || name == "sigil") {
+				named := map[string]ast.Expr{"n": e}
+				args.Named = named
+			}
+			into[s.Target] = append(into[s.Target], ann{pkg: transport, name: name, site: s.Site(), syn: true, args: args, flags: s.Flags})
+		}
+	}
+	at := func(n *resolve.Node) map[*resolve.Node][]ann {
+		if r.per[n] == nil {
+			r.per[n] = map[*resolve.Node][]ann{}
+		}
+		return r.per[n]
+	}
+	for _, b := range set.Bindings {
+		key := b.Node
+		if b.Facet != nil {
+			key = b.Facet.Node
+		}
+		into = at(key)
+		add(b.Transport, b.Stmts)
+	}
+	for _, f := range set.Facets {
+		into = at(f.Node)
+		add(f.Transport, f.Stmts)
+	}
+}
+
+// use makes the statements of one binding or facet the ones annsOf reads.
+func (r *reader) use(n *resolve.Node) {
+	r.stmts = r.per[n]
+	if r.stmts == nil {
+		r.stmts = map[*resolve.Node][]ann{}
+	}
+}
+
+// placements are where an entry places a parameter, as annotations of
+// its transport.
+func placements(e *bind.Entry, name string) []ann {
+	if e == nil {
+		return nil
+	}
+	p := e.Place[name]
+	if p == nil {
+		return nil
+	}
+	return []ann{{pkg: e.Binding.Transport, name: p.Kind, site: p.Site, syn: true, args: p.Args, flags: p.Flags}}
+}
+
+// annsOf reads a node's annotations, each with its declaring package, and
+// the binding statements that name it.
 func (r *reader) annsOf(n *resolve.Node) []ann {
-	var out []ann
+	out := append([]ann(nil), r.stmts[n]...)
 	for _, s := range append(append([]resolve.Site(nil), n.Annotations...), n.GroupAnnotations...) {
 		if s.N == nil || s.N.Kind != syntax.Annotation {
 			continue
@@ -375,6 +522,9 @@ func (r *reader) annsOf(n *resolve.Node) []ann {
 }
 
 func (r *reader) annAt(a ast.Annotation, site resolve.Site) ann {
+	if r.stmts == nil {
+		r.stmts = map[*resolve.Node][]ann{}
+	}
 	segs := resolve.PathSegs(a.Path().N)
 	x := ann{a: a, name: last(segs), site: resolve.Site{File: site.File, N: a.N, Scope: site.Scope}}
 	d := r.c.Refs[a.Path().N]
@@ -490,8 +640,8 @@ type Finding struct {
 	Node    *resolve.Node
 	Site    resolve.Site
 	Message string
-	// Lint is the lint that reports it: "" for rpc-code, sparrow-id for a
-	// Sparrow id left to the order things are reached in.
+	// Lint is the lint that reports it: "" for rpc-code, sparrow-release
+	// for a Sparrow facet that moves an id its released version gives.
 	Lint string
 }
 
@@ -501,31 +651,27 @@ func (m *Model) warnf(n *resolve.Node, s resolve.Site, format string, args ...an
 
 var packageName = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$`)
 
-// Build projects the tree's own apis onto their RPC bindings.
+// Build projects the tree's RPC bindings.
 func Build(t *resolve.Tree, c *types.Checker) *Model {
 	m := &Model{
 		Packages:      map[string]*Package{},
 		methods:       map[*resolve.Node]*Method{},
 		jsonOps:       map[*resolve.Node]*JSONMethod{},
 		sparrowFacets: map[string]*SparrowFacet{},
+		sparrowIfaces: map[string]*SparrowFacet{},
+		ifaceOf:       map[*resolve.Node]*SparrowFacet{},
+		fileOrder:     map[resolve.FileID]int{},
 		sparrowOps:    map[*resolve.Node]*SparrowMethod{},
 		typeIn:        map[*resolve.Node]*Message{},
 		enumIn:        map[*resolve.Node]*Enum{},
 		r:             &reader{c: c},
 	}
-	var apis []*resolve.Node
+	m.Bindings = bind.All(t, c)
+	m.r.index(m.Bindings)
 	m.implementor = map[*resolve.Node][]*resolve.Node{}
 	t.Walk(func(n *resolve.Node) {
 		if !Own(n) || n.Name == "" {
 			return
-		}
-		switch project.KindPath(c, n) {
-		case "types.api":
-			apis = append(apis, n)
-		case "types.op":
-			if n.Parent == nil || project.KindPath(c, n.Parent) != "types.api" {
-				apis = append(apis, nil) // placeholder: a lone op has no service
-			}
 		}
 		if c.IsType(n) {
 			for _, i := range c.Implements(n) {
@@ -534,7 +680,7 @@ func Build(t *resolve.Tree, c *types.Checker) *Model {
 		}
 	})
 	// Types the tree is checked against, such as a fixture's context, can
-	// implement the interfaces its ops throw.
+	// implement the interfaces its calls throw.
 	for sc := t.Context; sc != nil; sc = sc.Parent {
 		if sc.Node == nil {
 			continue
@@ -552,94 +698,95 @@ func Build(t *resolve.Tree, c *types.Checker) *Model {
 		}
 		walk(sc.Node)
 	}
-	for _, a := range apis {
-		if a != nil {
-			m.buildService(a)
-			m.buildJSON(a)
-			m.buildSparrow(a)
+	for _, b := range m.Bindings.Bindings {
+		if b.Service == nil || !Own(b.Node) {
+			continue
+		}
+		switch b.Kind {
+		case "proto.service":
+			m.r.use(b.Node)
+			m.buildService(b)
+		case "jsonrpc.binding":
+			m.r.use(b.Node)
+			m.buildJSON(b)
+		}
+	}
+	for i, f := range t.Files {
+		m.fileOrder[f.ID] = i
+	}
+	m.lock = readSparrowLock(t)
+	for _, f := range m.Bindings.Facets {
+		if f.Kind == "sparrow.interface" && Own(f.Node) {
+			m.r.use(f.Node)
+			if x := m.buildSparrow(f, true); x != nil {
+				m.Interfaces = append(m.Interfaces, x)
+				m.ifaceOf[f.Node] = x
+			}
+		}
+	}
+	for _, f := range m.Bindings.Facets {
+		if f.Kind == "sparrow.facet" && Own(f.Node) {
+			m.r.use(f.Node)
+			if x := m.buildSparrow(f, false); x != nil {
+				m.Facets = append(m.Facets, x)
+			}
 		}
 	}
 	m.finishSparrow()
-	m.reservedCodes(t)
+	m.reservedCodes()
 	m.Diags = m.Diags.Sort()
 	return m
 }
 
-// servers reads an api's @server URLs.
-func (m *Model) servers(as []ann) []string {
-	var out []string
-	for _, a := range as {
-		if a.name == "server" && (a.pkg == "apis" || a.pkg == "") {
-			if v := exprString(arg(a.a, 0, "url")); v != "" {
-				out = append(out, v)
-			}
-		}
-	}
-	return out
-}
-
-// HTTPBound reports whether an op has an HTTP route or a socket.
-func HTTPBound(c *types.Checker, op *resolve.Node) bool {
-	r := &reader{c: c}
-	for _, a := range r.annsOf(op) {
-		if a.name == "http" && (a.pkg == "http" || a.pkg == "") {
-			if e := arg(a.a, 0, "path"); e != nil {
-				return true
-			}
-		}
-		if a.name == "ws" && (a.pkg == "ws" || a.pkg == "") {
-			return true
-		}
-	}
-	if op.Parent != nil {
-		if find(r.annsOf(op.Parent), "ws", "ws") != nil {
+// HTTPBound reports whether a call has an HTTP route or a socket.
+func (m *Model) HTTPBound(op *resolve.Node) bool {
+	for _, e := range m.Bindings.EntriesOf(op) {
+		switch e.Binding.Transport {
+		case "http", "ws":
 			return true
 		}
 	}
 	return false
 }
 
-func (m *Model) buildService(api *resolve.Node) {
+// entryArg reads an entry's argument by position or name.
+func entryArg(e *bind.Entry, index int, name string) ast.Expr {
+	if e == nil {
+		return nil
+	}
+	return e.Args.Get(index, name)
+}
+
+// entrySite is where an entry is written, or its binding when all_calls
+// binds it.
+func entrySite(e *bind.Entry) resolve.Site {
+	if e.Site.N != nil {
+		return e.Site
+	}
+	return e.Binding.Node.Decl
+}
+
+func (m *Model) buildService(b *bind.Binding) {
 	r := m.r
-	as := r.annsOf(api)
-	pa := find(as, "proto", "proto")
-	ops := m.opsOf(api)
-	if pa == nil {
-		for _, op := range ops {
-			if a := find(r.annsOf(op), "proto", "proto"); a != nil {
-				m.errorf(a.site, "proto", "%s carries @proto, but its api names no protobuf package", op.Name)
-			}
-		}
-		return
-	}
-	for _, name := range []string{"method", "idempotency", "timeout"} {
-		if e := arg(pa.a, -1, name); e != nil {
-			m.errorf(siteOf(pa.site, e.Syntax()), "proto", "@proto on api doesn't take %s", name)
-		}
-	}
-	pkgExpr := arg(pa.a, 0, "package")
+	api := b.Service
+	pkgExpr := b.Args.Get(1, "package")
 	if pkgExpr == nil {
-		for _, op := range ops {
-			if a := find(r.annsOf(op), "proto", "proto"); a != nil {
-				m.errorf(a.site, "proto", "%s carries @proto, but its api names no protobuf package", op.Name)
-			}
-		}
 		return
 	}
-	pkgName := exprString(pkgExpr)
+	pkgName := bind.Text(pkgExpr)
 	if !packageName.MatchString(pkgName) {
-		m.errorf(siteOf(pa.site, pkgExpr.Syntax()), "proto", "%s isn't a protobuf package: write lower-case words joined by dots, as acme.parcels.v1", pkgName)
+		m.errorf(b.Args.SiteOf(pkgExpr), "proto", "%s isn't a protobuf package: write lower-case words joined by dots, as acme.parcels.v1", pkgName)
 		return
 	}
-	s := &Service{API: api, Package: pkgName, Doc: DocOf(api), Servers: m.servers(as)}
-	s.Name = exprString(arg(pa.a, -1, "service"))
+	s := &Service{API: api, Binding: b, Package: pkgName, Doc: DocOf(api), Servers: b.Servers()}
+	s.Name = b.Args.String(-1, "name")
 	if s.Name == "" {
 		s.Name = Pascal(api.Name)
 		if !strings.HasSuffix(s.Name, "Service") {
 			s.Name += "Service"
 		}
 	}
-	s.Protocols = variantList(arg(pa.a, -1, "protocols"))
+	s.Protocols = bind.Variants(b.Args.Get(-1, "protocols"))
 	if len(s.Protocols) == 0 {
 		s.Protocols = []string{"grpc"}
 	}
@@ -657,32 +804,25 @@ func (m *Model) buildService(api *resolve.Node) {
 		result Type
 	}
 	var todo []pending
-	for _, op := range ops {
-		oas := r.annsOf(op)
-		meth := &Method{Op: op, Service: s, Name: Pascal(op.Name), Kind: StreamKind(r.c, op)}
-		if a := find(oas, "proto", "proto"); a != nil {
-			for _, name := range []string{"package", "service", "protocols"} {
-				idx := -1
-				if name == "package" {
-					idx = 0
-				}
-				if e := arg(a.a, idx, name); e != nil {
-					m.errorf(siteOf(a.site, e.Syntax()), "proto", "@proto on op doesn't take %s", name)
-				}
-			}
-			if v := exprString(arg(a.a, -1, "method")); v != "" {
-				meth.Name = v
-			}
-			switch variantName(arg(a.a, -1, "idempotency")) {
-			case "no_side_effects":
-				meth.Idempotency = "NO_SIDE_EFFECTS"
-			case "idempotent":
-				meth.Idempotency = "IDEMPOTENT"
-			}
-			meth.Timeout = exprString(arg(a.a, -1, "timeout"))
+	for _, e := range b.Entries {
+		op := e.Call
+		if op == nil || bind.IsNotification(r.c, op) {
+			continue
 		}
+		meth := &Method{Op: op, Service: s, Name: Pascal(op.Name), Kind: StreamKind(r.c, op)}
+		if v := bind.Text(entryArg(e, 0, "name")); v != "" {
+			meth.Name = v
+		}
+		switch bind.Variant(entryArg(e, -1, "idempotency")) {
+		case "no_side_effects":
+			meth.Idempotency = "NO_SIDE_EFFECTS"
+		case "idempotent":
+			meth.Idempotency = "IDEMPOTENT"
+		}
+		meth.Timeout = bind.Text(entryArg(e, -1, "timeout"))
 		params, result := r.opSignature(op)
-		// Metadata: @metadata, and @header for an op bound to HTTP too.
+		// Metadata: metadata(…), and header(…) where an HTTP binding of
+		// the call places the parameter.
 		var fields []param
 		streamed := false
 		for _, p := range params {
@@ -690,15 +830,22 @@ func (m *Model) buildService(api *resolve.Node) {
 				streamed = true
 			}
 		}
+		for i := range params {
+			params[i].anns = placements(e, params[i].name)
+			for _, he := range m.Bindings.EntriesOf(op) {
+				if he.Binding.Transport == "http" {
+					params[i].anns = append(params[i].anns, placements(he, params[i].name)...)
+				}
+			}
+		}
 		for _, p := range params {
 			var md *Metadata
-			for _, a := range p.anns {
-				x := r.annAt(a, p.site)
+			for _, x := range p.anns {
 				switch {
-				case x.name == "metadata" && (x.pkg == "proto" || x.pkg == ""):
-					md = &Metadata{Param: p.name, Name: exprString(arg(a, 0, "name"))}
-				case x.name == "header" && (x.pkg == "http" || x.pkg == ""):
-					md = &Metadata{Param: p.name, Name: strings.ToLower(exprString(arg(a, 0, "name")))}
+				case x.name == "metadata" && x.pkg == "proto":
+					md = &Metadata{Param: p.name, Name: bind.Text(x.arg(0, "name"))}
+				case x.name == "header" && x.pkg == "http" && md == nil:
+					md = &Metadata{Param: p.name, Name: strings.ToLower(bind.Text(x.arg(0, "name")))}
 				}
 			}
 			if md != nil {
@@ -716,12 +863,14 @@ func (m *Model) buildService(api *resolve.Node) {
 				continue
 			}
 			if streamed && !p.typ.IsStream() {
-				m.errorf(p.site, "proto", "%s streams from the client, so %s can only travel as @metadata", op.Name, p.name)
+				m.errorf(p.site, "proto", "%s streams from the client, so %s can only travel as metadata", op.Name, p.name)
 				continue
 			}
 			fields = append(fields, p)
 		}
-		m.methods[op] = meth
+		if m.methods[op] == nil {
+			m.methods[op] = meth
+		}
 		s.Methods = append(s.Methods, meth)
 		todo = append(todo, pending{meth, fields, result})
 	}
@@ -744,17 +893,6 @@ func (m *Model) buildService(api *resolve.Node) {
 	}
 }
 
-// opsOf lists an api's ops in the order written.
-func (m *Model) opsOf(api *resolve.Node) []*resolve.Node {
-	var out []*resolve.Node
-	for _, ch := range api.Children {
-		if project.KindPath(m.r.c, ch) == "types.op" {
-			out = append(out, ch)
-		}
-	}
-	return out
-}
-
 // request makes a method's request message from its parameters.
 func (m *Model) request(pkg *Package, s *Service, meth *Method, params []param) *Message {
 	msg := &Message{Name: m.methodMessageName(pkg, s, meth, "Request"), Package: pkg.Name, Method: meth}
@@ -767,12 +905,11 @@ func (m *Model) request(pkg *Package, s *Service, meth *Method, params []param) 
 	var ns []numbered
 	for _, p := range params {
 		x := numbered{p: p}
-		for _, a := range p.anns {
-			an := m.r.annAt(a, p.site)
-			if an.name == "field" && (an.pkg == "proto" || an.pkg == "") {
+		for _, an := range p.anns {
+			if an.name == "field" && an.pkg == "proto" {
 				x.has = true
 				x.at = an.site
-				x.n, _ = strconv.Atoi(strings.TrimSpace(exprString(arg(a, 0, "number"))))
+				x.n, _ = strconv.Atoi(strings.TrimSpace(exprString(an.arg(0, "number"))))
 			}
 		}
 		ns = append(ns, x)
@@ -837,11 +974,11 @@ type numField struct {
 	name string
 	has  bool
 	n    int
-	at   resolve.Site // the @field annotation
+	at   resolve.Site // the field(…) statement or placement
 	site resolve.Site // the field
 }
 
-// number numbers a message's fields in place: by @field, or else in the
+// number numbers a message's fields in place: by field(…), or else in the
 // order written skipping the reserved numbers, and reports what's wrong.
 func (m *Model) number(message string, fs []numField, reserved []int) {
 	some, all := false, true
@@ -859,7 +996,7 @@ func (m *Model) number(message string, fs []numField, reserved []int) {
 	if some && !all {
 		for _, f := range fs {
 			if !f.has {
-				m.errorf(f.site, "field-number", "%s numbers some fields with @field and not %s: number all of them or none", message, f.name)
+				m.errorf(f.site, "field-number", "%s numbers some fields with field(…) and not %s: number all of them or none", message, f.name)
 				break
 			}
 		}
@@ -931,7 +1068,7 @@ func (m *Model) typeMessage(pkg *Package, t Type) *Message {
 	msg.Error = c.IsError(d)
 	as := m.r.annsOf(d)
 	if a := find(as, "proto", "reserved"); a != nil {
-		for _, e := range argAll(a.a) {
+		for _, e := range a.all() {
 			if n, err := strconv.Atoi(strings.TrimSpace(e.Syntax().Text())); err == nil {
 				msg.Reserved = append(msg.Reserved, n)
 			}
@@ -974,7 +1111,7 @@ func (m *Model) typeMessage(pkg *Package, t Type) *Message {
 		for _, a := range m.r.annsOf(p.node) {
 			if a.name == "field" && (a.pkg == "proto" || a.pkg == "") {
 				x.has, x.at = true, a.site
-				x.n, _ = strconv.Atoi(strings.TrimSpace(exprString(arg(a.a, 0, "number"))))
+				x.n, _ = strconv.Atoi(strings.TrimSpace(exprString(a.arg(0, "number"))))
 			}
 		}
 		if !Own(d) {
@@ -1001,7 +1138,7 @@ func (m *Model) typeMessage(pkg *Package, t Type) *Message {
 		f.Node = p.node
 		for _, a := range m.r.annsOf(p.node) {
 			if a.name == "field" && (a.pkg == "proto" || a.pkg == "") {
-				m.encoding(f, a.a)
+				m.encoding(f, a)
 			}
 		}
 		if msg.Oneof != "" {
@@ -1012,21 +1149,9 @@ func (m *Model) typeMessage(pkg *Package, t Type) *Message {
 	return msg
 }
 
-func argAll(a ast.Annotation) []ast.Expr {
-	var out []ast.Expr
-	for _, e := range project.ArgExprs(a.Args()) {
-		if arr, ok := e.(ast.ArrayExpr); ok {
-			out = append(out, arr.Exprs()...)
-			continue
-		}
-		out = append(out, e)
-	}
-	return out
-}
-
-// encoding applies @field<sint> or @field<fixed> to an integer field.
-func (m *Model) encoding(f *Field, a ast.Annotation) {
-	for _, fl := range a.Flags().Idents() {
+// encoding applies field<sint> or field<fixed> to an integer field.
+func (m *Model) encoding(f *Field, a ann) {
+	for _, fl := range a.flagNames() {
 		bits := "64"
 		if strings.Contains(f.Scalar, "32") {
 			bits = "32"
@@ -1035,7 +1160,7 @@ func (m *Model) encoding(f *Field, a ast.Annotation) {
 		if !strings.Contains(f.Scalar, "int") {
 			return
 		}
-		switch fl.Text {
+		switch fl {
 		case "sint":
 			if !unsigned {
 				f.Scalar = "sint" + bits
@@ -1255,7 +1380,7 @@ func (m *Model) enumOf(pkg *Package, d *resolve.Node) *Enum {
 		for _, a := range m.r.annsOf(v) {
 			if a.name == "field" && (a.pkg == "proto" || a.pkg == "") {
 				x.has, x.at = true, a.site
-				x.n, _ = strconv.Atoi(strings.TrimSpace(exprString(arg(a.a, 0, "number"))))
+				x.n, _ = strconv.Atoi(strings.TrimSpace(exprString(a.arg(0, "number"))))
 			}
 		}
 		fs = append(fs, x)
@@ -1274,7 +1399,7 @@ func (m *Model) enumOf(pkg *Package, d *resolve.Node) *Enum {
 	return e
 }
 
-// errorsOf reads the errors an op throws, its own first, each followed by
+// errorsOf reads the errors a call throws, its own first, each followed by
 // the errors that extend it, with their projections.
 func (m *Model) errorsOf(op *resolve.Node, pkg *Package) []Error {
 	c := m.r.c
@@ -1301,23 +1426,38 @@ func (m *Model) errorsOf(op *resolve.Node, pkg *Package) []Error {
 		}
 		// An override is inherited from the nearest error that sets one.
 		lineage := append([]*resolve.Node{t}, c.ErrorAncestors(t)...)
+		// Another transport's code comes from its binding that exposes the
+		// call, the first in tree order.
+		other := map[string]map[*resolve.Node][]ann{}
+		for _, en := range m.Bindings.EntriesOf(op) {
+			key := en.Binding.Node
+			if en.Binding.Facet != nil {
+				key = en.Binding.Facet.Node
+			}
+			if _, ok := other[en.Binding.Transport]; !ok {
+				other[en.Binding.Transport] = m.r.per[key]
+			}
+		}
 		override := func(pkg, name string) *ann {
 			for _, x := range lineage {
 				if a := find(m.r.annsOf(x), pkg, name); a != nil && a.pkg == pkg {
+					return a
+				}
+				if a := find(other[pkg][x], pkg, name); a != nil && a.pkg == pkg {
 					return a
 				}
 			}
 			return nil
 		}
 		if a := override("proto", "status"); a != nil {
-			e.GRPC, e.GRPCExplicit = variantName(arg(a.a, 0, "code")), true
+			e.GRPC, e.GRPCExplicit = variantName(a.arg(0, "code")), true
 		}
 		if a := override("jsonrpc", "code"); a != nil {
-			e.JSONRPC, e.JSONRPCExplicit = strings.TrimSpace(exprString(arg(a.a, 0, "code"))), true
+			e.JSONRPC, e.JSONRPCExplicit = strings.TrimSpace(exprString(a.arg(0, "code"))), true
 			e.JSONCodes = a.site
 		}
 		if a := override("sparrow", "status"); a != nil {
-			e.Sparrow, e.SparrowExplicit = variantName(arg(a.a, 0, "code")), true
+			e.Sparrow, e.SparrowExplicit = variantName(a.arg(0, "code")), true
 		}
 		if e.GRPC == "" {
 			e.GRPC = GRPCCode(e.Status)
@@ -1338,7 +1478,7 @@ func (m *Model) errorsOf(op *resolve.Node, pkg *Package) []Error {
 		}
 	}
 	for i, holder := range []*resolve.Node{op, op.Parent} {
-		if holder == nil || i == 1 && project.KindPath(c, holder) != "types.api" {
+		if holder == nil || i == 1 && project.KindPath(c, holder) != "types.service" {
 			continue
 		}
 		for _, a := range m.r.annsOf(holder) {
@@ -1353,84 +1493,73 @@ func (m *Model) errorsOf(op *resolve.Node, pkg *Package) []Error {
 	return out
 }
 
-// buildJSON reads an api's JSON-RPC methods.
-func (m *Model) buildJSON(api *resolve.Node) {
+// buildJSON reads a JSON-RPC binding's methods.
+func (m *Model) buildJSON(b *bind.Binding) {
 	r := m.r
-	as := r.annsOf(api)
-	ja := find(as, "jsonrpc", "jsonrpc")
-	ops := m.opsOf(api)
-	j := &JSONAPI{API: api, Framing: "http", Encoding: "json", Servers: m.servers(as), Bound: ja != nil, Case: jsonnames.Case(api)}
-	apiPositional := false
-	if ja != nil {
-		if e := arg(ja.a, 0, "method"); e != nil {
-			m.errorf(siteOf(ja.site, e.Syntax()), "jsonrpc", "@jsonrpc on api doesn't take method")
-		}
-		if v := variantName(arg(ja.a, -1, "framing")); v != "" {
-			j.Framing = v
-		}
-		if v := variantName(arg(ja.a, -1, "encoding")); v != "" {
-			j.Encoding = v
-		}
-		j.Batch = exprString(arg(ja.a, -1, "batch")) == "true"
-		apiPositional = variantName(arg(ja.a, -1, "params")) == "by_position"
+	api := b.Service
+	j := &JSONAPI{API: api, Binding: b, Framing: "http", Encoding: "json", Servers: b.Servers(), Bound: b.AllCalls, Names: jsonnames.Read(b.Stmts)}
+	if v := bind.Variant(b.Args.Get(-1, "framing")); v != "" {
+		j.Framing = v
 	}
+	if e := b.Args.Get(-1, "encoding"); e != nil {
+		if t := project.RefTarget(r.c, e.Syntax(), b.Node.Decl); t != nil {
+			j.Encoding = t.Name
+			if v := project.KindArg(r.c, t, "media"); v != nil {
+				if media := bind.Text(v); strings.Contains(media, "cbor") {
+					j.Encoding = "cbor"
+				} else if strings.Contains(media, "json") {
+					j.Encoding = "json"
+				}
+			}
+		}
+	}
+	j.Batch = bind.Text(b.Args.Get(-1, "batch")) == "true"
+	apiPositional := bind.Variant(b.Args.Get(-1, "params")) == "by_position"
 	names := map[string]*resolve.Node{}
-	for _, op := range ops {
-		oas := r.annsOf(op)
-		oa := find(oas, "jsonrpc", "jsonrpc")
-		if ja == nil && oa == nil {
+	for _, e := range b.Entries {
+		op := e.Call
+		if op == nil {
 			continue
 		}
 		jm := &JSONMethod{Op: op, API: j, Name: op.Name, ByPosition: apiPositional}
-		if oa != nil {
-			for _, name := range []string{"batch", "framing", "encoding"} {
-				if e := arg(oa.a, -1, name); e != nil {
-					m.errorf(siteOf(oa.site, e.Syntax()), "jsonrpc", "@jsonrpc on op doesn't take %s", name)
-				}
-			}
-			if v := exprString(arg(oa.a, 0, "method")); v != "" {
-				jm.Name = v
-			}
-			if v := variantName(arg(oa.a, -1, "params")); v != "" {
-				jm.ByPosition = v == "by_position"
-			}
+		if v := bind.Text(entryArg(e, 0, "name")); v != "" {
+			jm.Name = v
+		}
+		if v := bind.Variant(entryArg(e, -1, "params")); v != "" {
+			jm.ByPosition = v == "by_position"
 		}
 		if prev := names[jm.Name]; prev != nil {
-			at := op.Decl
-			if oa != nil {
-				at = oa.site
-			}
-			m.errorf(at, "jsonrpc", "%s is the JSON-RPC method %s, which %s already is", op.Name, jm.Name, prev.Name)
+			m.errorf(entrySite(e), "jsonrpc", "%s is the JSON-RPC method %s, which %s already is", op.Name, jm.Name, prev.Name)
 		} else {
 			names[jm.Name] = op
 		}
 		params, result := r.opSignature(op)
 		jm.Result = result
 		hasResult := result.Name != "" || len(result.Union) > 0
-		jm.Notification = !hasResult
-		jm.NullResult = result.Name == "Null"
+		jm.Notification = bind.IsNotification(r.c, op)
+		jm.NullResult = !jm.Notification && (!hasResult || result.Name == "Null" && len(result.Union) == 0)
 		streams := result.IsStream()
 		for _, p := range params {
 			if p.typ.IsStream() {
 				streams = true
 			}
 		}
-		if streams {
-			m.errorf(op.Decl, "jsonrpc", "%s streams, and a JSON-RPC method answers once", op.Name)
+		if streams && !jm.Notification {
+			m.errorf(entrySite(e), "jsonrpc", "%s streams, and a JSON-RPC method answers once", op.Name)
 		}
 		for _, p := range params {
-			jp := JSONParam{Name: p.name, Wire: jsonnames.Param(p.syn, j.Case), Type: p.typ, Optional: p.optional, Doc: p.doc}
+			jp := JSONParam{Name: p.name, Wire: j.Names.Param(p.syn), Type: p.typ, Optional: p.optional, Doc: p.doc}
 			whole := false
-			for _, a := range p.anns {
-				x := r.annAt(a, p.site)
-				if x.name == "params" && (x.pkg == "jsonrpc" || x.pkg == "") {
-					whole = true
+			var at resolve.Site
+			for _, x := range placements(e, p.name) {
+				if x.name == "params" {
+					whole, at = true, x.site
 				}
 			}
 			if whole {
 				isRecord := p.typ.Decl != nil && project.KindPath(r.c, p.typ.Decl) == "types.type" && !isScalar(p.typ) && !isWellKnown(p.typ)
 				if len(params) != 1 || !isRecord {
-					m.errorf(p.site, "jsonrpc", "@params %s must be the only parameter of %s, of a record type", p.name, op.Name)
+					m.errorf(at, "jsonrpc", "params() places %s, so it must be the only parameter of %s, of a record type", p.name, op.Name)
 				}
 				jp := jp
 				jm.Whole = &jp
@@ -1438,13 +1567,9 @@ func (m *Model) buildJSON(api *resolve.Node) {
 			jm.Params = append(jm.Params, jp)
 		}
 		jm.Errors = m.errorsOf(op, nil)
-		if jm.Notification {
-			for _, e := range jm.Errors {
-				m.errorf(e.Throws, "jsonrpc", "%s is a notification, which is never answered, so it can't throw %s", op.Name, e.Node.Name)
-				break
-			}
+		if m.jsonOps[op] == nil {
+			m.jsonOps[op] = jm
 		}
-		m.jsonOps[op] = jm
 		j.Methods = append(j.Methods, jm)
 	}
 	if len(j.Methods) > 0 {
@@ -1453,26 +1578,23 @@ func (m *Model) buildJSON(api *resolve.Node) {
 }
 
 // reservedCodes reports JSON-RPC codes in the reserved range.
-func (m *Model) reservedCodes(t *resolve.Tree) {
-	t.Walk(func(n *resolve.Node) {
-		if !Own(n) {
-			return
+func (m *Model) reservedCodes() {
+	for _, b := range m.Bindings.Transport("jsonrpc") {
+		if !Own(b.Node) {
+			continue
 		}
-		for _, a := range m.r.annsOf(n) {
-			if a.name != "code" || a.pkg != "jsonrpc" {
-				continue
-			}
-			v, err := strconv.Atoi(strings.TrimSpace(exprString(arg(a.a, 0, "code"))))
+		for _, s := range b.StmtsOf("code") {
+			v, err := strconv.Atoi(strings.TrimSpace(bind.Text(s.Rest.Get(0, "code"))))
 			if err != nil {
 				continue
 			}
 			predefined := v == -32700 || v >= -32603 && v <= -32600
 			server := v >= -32099 && v <= -32000
 			if v >= -32768 && v <= -32000 && !predefined && !server {
-				m.warnf(n, a.site, "%d is in JSON-RPC's reserved range: use a code outside -32768 to -32000, or a server code from -32099 to -32000", v)
+				m.warnf(s.Target, s.Site(), "%d is in JSON-RPC's reserved range: use a code outside -32768 to -32000, or a server code from -32099 to -32000", v)
 			}
 		}
-	})
+	}
 }
 
 // Sorted returns the packages by name.

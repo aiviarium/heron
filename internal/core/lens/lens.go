@@ -927,12 +927,7 @@ func Fences(n *syntax.Node) []Fence {
 }
 
 func errAt(ds *diag.List, s resolve.Site, code, format string, args ...any) {
-	start, end := s.Span()
-	file := ""
-	if s.File != nil {
-		file = string(s.File.ID)
-	}
-	ds.Errorf(file, start, end, code, "%s", fmt.Sprintf(format, args...))
+	ds.Add(resolve.SiteDiag(diag.Error, s, code, fmt.Sprintf(format, args...)))
 }
 
 // stdKind is the path of a node's kind where std declares it, or "".

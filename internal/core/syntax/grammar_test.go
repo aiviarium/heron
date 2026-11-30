@@ -155,6 +155,10 @@ func TestCode(t *testing.T) {
 		{"x = -f(a).b", "File(Set(Path UnaryExpr(FieldExpr(CallExpr(PathExpr(Path) Args(PositionalArg(PathExpr(Path))))))))", nil},
 		// postfix_binds_tightest
 		{"x = f(a).b", "File(Set(Path FieldExpr(CallExpr(PathExpr(Path) Args(PositionalArg(PathExpr(Path)))))))", nil},
+		// entry_block
+		{"x = f(a) {\n  r(b = c())\n}", "File(Set(Path CallExpr(PathExpr(Path) Args(PositionalArg(PathExpr(Path)))) StructBody(Invoke(Path Args(NamedArg(CallExpr(PathExpr(Path) Args)))))))", nil},
+		{"x = a {\n}", "File(Set(Path PathExpr(Path) StructBody))", nil},
+		{"x = 1 {", "File(Set(Path Literal) ErrorNode)", []string{"expected the end of the line"}},
 		{"x = f (a)", "File(Set(Path PathExpr(Path)) ErrorNode)", []string{"expected the end of the line"}},
 		// operator_continues_line
 		{"x = a +\n  b", "File(Set(Path BinaryExpr(PathExpr(Path) PathExpr(Path))))", nil},
@@ -270,7 +274,8 @@ func TestRecovery(t *testing.T) {
 	runGrammarCases(t, []grammarCase{
 		// rest_of_line, union_not_prose
 		{"a = 1 b\nc = 2", "File(Set(Path Literal) ErrorNode Set(Path Literal))", []string{"expected the end of the line"}},
-		{"x = a | b", "File(Set(Path PathExpr(Path)) ErrorNode)", []string{"expected the end of the line"}},
+		{"x = a |b", "File(Set(Path PathExpr(Path)) ErrorNode)", []string{"expected the end of the line"}},
+		{"x = a | b", "File(Set(Path BinaryExpr(PathExpr(Path) PathExpr(Path))))", nil},
 		// no_member
 		{"= 1\na = 2", "File(ErrorNode(ErrorNode) Set(Path Literal))", []string{"expected a member"}},
 		{"}", "File(ErrorNode(ErrorNode))", []string{"expected a member"}},

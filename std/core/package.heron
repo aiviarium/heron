@@ -3,9 +3,9 @@
 // `@icon` and `@throws` as the core annotations; funcs, macros and tasks are the code kinds of the
 // Core format and Scripting tabs, which use them without importing anything.
 // The primitive types, such as String and List, are built into the binary.
-import = ["std/schema@1", "std/types@1"]
+import("std/schema@1", "std/types@2")
 
-core: package(version = "1.0") {
+core: package(version = "1.1") {
   /// A parameter that takes any number of positional arguments or one list.
   variadic: flag
 
@@ -26,8 +26,8 @@ core: package(version = "1.0") {
   /// every node of the kind shows unless it names its own.
   icon(name: String): annotation
 
-  /// The errors a node may raise: an op, every op of an api, a command, a
-  /// func or a task.
+  /// The errors a node may raise: a call, every call of a service, a
+  /// command, a func or a task.
   throws(errors<variadic>: Ref(Any)): annotation<repeatable>
 
   /// Lints that don't report on this node or anything inside it.
@@ -40,9 +40,12 @@ core: package(version = "1.0") {
 
   /// Produces source from a template: an `=` template, a `do` body that
   /// emits it, or the template file `source` names, relative to the
-  /// declaring file, the whole file its template.
-  macro(source?: String): kind {
+  /// declaring file, the whole file its template. `on` and `expects` work
+  /// as for a fragment, so an invocation is checked before it expands.
+  @highlight(token = "macro")
+  macro(on?: List(Ref(kind)), source?: String): kind {
     accept(code)
+    accept(kind = expects)
   }
 
   /// Something run on purpose, by path, with its params as options.

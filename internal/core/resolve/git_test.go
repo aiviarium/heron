@@ -16,12 +16,12 @@ func TestGitImportResolvesFromPackagesDir(t *testing.T) {
 			t.Errorf("%s parsed", bad)
 		}
 	}
-	const imp = `import = ["git+https://github.com/acme/specs//heron@v1"]
+	const imp = `import("git+https://github.com/acme/specs//heron@v1")
 `
 	dir := writeTree(t, map[string]string{
 		"index.heron":    imp + "widget_count: Int = shop_limit\n",
 		"sub/more.heron": imp,
-		"other/x.heron":  `import = ["git+https://github.com/acme/specs//heron@v2"]` + "\n",
+		"other/x.heron":  `import("git+https://github.com/acme/specs//heron@v2")` + "\n",
 		".heron/packages/github.com/acme/specs/heron/package.heron": `shop: package(version = "1.3.0") {
   shop_limit<export>: Int = 4
 }

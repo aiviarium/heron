@@ -285,7 +285,7 @@ func intentGaps(t *resolve.Tree, c *types.Checker) []Gap {
 			}
 		case is(n, "spec.scenario"):
 			scenarios = append(scenarios, n)
-		case is(n, "types.error", "spec.command", "spec.screen") || is(n, "types.op"):
+		case is(n, "types.error", "spec.command", "spec.screen") || is(n, "types.op", "types.call", "types.notification"):
 			entries = append(entries, n)
 		}
 		for _, x := range project.Carried(c, n) {

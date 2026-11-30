@@ -4,9 +4,9 @@
 // The spec never names it: references go from here into the spec, for
 // other systems to hook into. Go backs the funcs: they read the tree they run in, heron.lock and the tools
 // on PATH.
-import = ["std/schema@1", "std/types@1", "std/doc@1"]
+import("std/schema@1", "std/types@2", "std/doc@1")
 
-impl: package(version = "1.0", requires = ["std/types@1", "std/doc@1"]) {
+impl: package(version = "1.0", requires = ["std/types@2", "std/doc@1"]) {
   /// One unit of the implementation, at a path from the repository root;
   /// the project at "." is the repository itself.
   project(path: String): kind(in = [block]) {

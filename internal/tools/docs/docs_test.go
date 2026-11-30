@@ -125,8 +125,8 @@ func checkVisibleText(t *testing.T, name string, s *Site) {
 	addWords("curl HTTP Content Type application json BASE_URL const result await")
 	{
 		local := map[string]bool{}
-		// The tree's files and its macros' template files.
-		src := append(append([]*resolve.File(nil), s.Tree.Files...), s.Tree.Templates...)
+		// The tree's files and its macros' template and fragment files.
+		src := append(append(append([]*resolve.File(nil), s.Tree.Files...), s.Tree.Templates...), s.Tree.Fragments...)
 		// A project shows the names of the spec package it implements, and
 		// a docs tree the text of the packages its subject imports.
 		seen := map[*resolve.Tree]bool{}
@@ -137,7 +137,7 @@ func checkVisibleText(t *testing.T, name string, s *Site) {
 					continue
 				}
 				seen[imp.Tree] = true
-				src = append(append(src, imp.Tree.Files...), imp.Tree.Templates...)
+				src = append(append(append(src, imp.Tree.Files...), imp.Tree.Templates...), imp.Tree.Fragments...)
 				imports(imp.Tree)
 			}
 		}
@@ -289,7 +289,7 @@ func TestRendererRegistry(t *testing.T) {
 // Tasks and their @needs render as a dependency graph with a table.
 func TestDependencyGraph(t *testing.T) {
 	dir := t.TempDir()
-	src := "import = [\"std/doc@1\", \"std/process@1\"]\n\nbuild.{\n  compile: task do {\n    log(\"compile\")\n  }\n\n  @needs(compile)\n  test: task do {\n    log(\"test\")\n  }\n}\n"
+	src := "import(\"std/doc@1\", \"std/process@1\")\n\nbuild.{\n  compile: task do {\n    log(\"compile\")\n  }\n\n  @needs(compile)\n  test: task do {\n    log(\"test\")\n  }\n}\n"
 	if err := os.WriteFile(filepath.Join(dir, "index.heron"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +364,7 @@ func TestProjectHeadingPath(t *testing.T) {
 // A nested declaration's code reads as written at the left margin.
 func TestNestedSignatureDedented(t *testing.T) {
 	dir := t.TempDir()
-	src := "import = [\"std/doc@1\", \"std/process@1\"]\n\nbuild.{\n  compile: task do {\n    log(\"compile\")\n  }\n}\n"
+	src := "import(\"std/doc@1\", \"std/process@1\")\n\nbuild.{\n  compile: task do {\n    log(\"compile\")\n  }\n}\n"
 	if err := os.WriteFile(filepath.Join(dir, "index.heron"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 // A package of interface elements that declares kinds of its own, and
 // types with nested fields, for the schema reference's tests.
-import = ["std/schema@1", "std/doc@1", "std/types@1", "std/site@1"]
+import("std/schema@1", "std/doc@1", "std/types@1", "std/site@1")
 
 ui: package(version = "1.0") {
   /// What a panel holds.

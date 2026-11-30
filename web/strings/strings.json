@@ -25,6 +25,7 @@
     "nav": {
       "types": "Types",
       "errors": "Errors",
+      "formats": "Formats",
       "part_api": "API",
       "part_schema": "Schema",
       "part_cli": "CLI"
@@ -80,6 +81,8 @@
     },
     "heading": {
       "alternate_flows": "Alternate flows",
+      "cddl": "CDDL",
+      "format_types": "Types it declares",
       "arguments": "Arguments",
       "body": "Body",
       "exit_codes": "Exit codes",
@@ -114,7 +117,8 @@
       "notifications": "Notifications",
       "input": "Input",
       "output": "Output",
-      "sites": "Sites"
+      "sites": "Sites",
+      "negotiation": "Content negotiation"
     },
     "label": {
       "base_path": "Base path",
@@ -165,6 +169,10 @@
       "related": "Related",
       "see_also": "See also",
       "carries_out": "Carries out",
+      "bindings": "Bindings",
+      "formats": "Formats",
+      "roots": "Roots",
+      "statements": "Statements",
       "reported_as": "Reported as",
       "deprecated": "Deprecated",
       "wire": "Wire format",
@@ -225,6 +233,7 @@
       "facet": "Facet",
       "facet_id": "Facet id",
       "facet_hash": "Facet hash",
+      "gateway": "HTTP gateway",
       "method_id": "Method id",
       "service_id": "Service id",
       "flags": "Flags",
@@ -241,7 +250,10 @@
       "for_actors": "For",
       "extends": "Extends",
       "id": "Id",
-      "message": "Message"
+      "message": "Message",
+      "negotiation_corner": "Content-Type, then Accept",
+      "no_body": "No body",
+      "from_member": "from {member}"
     },
     "lang": {
       "curl": "cURL",
@@ -368,6 +380,7 @@
       "file": "A file",
       "kinds": "Kinds",
       "annotations": "Annotations",
+      "fragments": "Fragments",
       "flags": "Flags",
       "categories": "Categories",
       "layer": "Layer",
@@ -386,6 +399,10 @@
       "no_group": "no group",
       "col_kind": "Kind",
       "col_annotation": "Annotation",
+      "col_fragment": "Fragment",
+      "lands_in": "Lands in",
+      "expects": "Expects",
+      "from_fragment": "From the fragment {fragment}",
       "col_flag": "Flag",
       "col_category": "Category",
       "col_group": "Group",

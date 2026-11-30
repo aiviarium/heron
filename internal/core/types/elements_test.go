@@ -12,7 +12,7 @@ import (
 // and a quoted reference that names nothing are reported; and an
 // unquoted value is a syntax error that keeps the element.
 func TestElementsCheck(t *testing.T) {
-	_, ds := checkDir(t, map[string]string{"index.heron": `import = ["std/doc@1", "std/site@1"]
+	_, ds := checkDir(t, map[string]string{"index.heron": `import("std/doc@1", "std/site@1")
 
 people: section {
   desk: actor<system> {{ The console. }}
@@ -67,7 +67,7 @@ bad: section {
 
 // A kind whose body is code has no element form.
 func TestElementCode(t *testing.T) {
-	_, ds := checkDir(t, map[string]string{"index.heron": `import = ["std/doc@1"]
+	_, ds := checkDir(t, map[string]string{"index.heron": `import("std/doc@1")
 
 s: section {
   | <task id="t">x</task>
@@ -87,7 +87,7 @@ s: section {
 // is the annotation, as `@display="Three"` is `@display("Three")`, and
 // `refs="desk"` reaches desk as a link would.
 func TestElementVariadicAttribute(t *testing.T) {
-	c, ds := checkDir(t, map[string]string{"index.heron": `import = ["std/doc@1"]
+	c, ds := checkDir(t, map[string]string{"index.heron": `import("std/doc@1")
 
 people: section {
   desk: actor<system> {{ The console. }}

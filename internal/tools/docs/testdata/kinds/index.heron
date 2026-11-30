@@ -1,6 +1,6 @@
 // The kinds of std/spec's layers and std/grammar, each once, for the
 // renderer tests.
-import = ["std/doc@1", "std/types@1", "std/grammar@1"]
+import("std/doc@1", "std/types@1", "std/grammar@1")
 
 trust: goal(people.writer, measure = "Nine trees in ten check clean on the first CI run.") {{ Authors ship a spec their team trusts. }}
 

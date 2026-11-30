@@ -137,21 +137,11 @@ func OwnRefs(c *types.Checker, t *resolve.Tree, n *resolve.Node) []Ref {
 }
 
 func errAt(ds *diag.List, s resolve.Site, code, format string, args ...any) {
-	start, end := s.Span()
-	file := ""
-	if s.File != nil {
-		file = string(s.File.ID)
-	}
-	ds.Errorf(file, start, end, code, format, args...)
+	ds.Add(resolve.SiteDiag(diag.Error, s, code, fmt.Sprintf(format, args...)))
 }
 
 func warnAt(ds *diag.List, s resolve.Site, code, format string, args ...any) {
-	start, end := s.Span()
-	file := ""
-	if s.File != nil {
-		file = string(s.File.ID)
-	}
-	*ds = append(*ds, diag.Diagnostic{File: file, Start: start, End: end, Severity: diag.Warning, Code: code, Message: fmt.Sprintf(format, args...)})
+	ds.Add(resolve.SiteDiag(diag.Warning, s, code, fmt.Sprintf(format, args...)))
 }
 
 // KindName is how a message names a node's kind.

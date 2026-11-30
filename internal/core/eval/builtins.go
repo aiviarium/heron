@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/aiviarium/heron/internal/core/jsonnames"
 	"path"
 	"sort"
 	"strconv"
@@ -307,7 +306,7 @@ func (m *Machine) jsonNames(t *resolve.Node) map[string]string {
 				continue // an error's title is no member
 			}
 			if _, ok := out[ch.Name]; !ok {
-				out[ch.Name] = jsonnames.Member(ch, t, "")
+				out[ch.Name] = ch.Name
 			}
 		}
 		for _, i := range m.Types.Implements(n) {

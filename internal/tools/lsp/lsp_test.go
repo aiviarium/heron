@@ -197,8 +197,8 @@ func TestErrorsAppearClearAndReachImporters(t *testing.T) {
 	dir := t.TempDir()
 	lib := filepath.Join(dir, "lib", "index.heron")
 	app := filepath.Join(dir, "app", "index.heron")
-	libSrc := "import = [\"std/doc@1\"]\n\n/// The thing the app links to.\nthing: section {{ A thing. }}\n"
-	appSrc := "import = [\"std/doc@1\", \"../lib/\"]\n\nusage: section {{ See [the thing](#lib.thing). }}\n"
+	libSrc := "import(\"std/doc@1\")\n\n/// The thing the app links to.\nthing: section {{ A thing. }}\n"
+	appSrc := "import(\"std/doc@1\", \"../lib/\")\n\nusage: section {{ See [the thing](#lib.thing). }}\n"
 	write(t, lib, libSrc)
 	write(t, app, appSrc)
 	c := start(t, dir)

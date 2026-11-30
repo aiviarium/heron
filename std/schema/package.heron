@@ -5,9 +5,9 @@
 // std/schema types its kinds' parameters with std/types, which is itself
 // declared with std/schema; that one import cycle is allowed, since names
 // resolve lazily.
-import = ["std/types@1"]
+import("std/types@2")
 
-schema: package(version = "1.0") {
+schema: package(version = "1.1") {
   /// The root of a schema file, with its version and the packages it
   /// requires. A package's body holds anything a file can. A sealed
   /// package, such as a spec published for implementers, is locked:
@@ -23,13 +23,19 @@ schema: package(version = "1.0") {
   /// in; `references` lists the kinds, and categories of kinds, its hard
   /// references, in its variadic reference parameter or `@touch`, may name;
   /// `extends` names the kind it specializes, whose params, fields, body,
-  /// layer, references and renderer it takes.
+  /// layer, references and renderer it takes. `entries_from` names one of
+  /// the kind's own `Ref` parameters: the body's entries, `name = value`,
+  /// are then named after members of the node that argument references, of
+  /// the kinds its `accept(binding = …)` lines list, and checked and
+  /// highlighted as references to them, as a binding's entries name its
+  /// service's calls.
   kind(
     in?: List(Ref(category)),
     heading?: Bool,
     typed?: Bool,
     args_from?: Ref(kind),
     fields_from?: Ref(kind),
+    entries_from?: Any,
     modes?: List(Mode),
     layer?: Layer,
     references?: List(Ref(Any)),
@@ -39,7 +45,10 @@ schema: package(version = "1.0") {
   }
 
   /// Inside a kind: a kind or category its body takes, or prose, code, text
-  /// of a type, or a binding of the kind it takes its fields from.
+  /// of a type, or a binding of the kind it takes its fields from. In an
+  /// `entries_from` kind, `binding` names the kind of member an entry is
+  /// named after and `kind` the kind of the entry's value, as
+  /// `accept(binding = types.call, kind = method)`.
   accept(
     mode?: Mode,
     kind?: Ref(kind),
@@ -57,6 +66,22 @@ schema: package(version = "1.0") {
   annotation(on?: List(Ref(Any))): kind {
     accept(kind = accept)
   }
+
+  /// A piece of tree, written as tree, that adds its members to the body that
+  /// invokes it. Declared only in a package body. `on` lists the kinds whose
+  /// bodies may invoke it, and its body is checked as a body of each of them.
+  /// Its parameters are in scope as typed names, and `context` names the
+  /// invoking node. A body too long to write inline lives in the fragment
+  /// file `source` names, relative to the declaring file.
+  @highlight(token = "macro")
+  fragment(on: List(Ref(kind)), source?: String): kind {
+    accept(structure)
+  }
+
+  /// Inside a fragment or macro: members the invoking node must already have,
+  /// by path from `context`, with the kind or type each must be, or a
+  /// fragment whose members each must have.
+  expects(members<variadic>: Any): kind
 
   /// An embedded language and the grammar to inject.
   language(grammar: String, env?: Env): kind
@@ -99,11 +124,33 @@ schema: package(version = "1.0") {
   /// Text taken exactly as written, as in a code block.
   Verbatim: type
 
+  /// A bare name taken as written and never looked up, as the name of a
+  /// member that was removed and no longer exists.
+  Name: type
+
   /// A kind with several signatures; a call takes the first that fits.
   overload: flag(on = [kind])
 
+  /// On a variadic parameter: it takes `name = value` pairs as well as
+  /// positional values, one form per call, as `enum(low = 1, high = 9)`
+  /// and `enum("info", "warning")` do.
+  named: flag
+
   /// An annotation that may stand several times on one node.
   repeatable: flag(on = [annotation])
+
+  /// A kind whose nodes the loader acts on before anything is checked, and
+  /// which leave the tree once it has.
+  directive: flag(on = [kind])
+
+  /// Makes packages and helper files visible here and in everything this
+  /// file includes. `as` names what the import is visible under, as in
+  /// `import("./people/", as = staff)`, and takes exactly one entry.
+  import(entries<variadic>: String, as?: Any): kind<directive>
+
+  /// Joins files to the tree at this point, in order: paths, globs and `!`
+  /// exclusions.
+  include(entries<variadic>: String): kind<directive>
 
   /// Overrides the default token class of a kind, flag or annotation.
   highlight(token: String): annotation(on = [kind, flag, annotation, language])

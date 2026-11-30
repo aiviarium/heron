@@ -139,8 +139,8 @@ func TestAgentExportOfSpec(t *testing.T) {
 		t.Fatal("no language.apis.sparrow.numbering.md")
 	}
 	for _, want := range []string{
-		"### rule language.apis.sparrow.numbering.unique_tags",
-		"must: If two fields of a struct have one tag, the checker must report duplicate tag at the second.",
+		"### rule language.apis.sparrow.numbering.tombstones",
+		"still present where the contract still has the field, no member to follow",
 		"by [system.checker](system.md#system.checker)",
 		"## Specification",
 		"## Terms used here",
@@ -235,7 +235,7 @@ func TestAgentUsecaseLines(t *testing.T) {
 	}
 }
 
-const agentTree = `import = ["std/schema@1", "std/doc@1", "std/types@1", "std/http@1", "std/site@1"]
+const agentTree = `import("std/schema@1", "std/doc@1", "std/types@1", "std/http@1", "std/site@1")
 
 shop: package(version = "1.0") {
   | A shop that sells things.
@@ -428,7 +428,7 @@ func TestAgentContractForms(t *testing.T) {
 		all += string(f.Content)
 	}
 	for _, want := range []string{
-		"### op parcels.get_parcel",
+		"### call parcels.get_parcel",
 		"```heron\nget_parcel(@path id: String, @header(\"Tenant\") tenant?: String): Parcel\n```",
 		"- HTTP GET `/v1/parcels/:id`",
 		"- gRPC `/acme.parcels.v1.ParcelsService/GetParcel` (unary)",
@@ -436,7 +436,7 @@ func TestAgentContractForms(t *testing.T) {
 		"· HTTP 404 · gRPC NOT_FOUND · JSON-RPC -32004 · Sparrow not_found (5)",
 		"- Sparrow method `acme.parcels/getParcel` (id 0, unary, `GetParcelInput` → `Parcel`, idempotent)",
 		"- Sparrow method `acme.parcels/navigate` (id 4, bidi, `stream<Position>` → `stream<Instruction>`, input_end, output_end)",
-		"· HTTP 422 · gRPC INVALID_ARGUMENT · Sparrow sigil InvalidAddress (80)",
+		"· HTTP 422 · gRPC INVALID_ARGUMENT · Sparrow sigil InvalidAddress (68)",
 		"Sparrow service `Parcels` (id 0) of facet `acme.parcels` 1.0.0 (id 16, hash `01",
 		"- param `tenant`: The account the parcel belongs to",
 		"- example labelled: id = \"p_1042\"",

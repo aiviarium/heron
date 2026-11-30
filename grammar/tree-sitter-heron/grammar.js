@@ -226,7 +226,13 @@ module.exports = grammar({
         prec.dynamic(-1, seq(field('name', alias($._member_path, $.path)), optional($.flags))),
       ),
 
-    set: ($) => seq(field('name', alias($._member_path, $.path)), '=', field('value', $._expression)),
+    set: ($) =>
+      choice(
+        seq(field('name', alias($._member_path, $.path)), '=', field('value', $._expression)),
+        // A binding entry with a block, as `create = post("/notes") { returns(…) }`.
+        // or a facet's type entry, as `Note = struct { removed(…) }`.
+        prec.dynamic(1, seq(field('name', alias($._member_path, $.path)), '=', field('value', choice($.call, $.path_expression)), field('body', $.struct_body))),
+      ),
 
     let: ($) => seq('let', field('name', $._name), optional(seq(':', $._type)), '=', $._expression),
 

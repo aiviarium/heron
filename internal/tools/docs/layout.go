@@ -47,6 +47,8 @@ func (s *Site) PageFragment(p *Page) (*Fragment, error) {
 		err = s.kindPage(c)
 	case "annotation":
 		err = s.annotationPage(c)
+	case "fragment":
+		err = s.fragmentPage(c)
 	default:
 		err = c.render()
 	}

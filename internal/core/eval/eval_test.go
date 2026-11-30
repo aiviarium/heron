@@ -167,7 +167,7 @@ func TestOperators(t *testing.T) {
 }
 
 // The Processes and files section's example.
-const seedSrc = `import = ["std/types@1", "std/process@1", "std/files@1", "std/json@1"]
+const seedSrc = `import("std/types@1", "std/process@1", "std/files@1", "std/json@1")
 
 PetStatus: enum {
   AVAILABLE: Self
@@ -271,7 +271,7 @@ func TestUncaughtThrowFails(t *testing.T) {
 
 // The Tasks section's example: a task calls another like a func.
 func TestTasks(t *testing.T) {
-	h := load(t, `import = ["std/process@1"]
+	h := load(t, `import("std/process@1")
 
 /// Seeds a local store with available pets.
 seed_local(count: Int = 20): task(Int) do {
@@ -300,7 +300,7 @@ demo: task<confirm> do {
 }
 
 func TestMacros(t *testing.T) {
-	h := load(t, `import = ["std/types@1", "std/http@1"]
+	h := load(t, `import("std/types@1", "std/http@1")
 
 resource_ops(name: String, path: String): macro = (heron)"""
   @http<get>("$path")
@@ -326,7 +326,7 @@ crud(names: List(String)): macro do {
 }
 
 func TestNodeFieldsAndHooks(t *testing.T) {
-	h := load(t, `import = ["std/schema@1"]
+	h := load(t, `import("std/schema@1")
 
 resource(ready?: Bool): kind {
   accept(code)
@@ -466,7 +466,7 @@ func TestStringValues(t *testing.T) {
 // json.encode writes one line of JSON, with <, > and & as themselves, and
 // json.decode reads it back.
 func TestJSONEncode(t *testing.T) {
-	src := `import = ["std/json@1"]
+	src := `import("std/json@1")
 enc: func(String) do {
   return json.encode({ name = "<a&b>", n = 2, ok = true, tags = ["x"] })
 }
@@ -475,15 +475,13 @@ enc: func(String) do {
 	want(t, h.mustCall("enc", nil), `{"n":2,"name":"<a&b>","ok":true,"tags":["x"]}`)
 }
 
-// json.encode and json.decode name a record's fields as std/json's
-// @json says: a member's own name, or its type's case.
+// json.encode and json.decode, outside any binding or format, name a
+// record's fields as its members are named.
 func TestJSONNames(t *testing.T) {
-	src := `import = ["std/types@1", "std/json@1"]
+	src := `import("std/types@2", "std/json@1")
 
-@keys(camel)
 Position: type {
   line_number: Int
-  @key("char")
   character_offset: Int
 }
 
@@ -492,12 +490,12 @@ enc: func(String) do {
 }
 
 dec: func(Int) do {
-  let p = json.decode(Position, "{\"lineNumber\": 7, \"char\": 1}")
+  let p = json.decode(Position, "{\"line_number\": 7, \"character_offset\": 1}")
   return p.line_number
 }
 `
 	h := load(t, src, nil)
-	want(t, h.mustCall("enc", nil), `{"char":5,"lineNumber":2}`)
+	want(t, h.mustCall("enc", nil), `{"character_offset":5,"line_number":2}`)
 	want(t, h.mustCall("dec", nil), int64(7))
 }
 
@@ -515,7 +513,7 @@ func TestCodeEdges(t *testing.T) {
 		}
 		return nil, nil
 	}})
-	h := load(t, `import = ["std/types@1", "std/process@1"]
+	h := load(t, `import("std/types@1", "std/process@1")
 
 Pet: type {
   name: String
@@ -629,7 +627,7 @@ func (missingProcs) Run(_ context.Context, c eval.Command) (eval.Exit, error) {
 // The error types std/files, std/json and the prelude declare check where code
 // names them, and a thrown error is its declared type and an Error.
 func TestDeclaredErrorTypes(t *testing.T) {
-	h := load(t, `import = ["std/types@1", "std/files@1", "std/json@1"]
+	h := load(t, `import("std/types@1", "std/files@1", "std/json@1")
 
 Base: error(400) {
   title = "base {x}"
@@ -668,7 +666,7 @@ extended: func(List(Bool)) do {
 }
 
 func TestProcessAndFileEdges(t *testing.T) {
-	h := load(t, `import = ["std/schema@1", "std/process@1", "std/files@1"]
+	h := load(t, `import("std/schema@1", "std/process@1", "std/files@1")
 
 @insert<raw>
 raw_script(cmd: String): func(Any) do {

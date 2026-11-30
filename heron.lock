@@ -4,5 +4,5 @@ packages.{
   "github.com/aiviarium/specs/authoring/spec" = { version = "0.6.0", checksum = "sha256:bd782b8b1ee8b5987ecbd2b2fb6433d1315d64856b62a7d84ae0444d535a8229", url = "https://github.com/aiviarium/specs", path = "authoring/spec", ref = "main", commit = "c01b8da044998b2d5f1d16393f8c4d76ef094ecd" }
   "github.com/aiviarium/specs/heron/docs" = { version = "0.6.0", checksum = "sha256:254b962a0802bd96f861d8a45c03dabf2c16b151bf9b77613f1fa8cb4a5ff077", url = "https://github.com/aiviarium/specs", path = "heron/docs", ref = "main", commit = "c01b8da044998b2d5f1d16393f8c4d76ef094ecd" }
   "github.com/aiviarium/specs/heron/spec" = { version = "0.6.0", checksum = "sha256:b4a6be8b59a7a0238e689a717018007c85a640870b426601bfb07daff0cf8b09", url = "https://github.com/aiviarium/specs", path = "heron/spec", ref = "main", commit = "c01b8da044998b2d5f1d16393f8c4d76ef094ecd" }
-  "std/impl" = { version = "1.0", checksum = "sha256:b9fa4fb538c7006801ab880c65b303bbae7f61f61d6a9880add84ec3161754ee" }
+  "std/impl" = { version = "1.0", checksum = "sha256:57b53519ed00bb5c103a5339d2a1a2bc260ed18bce86dafe067e315ca1dba461" }
 }

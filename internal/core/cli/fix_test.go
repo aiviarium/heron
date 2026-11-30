@@ -3,9 +3,11 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/aiviarium/heron/internal/core/diag"
+	"github.com/aiviarium/heron/internal/core/registry"
 )
 
 // `heron lint -fix` applies a diagnostic's first fix that isn't a
@@ -58,5 +60,42 @@ func TestFixSkipsOverlaps(t *testing.T) {
 	b, _ := os.ReadFile(f)
 	if n != 2 || len(rest) != 2 || rest[0].Code != "b" || rest[1].Code != "c" || string(b) != "| 1 2 3\n" {
 		t.Fatalf("applied %d, left %v, file %q", n, rest, b)
+	}
+}
+
+// `heron fix` rewrites the deprecated `import = […]` and `include = […]`
+// of a tree's files into calls, and the tree then checks clean.
+func TestFixCommandRewritesDirectives(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, src string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("index.heron", "import = [\"std/doc@1\"]\n\ninclude = [\n  \"./a.heron\",\n]\n")
+	write("a.heron", "include = [\"./b.heron\"]\n")
+	write("b.heron", "intro: section {{ Hello. }}\n")
+	r := registry.New()
+	Register(r)
+	var out, errb strings.Builder
+	env := &registry.Env{Dir: dir, Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errb}
+	if code := Main(r, []string{"fix"}, env); code != 0 {
+		t.Fatalf("heron fix: exit %d\n%s%s", code, out.String(), errb.String())
+	}
+	if !strings.Contains(errb.String(), "applied 3 fixes") {
+		t.Errorf("stderr %q", errb.String())
+	}
+	for name, want := range map[string]string{
+		"index.heron": "import(\"std/doc@1\")\n\ninclude(\n  \"./a.heron\",\n)\n",
+		"a.heron":     "include(\"./b.heron\")\n",
+	} {
+		b, _ := os.ReadFile(filepath.Join(dir, name))
+		if string(b) != want {
+			t.Errorf("%s:\n%s\nwant:\n%s", name, b, want)
+		}
+	}
+	out.Reset()
+	if code := Main(r, []string{"check"}, env); code != 0 || out.Len() > 0 {
+		t.Errorf("heron check after the fix: exit %d\n%s", code, out.String())
 	}
 }

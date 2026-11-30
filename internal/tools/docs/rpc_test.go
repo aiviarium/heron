@@ -106,7 +106,7 @@ func TestStreamingMethods(t *testing.T) {
 		`<code class="status err">UNAVAILABLE</code>`,
 		`A browser can&#39;t stream from the client`,
 	)
-	mustNotHave(t, "navigate", nav, `data-tryit`, `data-binding="http"`)
+	mustNotHave(t, "navigate", nav, `data-binding="http"`)
 	watch := f["parcels.watch_parcel.html"]
 	mustHave(t, "watch_parcel", watch, `<span class="rpc-kind kind-server"`, `<dt>Time limit</dt><dd><code>10m</code></dd>`,
 		`application/connect+json`, `printf &#39;\x00\x00\x00\x00\x0f%s&#39;`, `client.watchParcel(`, `"stream":true`)
@@ -160,7 +160,7 @@ func TestSparrowBinding(t *testing.T) {
 		`<span class="fnum" title="Tag">1</span> <code class="fname">tenant</code> <code class="t"><span class="tk-type">string</span></code> <span class="mark">optional</span>`,
 		`<code class="status err" title="Core code">not_found</code> <code class="status-code">5</code>`,
 	)
-	mustHave(t, "create_label", f["parcels.create_label.html"], `<code class="status err" title="Sigil">InvalidAddress</code> <code class="status-code">80</code>`)
+	mustHave(t, "create_label", f["parcels.create_label.html"], `<code class="status err" title="Sigil">InvalidAddress</code> <code class="status-code">68</code>`)
 	nav := f["parcels.navigate.html"]
 	mustHave(t, "navigate", nav, `<span class="tk-kw">stream</span> <a href="#parcels.navigate.sparrow.input"`, `<code>input_end</code> <code>output_end</code>`)
 	api := f["parcels.html"]
@@ -195,9 +195,14 @@ func TestSparrowExamples(t *testing.T) {
 		`import { connectWebSocket } from "@aiviarium/sparrow/websocket";`,
 		`await Session.connect(await connectWebSocket("wss://parcels.example.com"))`,
 		`await session.call("acme.parcels", "Parcels.getParcel", {`, `"variant": "locker"`,
-		`"status": "not_found"`, `"type": 69`,
+		`"status": "not_found"`, `"type": 75`,
 	)
-	mustNotHave(t, "get_parcel", get, "Try it")
+	// The facet's gateway: curl, the HTTP status, and Try it.
+	mustHave(t, "get_parcel", get,
+		`curl -X POST "https://parcels.example.com/sparrow/call/acme.parcels/getParcel"`,
+		`-H "Content-Type: application/json"`, `HTTP 404`, `Try it`, `"path":"/sparrow/call/acme.parcels/getParcel"`,
+	)
+	mustHave(t, "navigate", aside("parcels.navigate.html"), `application/x-ndjson`, `--data-binary`, ` -N`)
 	mustHave(t, "watch_parcel", aside("parcels.watch_parcel.html"), `for await (const item of session.stream("acme.parcels", "Parcels.watchParcel", {`, "Server to client")
 	mustHave(t, "upload_scans", aside("parcels.upload_scans.html"), "async function* items() {", `await session.call("acme.parcels", "Parcels.uploadScans", items());`)
 }
@@ -222,17 +227,24 @@ func TestMessageTypePage(t *testing.T) {
 // an RPC service's never share a group.
 func TestTypesByAPI(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import = ["std/types@1", "std/http@1", "std/jsonrpc@1"]
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@2", "std/apis@2", "std/http@2", "std/jsonrpc@2")
 
-@http(base_path = "/api")
-web: api {
-  @http<get>("/a")
-  a(): op(A)
+cbor_codec: apis.encoding(media = "application/cbor")
+
+web: service {
+  a(): call(A)
 }
 
-@jsonrpc(framing = length_prefixed, encoding = cbor)
-wire: api {
-  call(@params p: P): op(R)
+web_http: http.binding(web, base_path = "/api") {
+  a = get("/a")
+}
+
+wire: service {
+  call(p: P): call(R)
+}
+
+wire_rpc: jsonrpc.binding<all_calls>(wire, framing = length_prefixed, encoding = cbor_codec) {
+  call = method(p = params())
 }
 
 A: type { x: String }
@@ -340,29 +352,32 @@ func TestRPCGenerators(t *testing.T) {
 	}
 }
 
-// An api's @keys(camel) names its JSON-RPC params and their fields in lower
-// camel case, in the docs and in the OpenRPC document.
+// A binding's json.keys(camel) names its JSON-RPC params and their fields
+// in lower camel case, and json.key one member, in the docs and in the
+// OpenRPC document.
 func TestJSONRPCNames(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import = ["std/types@1", "std/jsonrpc@1", "std/json@1"]
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@2", "std/jsonrpc@2", "std/json@1")
 
-@jsonrpc(framing = content_length)
-@keys(camel)
-ls: api {
-  @jsonrpc("textDocument/hover")
-  hover(@params p: HoverParams): op(Hover) {
+ls: service {
+  hover(p: HoverParams): call(Hover) {
     over_a_name: example {
       p = HoverParams(text_document = "file:///a.heron", line_number = 3)
       returns = Hover(contents = "A name")
     }
   }
-  @jsonrpc("textDocument/didClose")
-  did_close(text_document: String): op
+  did_close(text_document: String): notification
+}
+
+ls_rpc: jsonrpc.binding<all_calls>(ls, framing = content_length) {
+  json.keys(camel)
+  json.key(HoverParams.line_number, "line")
+  hover = method("textDocument/hover", p = params())
+  did_close = notification("textDocument/didClose")
 }
 
 HoverParams: type {
   text_document: String
-  @key("line")
   line_number: Int
 }
 
@@ -387,26 +402,32 @@ Hover: type { contents: String }
 // first, and apis with equal counts as declared.
 func TestAPIsBySize(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import = ["std/types@1", "std/http@1"]
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@2", "std/http@2")
 
-@http(base_path = "/small")
-small: api {
-  @http<get>("/a")
-  a(): op(String)
+small: service {
+  a(): call(String)
 }
 
-@http(base_path = "/big")
-big: api {
-  @http<get>("/b")
-  b(): op(String)
-  @http<get>("/c")
-  c(): op(String)
+small_http: http.binding(small, base_path = "/small") {
+  a = get("/a")
 }
 
-@http(base_path = "/also")
-also: api {
-  @http<get>("/d")
-  d(): op(String)
+big: service {
+  b(): call(String)
+  c(): call(String)
+}
+
+big_http: http.binding(big, base_path = "/big") {
+  b = get("/b")
+  c = get("/c")
+}
+
+also: service {
+  d(): call(String)
+}
+
+also_http: http.binding(also, base_path = "/also") {
+  d = get("/d")
 }
 `), 0o644)
 	_, f := lensFiles(t, filepath.Join(dir, "index.heron"))
@@ -415,4 +436,11 @@ also: api {
 	if b < 0 || s < 0 || a < 0 || !(b < s && s < a) {
 		t.Errorf("the apis aren't by size, then as declared:\n%s", nav)
 	}
+}
+
+// A call's page lists the bindings that expose it.
+func TestCallBindingsListed(t *testing.T) {
+	f := parcelPages(t)
+	mustHave(t, "get_parcel", f["parcels.get_parcel.html"], `<dt>Bindings</dt><dd><code>parcels_http</code>, <code>parcels_grpc</code>, <code>parcels_rpc</code>, <code>parcels_sparrow</code></dd>`)
+	mustHave(t, "navigate", f["parcels.navigate.html"], `<dt>Bindings</dt><dd><code>parcels_grpc</code>, <code>parcels_sparrow</code></dd>`)
 }

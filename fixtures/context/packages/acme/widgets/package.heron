@@ -1,7 +1,7 @@
 // acme/widgets: the made-up package the Core format tab's tour imports. The
 // tab says its kinds, flag and annotation "stand for whatever packages
 // define"; this is the smallest package that defines them.
-import = ["std/schema@1", "std/types@1", "std/doc@1"]
+import("std/schema@1", "std/types@1", "std/doc@1")
 
 widgets: package(version = "1.0") {
   /// A printed gauge or scale.

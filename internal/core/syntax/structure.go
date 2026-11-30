@@ -168,6 +168,7 @@ func (p *parser) member() {
 		p.wrap(m, Scope)
 	case p.atAssign():
 		p.valueAfterEq()
+		p.entryBody()
 		p.wrap(m, Set)
 	case p.at("{{"):
 		bm := p.mark()
@@ -230,6 +231,25 @@ func (p *parser) valueAfterEq() {
 		return
 	}
 	p.expr()
+}
+
+// entryBody parses the block a set member's call or kind name may have on
+// the same line, as the binding entry `create = post("/notes") {
+// returns(…) }` or a facet's entry `Note = struct { removed(…) }`.
+func (p *parser) entryBody() {
+	if len(p.elems) == 0 {
+		return
+	}
+	if n, ok := p.elems[len(p.elems)-1].(*Node); !ok || n.Kind != CallExpr && n.Kind != PathExpr {
+		return
+	}
+	save := p.save()
+	p.ws()
+	if p.peek(0) != '{' || p.at("{{") {
+		p.restore(save)
+		return
+	}
+	p.structBody()
 }
 
 // optBody parses the body that may follow a declaration or call; a `{{ }}`

@@ -21,7 +21,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-const permitSrc = `import = ["std/files@1", "std/process@1"]
+const permitSrc = `import("std/files@1", "std/process@1")
 
 shell: task do {
   run("sh", args = ["-c", "echo ran > ran.txt"])

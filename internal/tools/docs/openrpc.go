@@ -26,8 +26,8 @@ func OpenRPC(tree *resolve.Tree, c *types.Checker) map[string][]byte {
 
 func (s *Site) openRPC(api *resolve.Node) *omap {
 	j := s.rpc().JSONAPIOf(api)
-	s.jsonCase = j.Case
-	defer func() { s.jsonCase = "" }()
+	s.jsonNames = j.Names
+	defer func() { s.jsonNames = jsonnames.Names{} }()
 	doc := &omap{}
 	doc.set("openrpc", "1.3.2")
 	info := &omap{}
@@ -80,7 +80,7 @@ func (s *Site) openRPC(api *resolve.Node) *omap {
 				}
 				for _, mem := range s.members(p.typ.decl, s.envFor(p.typ)) {
 					cd := &omap{}
-					cd.set("name", jsonnames.Member(mem.node, p.typ.decl, j.Case))
+					cd.set("name", j.Names.Member(mem.node))
 					cd.set("required", !mem.optional && !mem.typ.optional && mem.def == nil)
 					cd.set("schema", s.schemaOf(mem.typ, ref))
 					params = append(params, cd)
@@ -138,7 +138,7 @@ func (s *Site) openRPC(api *resolve.Node) *omap {
 				if !ok {
 					continue
 				}
-				v = s.wireValue(p.typ, v, j.Case)
+				v = s.wireValue(p.typ, v, j.Names)
 				if jm.Whole != nil {
 					if mm, ok := v.(*omap); ok {
 						for _, k := range mm.keys {
@@ -151,7 +151,7 @@ func (s *Site) openRPC(api *resolve.Node) *omap {
 					continue
 				}
 				pp := &omap{}
-				pp.set("name", jsonnames.Apply(p.name, j.Case))
+				pp.set("name", j.Names.Param(p.syn))
 				pp.set("value", v)
 				ps = append(ps, pp)
 			}
@@ -162,7 +162,7 @@ func (s *Site) openRPC(api *resolve.Node) *omap {
 			if ex.hasRet {
 				r := &omap{}
 				r.set("name", "result")
-				r.set("value", s.wireValue(o.returns, ex.returns, j.Case))
+				r.set("value", s.wireValue(o.returns, ex.returns, j.Names))
 				eo.set("result", r)
 			} else if ex.throws != nil {
 				continue // OpenRPC pairs a result, not an error

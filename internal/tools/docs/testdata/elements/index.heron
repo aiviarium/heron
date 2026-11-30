@@ -1,8 +1,8 @@
 // A tree whose prose holds kind elements, in `|` lines and in a prose
 // file, for the element tests.
-import = ["std/doc@1", "std/site@1"]
+import("std/doc@1", "std/site@1")
 
-include = ["./guide.heron.md"]
+include("./guide.heron.md")
 
 people: section {
   desk: actor<system> {{ The support console. }}

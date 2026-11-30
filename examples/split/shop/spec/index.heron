@@ -1,6 +1,6 @@
 // The shop's spec, as a sealed package: what the shop does and nothing about
 // how its docs are laid out. The docs tree beside it imports it.
-import = ["std/doc@1", "std/site@1"]
+import("std/doc@1", "std/site@1")
 
 @display("Shop")
 @icon("package")
