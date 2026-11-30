@@ -40,6 +40,9 @@ var transportAnnotations = map[string]string{
 	"jsonrpc.params":   "place the parameter in its jsonrpc.binding entry, as p = params()",
 	"sparrow.sparse":   "write sparse(Type) in a sparrow.facet",
 	"sparrow.retired":  "write retired(…) in a sparrow.facet",
+	"json.keys":        "write json.keys(camel) in the binding or format",
+	"json.key":         "write json.key(Type.member, \"name\") in the binding or format",
+	"keys":             "write json.keys(camel) in the binding or format",
 }
 
 // TransportAnnotation names what a binding writes in place of an

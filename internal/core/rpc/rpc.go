@@ -255,9 +255,9 @@ type JSONAPI struct {
 	Methods  []*JSONMethod
 	// Bound reports whether the binding binds every call, with all_calls.
 	Bound bool
-	// Case is the case std/json's @keys sets for the service's names in
-	// JSON.
-	Case string
+	// Names are the names std/json's statements in the binding give its
+	// parameters and the members of the types they reach.
+	Names jsonnames.Names
 }
 
 // JSONMethod is one call or notification as a JSON-RPC method.
@@ -397,7 +397,7 @@ func (x ann) arg(index int, name string) ast.Expr {
 	if x.syn {
 		return x.args.Get(index, name)
 	}
-	return x.arg(index, name)
+	return arg(x.a, index, name)
 }
 
 // flagNames are its flags.
@@ -443,12 +443,16 @@ var stmtNames = map[string]map[string]string{
 	"sparrow": {"code": "status", "type_id": "id"},
 }
 
-// index reads the bindings' statements that name a node.
+// index reads the bindings' statements that name a node, each binding's
+// and facet's apart: two bindings of one transport may number or code one
+// node differently.
 func (r *reader) index(set *bind.Set) {
+	r.per = map[*resolve.Node]map[*resolve.Node][]ann{}
 	r.stmts = map[*resolve.Node][]ann{}
+	var into map[*resolve.Node][]ann
 	add := func(transport string, ss []*bind.Stmt) {
 		for _, s := range ss {
-			if s.Target == nil {
+			if s.Target == nil || s.Func {
 				continue
 			}
 			name := s.Kind
@@ -460,14 +464,34 @@ func (r *reader) index(set *bind.Set) {
 				named := map[string]ast.Expr{"n": e}
 				args.Named = named
 			}
-			r.stmts[s.Target] = append(r.stmts[s.Target], ann{pkg: transport, name: name, site: s.Site(), syn: true, args: args, flags: s.Flags})
+			into[s.Target] = append(into[s.Target], ann{pkg: transport, name: name, site: s.Site(), syn: true, args: args, flags: s.Flags})
 		}
 	}
+	at := func(n *resolve.Node) map[*resolve.Node][]ann {
+		if r.per[n] == nil {
+			r.per[n] = map[*resolve.Node][]ann{}
+		}
+		return r.per[n]
+	}
 	for _, b := range set.Bindings {
+		key := b.Node
+		if b.Facet != nil {
+			key = b.Facet.Node
+		}
+		into = at(key)
 		add(b.Transport, b.Stmts)
 	}
 	for _, f := range set.Facets {
+		into = at(f.Node)
 		add(f.Transport, f.Stmts)
+	}
+}
+
+// use makes the statements of one binding or facet the ones annsOf reads.
+func (r *reader) use(n *resolve.Node) {
+	r.stmts = r.per[n]
+	if r.stmts == nil {
+		r.stmts = map[*resolve.Node][]ann{}
 	}
 }
 
@@ -680,8 +704,10 @@ func Build(t *resolve.Tree, c *types.Checker) *Model {
 		}
 		switch b.Kind {
 		case "proto.service":
+			m.r.use(b.Node)
 			m.buildService(b)
 		case "jsonrpc.binding":
+			m.r.use(b.Node)
 			m.buildJSON(b)
 		}
 	}
@@ -691,6 +717,7 @@ func Build(t *resolve.Tree, c *types.Checker) *Model {
 	m.lock = readSparrowLock(t)
 	for _, f := range m.Bindings.Facets {
 		if f.Kind == "sparrow.interface" && Own(f.Node) {
+			m.r.use(f.Node)
 			if x := m.buildSparrow(f, true); x != nil {
 				m.Interfaces = append(m.Interfaces, x)
 				m.ifaceOf[f.Node] = x
@@ -699,6 +726,7 @@ func Build(t *resolve.Tree, c *types.Checker) *Model {
 	}
 	for _, f := range m.Bindings.Facets {
 		if f.Kind == "sparrow.facet" && Own(f.Node) {
+			m.r.use(f.Node)
 			if x := m.buildSparrow(f, false); x != nil {
 				m.Facets = append(m.Facets, x)
 			}
@@ -1398,9 +1426,24 @@ func (m *Model) errorsOf(op *resolve.Node, pkg *Package) []Error {
 		}
 		// An override is inherited from the nearest error that sets one.
 		lineage := append([]*resolve.Node{t}, c.ErrorAncestors(t)...)
+		// Another transport's code comes from its binding that exposes the
+		// call, the first in tree order.
+		other := map[string]map[*resolve.Node][]ann{}
+		for _, en := range m.Bindings.EntriesOf(op) {
+			key := en.Binding.Node
+			if en.Binding.Facet != nil {
+				key = en.Binding.Facet.Node
+			}
+			if _, ok := other[en.Binding.Transport]; !ok {
+				other[en.Binding.Transport] = m.r.per[key]
+			}
+		}
 		override := func(pkg, name string) *ann {
 			for _, x := range lineage {
 				if a := find(m.r.annsOf(x), pkg, name); a != nil && a.pkg == pkg {
+					return a
+				}
+				if a := find(other[pkg][x], pkg, name); a != nil && a.pkg == pkg {
 					return a
 				}
 			}
@@ -1454,7 +1497,7 @@ func (m *Model) errorsOf(op *resolve.Node, pkg *Package) []Error {
 func (m *Model) buildJSON(b *bind.Binding) {
 	r := m.r
 	api := b.Service
-	j := &JSONAPI{API: api, Binding: b, Framing: "http", Encoding: "json", Servers: b.Servers(), Bound: b.AllCalls, Case: jsonnames.Case(api)}
+	j := &JSONAPI{API: api, Binding: b, Framing: "http", Encoding: "json", Servers: b.Servers(), Bound: b.AllCalls, Names: jsonnames.Read(b.Stmts)}
 	if v := bind.Variant(b.Args.Get(-1, "framing")); v != "" {
 		j.Framing = v
 	}
@@ -1505,7 +1548,7 @@ func (m *Model) buildJSON(b *bind.Binding) {
 			m.errorf(entrySite(e), "jsonrpc", "%s streams, and a JSON-RPC method answers once", op.Name)
 		}
 		for _, p := range params {
-			jp := JSONParam{Name: p.name, Wire: jsonnames.Param(p.syn, j.Case), Type: p.typ, Optional: p.optional, Doc: p.doc}
+			jp := JSONParam{Name: p.name, Wire: j.Names.Param(p.syn), Type: p.typ, Optional: p.optional, Doc: p.doc}
 			whole := false
 			var at resolve.Site
 			for _, x := range placements(e, p.name) {

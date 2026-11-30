@@ -107,8 +107,16 @@ type Placement struct {
 // Stmt is a statement of a binding's or facet's body: an anonymous node
 // such as server("https://…") or code(NoteNotFound, NOT_FOUND).
 type Stmt struct {
-	Node  *resolve.Node
-	Kind  string // the kind's name, as "server" or "code"
+	Node *resolve.Node
+	// Kind is the name of the kind it's an instance of, as "server" or
+	// "code", or of the func it calls, as "keys" of json.keys(camel).
+	Kind string
+	// Pkg is the name of the package that declares the kind or func, as
+	// "apis" or "json"; "" when it doesn't resolve.
+	Pkg string
+	// Func marks a statement that calls a func, as an encoding's
+	// statements do.
+	Func  bool
 	Args  Args
 	Flags []string
 	// Target is the node its first reference argument names, as the error
@@ -552,16 +560,30 @@ func readStmt(c *types.Checker, n *resolve.Node) *Stmt {
 	}
 	inv := ast.Invoke{N: n.Decl.N}
 	k := c.KindOf(n)
+	fn := false
+	if k == nil {
+		if d := c.Refs[inv.Path().N]; d != nil && project.KindPath(c, d) == "core.func" {
+			k, fn = d, true
+		}
+	}
 	name := ""
 	if k != nil {
 		name = k.Name
 	} else {
 		name = resolve.PathText(inv.Path().N)
 	}
-	s := &Stmt{Node: n, Kind: name, Args: argsOf(inv.Args(), n.Decl), Flags: flagsOf(inv.Flags())}
+	s := &Stmt{Node: n, Kind: name, Func: fn, Args: argsOf(inv.Args(), n.Decl), Flags: flagsOf(inv.Flags())}
+	if k != nil && k.Parent != nil {
+		s.Pkg = k.Parent.Name
+	}
 	s.Rest = s.Args
 	if k != nil {
-		params := c.KindParams(k, n)
+		var params []types.Param
+		if fn {
+			params = c.Params(k)
+		} else {
+			params = c.KindParams(k, n)
+		}
 		slots := c.ArgSlots(inv.Args(), params, n.Decl.Scope, n.Decl.File)
 		for i, a := range inv.Args().Args() {
 			if slots[i] < 0 {

@@ -13,7 +13,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/resolve"
 )
 
-const reportsTree = `import("std/types@2", "std/http@2", "std/json@1")
+const reportsTree = `import("std/types@2", "std/http@2", "std/json@1", "std/cbor@1")
 
 reports: service {
   @throws(ReportNotFound)
@@ -46,7 +46,7 @@ ReportNotFound: error(404) {
   id: String
 }
 
-reports_http: http.binding(reports, base_path = "/v1", encodings = [json.codec]) {
+reports_http: http.binding(reports, base_path = "/v1", encodings = [json.codec, cbor.codec]) {
   server("https://reports.example.com")
 
   get_report             = get("/reports/:id")
@@ -98,12 +98,12 @@ func TestHTTPRoutes(t *testing.T) {
 	}
 	got := out.String()
 	for _, want := range []string{
-		`GET /v1/reports/: negotiated=true req=[""] res=["application/json" "text/markdown" "application/pdf"]`,
-		`get_report 200 produces=["application/json"] own=false accepts=[] own=false [id:path] []`,
+		`GET /v1/reports/: negotiated=true req=[""] res=["application/json" "application/cbor" "text/markdown" "application/pdf"]`,
+		`get_report 200 produces=["application/json" "application/cbor"] own=false accepts=[] own=false [id:path] []`,
 		`render_report_markdown 200 produces=["text/markdown"] own=true`,
-		`POST /v1/reports negotiated=true req=["application/json" "text/markdown" "text/plain"] res=["application/json"]`,
-		`create_report 201 produces=["application/json"] own=false accepts=["application/json"] own=false [draft:body] [location:headerLocation report:body]`,
-		`import_report 201 produces=["application/json"] own=false accepts=["text/markdown" "text/plain"] own=true [text:body] []`,
+		`POST /v1/reports negotiated=true req=["application/json" "application/cbor" "text/markdown" "text/plain"] res=["application/json" "application/cbor"]`,
+		`create_report 201 produces=["application/json" "application/cbor"] own=false accepts=["application/json" "application/cbor"] own=false [draft:body] [location:headerLocation report:body]`,
+		`import_report 201 produces=["application/json" "application/cbor"] own=false accepts=["text/markdown" "text/plain"] own=true [text:body] []`,
 		`delete_report 204 produces=[] own=false accepts=[] own=false [id:path] []`,
 		`log_view 202 produces=[] own=false accepts=[] own=false [id:path] []`,
 	} {

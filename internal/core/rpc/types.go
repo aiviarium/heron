@@ -37,9 +37,11 @@ func (t Type) Elem() Type {
 
 type reader struct {
 	c *types.Checker
-	// stmts holds the binding statements that name each node, such as
-	// field(Parcel.id, 1), as annotations of their transport.
+	// stmts holds the statements of the binding or facet being read that
+	// name each node, such as field(Parcel.id, 1), as annotations of their
+	// transport; per holds them for each binding and facet.
 	stmts map[*resolve.Node][]ann
+	per   map[*resolve.Node]map[*resolve.Node][]ann
 }
 
 // resolvePath resolves a path syntax node written at a site.
@@ -114,11 +116,36 @@ func (r *reader) readTypeExpr(e ast.Expr, site resolve.Site, env map[string]Type
 			}
 		}
 		return x
+	case ast.BinaryExpr:
+		if !unionOp(e) {
+			break
+		}
+		// A union written where an expression stands, as the key type of
+		// Map(u64 | String, Any).
+		x := Type{Text: strings.TrimSpace(e.N.Text()), Site: resolve.Site{File: site.File, N: e.N, Scope: site.Scope}}
+		for _, v := range []Type{r.readTypeExpr(e.Lhs(), site, env), r.readTypeExpr(e.Rhs(), site, env)} {
+			if len(v.Union) > 0 {
+				x.Union = append(x.Union, v.Union...)
+			} else {
+				x.Union = append(x.Union, v)
+			}
+		}
+		return x
 	case nil:
 		return Type{}
 	default:
-		return Type{Text: strings.TrimSpace(e.Syntax().Text()), Site: resolve.Site{File: site.File, N: e.Syntax(), Scope: site.Scope}}
 	}
+	return Type{Text: strings.TrimSpace(e.Syntax().Text()), Site: resolve.Site{File: site.File, N: e.Syntax(), Scope: site.Scope}}
+}
+
+// unionOp reports whether a binary expression is a union of types, `A | B`.
+func unionOp(e ast.BinaryExpr) bool {
+	for _, ch := range e.N.Children {
+		if t, ok := ch.(*syntax.Token); ok && t.Kind == syntax.Bar {
+			return true
+		}
+	}
+	return false
 }
 
 // sizeArg reads Int(bits = 32, signed = false).

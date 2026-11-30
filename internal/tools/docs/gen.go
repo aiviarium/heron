@@ -275,12 +275,14 @@ func registerAsyncAPI(r *registry.Registry) {
 	}
 }
 
-// protoDir, openRPCDir and sparrowDir are where `heron generate proto`,
-// `heron generate openrpc` and `heron generate sparrow` write.
+// protoDir, openRPCDir, sparrowDir and cddlDir are where `heron generate
+// proto`, `heron generate openrpc`, `heron generate sparrow` and `heron
+// generate cddl` write.
 const (
 	protoDir   = ".heron/proto"
 	openRPCDir = ".heron/openrpc"
 	sparrowDir = ".heron/sparrow"
+	cddlDir    = ".heron/cddl"
 )
 
 func registerRPC(r *registry.Registry) {
@@ -316,6 +318,16 @@ func registerRPC(r *registry.Registry) {
 			if err == nil && !strings.HasPrefix(rel, "..") {
 				out = append(out, registry.GeneratedFile{Path: filepath.ToSlash(rel), Content: lock})
 			}
+		}
+		return out, nil
+	}}); err != nil {
+		panic(err)
+	}
+	if err := r.SetGenerator(registry.Generator{Path: "docs.cddl", Target: "cddl", OnRequest: true, Generate: func(ctx context.Context, in any) ([]registry.GeneratedFile, error) {
+		gi := in.(*gen.Input)
+		var out []registry.GeneratedFile
+		for _, f := range rpc.Formats(gi.Tree, gi.Checker).Formats {
+			out = append(out, registry.GeneratedFile{Path: cddlDir + "/" + f.Name + ".cddl", Content: []byte(f.CDDL()), Ignored: true})
 		}
 		return out, nil
 	}}); err != nil {

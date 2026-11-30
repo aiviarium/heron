@@ -888,6 +888,15 @@ func renderOp(c *Ctx) error {
 	if len(bnames) > 0 {
 		facts = append(facts, `<dt>`+esc(label("docs.label.bindings"))+`</dt><dd>`+strings.Join(bnames, ", ")+`</dd>`)
 	}
+	// The formats its result is written in, where a format reaches the
+	// result's type.
+	if fs := s.formatsOfCall(n); len(fs) > 0 {
+		var ls []string
+		for _, f := range fs {
+			ls = append(ls, s.linkHTML(f.Node, `<code>`+esc(f.Name)+`</code>`, ""))
+		}
+		facts = append(facts, `<dt>`+esc(label("docs.label.formats"))+`</dt><dd>`+strings.Join(ls, ", ")+`</dd>`)
+	}
 	for _, a := range o.crossCutting {
 		v := ""
 		if a.a.Args().N != nil {

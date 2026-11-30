@@ -29,12 +29,14 @@ json: package(version = "1.1", requires = ["std/types@2", "std/apis@2"]) {
     camel: Self
   }
 
-  /// A member's or a parameter's name in JSON.
-  key(name: String): annotation(on = [types.member, types.param])
+  // Statements in a binding or format, for every type it reaches.
 
-  /// The case of a type's field names in JSON; on a service, of its calls'
-  /// parameters and of every type they reach that sets none.
-  keys(case: Case): annotation(on = [types.type, types.error, types.service])
+  /// How record members' and parameters' names are written in JSON.
+  keys(case: Case): func
+
+  /// One member's or parameter's name in JSON, over the case `keys` sets,
+  /// as `json.key(Note.updated_at, "updatedAt")`.
+  key(member: Ref(Any), name: String): func
 
   /// Reads JSON text as a value of a type.
   @throws(DecodeError)

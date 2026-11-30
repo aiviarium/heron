@@ -25,6 +25,7 @@
     "nav": {
       "types": "Types",
       "errors": "Errors",
+      "formats": "Formats",
       "part_api": "API",
       "part_schema": "Schema",
       "part_cli": "CLI"
@@ -80,6 +81,8 @@
     },
     "heading": {
       "alternate_flows": "Alternate flows",
+      "cddl": "CDDL",
+      "format_types": "Types it declares",
       "arguments": "Arguments",
       "body": "Body",
       "exit_codes": "Exit codes",
@@ -167,6 +170,9 @@
       "see_also": "See also",
       "carries_out": "Carries out",
       "bindings": "Bindings",
+      "formats": "Formats",
+      "roots": "Roots",
+      "statements": "Statements",
       "reported_as": "Reported as",
       "deprecated": "Deprecated",
       "wire": "Wire format",

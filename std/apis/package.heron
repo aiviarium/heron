@@ -29,4 +29,18 @@ apis: package(version = "2.0", requires = ["std/types@2"]) {
   /// statements shape it, as `codec: encoding(media = "application/json")`
   /// in std/json.
   encoding(media: String): kind
+
+  /// Types written in an encoding without a call reaching them: a file
+  /// format, a message set, a document. Each root and every type it reaches
+  /// gets the encoding's wire form, and generators start here. Types declared
+  /// in its body belong to it and may carry its encoding's annotations. Its
+  /// encoding's statements, as `cbor.deterministic()`, stand in its body.
+  @icon("file-code")
+  format(encoding: Ref(encoding), roots<variadic>: Ref(Any)): kind(layer = Layer.CONTRACT) {
+    accept(prose)
+    accept(kind = types.type)
+    accept(kind = types.union)
+    accept(kind = types.enum)
+    accept(kind = spec.example)
+  }
 }
