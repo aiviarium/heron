@@ -1,0 +1,38 @@
+import("std/types@2", "std/apis@2", "std/cbor@1")
+
+/// Every message a peer sends.
+wire: format(cbor.codec, Message) {
+  | Each message is a single CBOR data item: a fixed array whose first
+  | element is its kind.
+
+  Message: union<untagged>(Request, Response, Error)
+
+  /// Metadata keys are core sigils (uint) or an application's text keys.
+  Metadata = Map(u64 | String, Any)
+
+  @cbor.array
+  Request: type {
+    kind: Literal(16)
+    call_id: u64
+    facet_id: u64
+    method_id: u64
+    metadata: Metadata
+    input: Any
+  }
+
+  @cbor.array
+  Response: type {
+    kind: Literal(17)
+    call_id: u64
+    output: Any
+  }
+
+  @cbor.array
+  Error: type {
+    kind: Literal(20)
+    call_id: u64
+    status: u64
+    message: String
+    details: Any | Null
+  }
+}

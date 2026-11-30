@@ -490,7 +490,12 @@ func (c *Checker) declared(n *resolve.Node) {
 	if !isNamed {
 		c.typeNames(tt, d.Scope, d.File)
 	} else {
-		c.slot(n, nt, m.decl, d.Scope, d.File)
+		sc := d.Scope
+		if IsStd(m.decl, "apis", "apis.format") && n.Body != nil {
+			// A format's roots may be types its body declares.
+			sc = n.Body
+		}
+		c.slot(n, nt, m.decl, sc, d.File)
 	}
 	if n.Shape == resolve.ShapeValue && n.Value != nil {
 		sc := n.Body
@@ -1116,6 +1121,9 @@ func (c *Checker) construct(t *resolve.Node, args ast.Args, sc *resolve.Scope, f
 				c.expr(a.Expr(), sc, file, nil)
 				continue
 			}
+			if c.literalSet(id.Text, f, a.N, file) {
+				continue
+			}
 			c.value(a.Expr(), f.Type, sc, file, nil)
 		}
 	}
@@ -1153,6 +1161,11 @@ func (c *Checker) setValue(n *resolve.Node) {
 		}
 		c.errorf(site.File, pathNode(site.N), "unknown-entry", "%s isn't a %s of %s%s", n.Name, strings.Join(what, " or "), qualified(t), c.closestEntry(n.Parent, t, n.Name))
 		c.entryValue(n.Value, Field{Name: n.Name, Entry: true}, site.Scope, site.File)
+		return
+	}
+	if !ok && c.acceptsTypes(c.KindOf(n.Parent)) && c.aliasOf(n) != nil {
+		// An alias in a body that declares types, as a format's.
+		c.expr(n.Value, site.Scope, site.File, nil)
 		return
 	}
 	if !ok {
@@ -1404,6 +1417,13 @@ func (c *Checker) annotation(s resolve.Site) {
 		}
 	}
 	if d == nil || !c.IsAnnotation(d) {
+		if hint := TransportAnnotation(segs); hint != "" && strings.HasPrefix(hint, "write json.") {
+			c.errorf(s.File, a.Path().N, "encoding-annotation", "@%s puts an encoding's option on the contract, which a binding or format states now: %s", strings.Join(segs, "."), hint)
+			if d == nil {
+				c.argExprs(a.Args(), s.Scope, s.File)
+			}
+			return
+		}
 		if hint := TransportAnnotation(segs); hint != "" {
 			c.errorf(s.File, a.Path().N, "transport-annotation", "@%s binds the contract to a transport, which a binding does now: %s", strings.Join(segs, "."), hint)
 			if d == nil {

@@ -1021,10 +1021,12 @@ func (m *Model) finishSparrow() {
 		usedFacet[next] = f
 	}
 	for _, f := range m.Facets {
+		m.r.use(f.node)
 		m.numberFacet(f)
 	}
 	sort.SliceStable(m.Facets, func(i, j int) bool { return m.Facets[i].ID < m.Facets[j].ID })
 	for _, f := range m.Facets {
+		m.r.use(f.node)
 		def := f.build()
 		if err := def.Validate(); err != nil {
 			m.errorf(f.node.Decl, "sparrow", "facet %s isn't a valid Sparrow facet: %v", f.Name, err)

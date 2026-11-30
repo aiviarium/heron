@@ -347,13 +347,13 @@ func TestRPCGenerators(t *testing.T) {
 	}
 }
 
-// An api's @keys(camel) names its JSON-RPC params and their fields in lower
-// camel case, in the docs and in the OpenRPC document.
+// A binding's json.keys(camel) names its JSON-RPC params and their fields
+// in lower camel case, and json.key one member, in the docs and in the
+// OpenRPC document.
 func TestJSONRPCNames(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@2", "std/jsonrpc@2", "std/json@1")
 
-@keys(camel)
 ls: service {
   hover(p: HoverParams): call(Hover) {
     over_a_name: example {
@@ -365,13 +365,14 @@ ls: service {
 }
 
 ls_rpc: jsonrpc.binding<all_calls>(ls, framing = content_length) {
+  json.keys(camel)
+  json.key(HoverParams.line_number, "line")
   hover = method("textDocument/hover", p = params())
   did_close = notification("textDocument/didClose")
 }
 
 HoverParams: type {
   text_document: String
-  @key("line")
   line_number: Int
 }
 

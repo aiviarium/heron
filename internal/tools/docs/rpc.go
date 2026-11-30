@@ -410,8 +410,8 @@ func (c *Ctx) rpcBody(op *resolve.Node, b string, first bool) {
 		c.rpcErrors(op, me.Errors, b, first)
 	case bindJSONRPC:
 		jm := m.JSONMethod(op)
-		s.jsonCase = jm.API.Case
-		defer func() { s.jsonCase = "" }()
+		s.jsonNames = jm.API.Names
+		defer func() { s.jsonNames = jsonnames.Names{} }()
 		c.subHeading(id+".params", label("docs.heading.params"), "", first)
 		c.jsonParams(jm)
 		if !jm.Notification {
@@ -1079,7 +1079,7 @@ func jsonEnvelope(jm *rpc.JSONMethod, params any) *omap {
 
 // wireValue writes an example's value with each record's fields by their
 // names in JSON, as std/json's @key and @keys and the api's case say.
-func (s *Site) wireValue(x texpr, v any, apiCase string) any {
+func (s *Site) wireValue(x texpr, v any, names jsonnames.Names) any {
 	switch val := v.(type) {
 	case []any:
 		el := x
@@ -1088,7 +1088,7 @@ func (s *Site) wireValue(x texpr, v any, apiCase string) any {
 		}
 		out := make([]any, len(val))
 		for i, e := range val {
-			out[i] = s.wireValue(el, e, apiCase)
+			out[i] = s.wireValue(el, e, names)
 		}
 		return out
 	case *omap:
@@ -1102,10 +1102,10 @@ func (s *Site) wireValue(x texpr, v any, apiCase string) any {
 			name, ft := k, texpr{}
 			for _, m := range ms {
 				if m.name == k {
-					name, ft = jsonnames.Member(m.node, t, apiCase), m.typ
+					name, ft = names.Member(m.node), m.typ
 				}
 			}
-			out.set(name, s.wireValue(ft, val.vals[k], apiCase))
+			out.set(name, s.wireValue(ft, val.vals[k], names))
 		}
 		return out
 	}
@@ -1118,7 +1118,7 @@ func (s *Site) jsonParamsOf(jm *rpc.JSONMethod, o *opInfo, ex *opExample) any {
 		if ex != nil {
 			for _, p := range o.params {
 				if v, ok := ex.values[p.name]; ok && p.name == jm.Whole.Name {
-					return s.wireValue(p.typ, v, jm.API.Case)
+					return s.wireValue(p.typ, v, jm.API.Names)
 				}
 			}
 		}
@@ -1137,7 +1137,7 @@ func (s *Site) jsonParamsOf(jm *rpc.JSONMethod, o *opInfo, ex *opExample) any {
 			if !ok {
 				break
 			}
-			out = append(out, s.wireValue(p.typ, v, jm.API.Case))
+			out = append(out, s.wireValue(p.typ, v, jm.API.Names))
 		}
 		if out == nil {
 			out = []any{}
@@ -1150,7 +1150,7 @@ func (s *Site) jsonParamsOf(jm *rpc.JSONMethod, o *opInfo, ex *opExample) any {
 			continue
 		}
 		if v, ok := ex.values[p.name]; ok {
-			m.set(jm.Params[i].Wire, s.wireValue(p.typ, v, jm.API.Case))
+			m.set(jm.Params[i].Wire, s.wireValue(p.typ, v, jm.API.Names))
 		}
 	}
 	return m
@@ -1281,7 +1281,7 @@ func (c *Ctx) rpcAside(o *opInfo, b string, bs []string) string {
 					r.set("error", eo)
 					je.status = "error"
 				case ex.hasRet:
-					r.set("result", s.wireValue(o.returns, ex.returns, jm.API.Case))
+					r.set("result", s.wireValue(o.returns, ex.returns, jm.API.Names))
 				case jm.NullResult:
 					r.set("result", nil)
 				}

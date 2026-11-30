@@ -1,0 +1,42 @@
+// std/cbor: CBOR encoding (RFC 8949) and the shapes CDDL (RFC 8610) writes,
+// from the Data tab.
+import("std/schema@1", "std/types@2", "std/apis@2")
+
+cbor: package(version = "1.0", requires = ["std/types@2", "std/apis@2"]) {
+  codec: apis.encoding(media = "application/cbor")
+
+  /// How a record's member names become the keys of its map.
+  Case: enum {
+    /// As the members are named.
+    as_written: Self
+    /// In lower camel case, as line_number is lineNumber.
+    camel: Self
+  }
+
+  // For types a format owns.
+
+  /// A record written as an array, its members in the order written,
+  /// CDDL's `[a, b]`. Without it a record is a map.
+  array: annotation(on = [types.type, types.error])
+
+  /// A member's key in a map record, a text or an integer.
+  key(key: Any): annotation(on = [types.member])
+
+  /// A CBOR tag around every value of a type or member, CDDL's `#6.n`.
+  tag(n: Int): annotation(on = [types.type, types.member])
+
+  // Statements in a format or binding, for every type it reaches.
+
+  /// How map records' member names become keys.
+  keys(case: Case): func
+
+  /// Values written in Core Deterministic Encoding (RFC 8949, 4.2.1),
+  /// for anything that is hashed or signed.
+  deterministic(): func
+
+  /// A contract type written as an array instead of a map, here only.
+  as_array(type: Ref(types.type)): func
+
+  /// CDDL text, as an embedded language.
+  cddl: language(grammar = "source.cddl")
+}

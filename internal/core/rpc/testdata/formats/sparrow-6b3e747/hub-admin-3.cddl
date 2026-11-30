@@ -1,0 +1,19 @@
+Config = {
+  nodes:         { * node-id => NodeConfig },
+  ? defaults:    { * bstr => facet-name },   ; interface hash => preferred facet
+  ? extensions:  { * tstr => bstr }          ; hub-specific settings, each a CBOR document
+}
+
+NodeConfig = {
+  link:          Link,
+  ? peer:        bool,           ; the node is another hub (Hub Profile, section 10.8)
+  ? enabled:     bool,           ; default true
+  ? extensions:  { * tstr => bstr }
+}
+
+Link     = [0, Dial]             ; dial: the hub dials the node
+         / [1, secret-name]      ; credential: the node dials in and presents it
+
+Dial     = { url: tstr, pin: bstr, credential: secret-name }
+           ; pin: SHA-256 of the node's SubjectPublicKeyInfo
+           ; credential: what the hub presents as ["link", credential]

@@ -1,0 +1,27 @@
+import("std/types@2", "std/apis@2", "std/cbor@1")
+
+// The notes example's archive format, with the contract type it reaches.
+
+/// The file export_all sends and import tools read.
+notes_archive: format(cbor.codec, Archive) {
+  | A CBOR file whose first element names it, so a reader can tell it from
+  | any other CBOR document before decoding the rest.
+
+  cbor.deterministic()
+
+  @cbor.array
+  Archive: type {
+    magic: Literal("acme-notes")
+    version: Literal(1)
+    exported_at: Timestamp
+    notes: List(Note)
+  }
+}
+
+Note: type {
+  id: String
+  title: String
+  body: String
+  tags: Set(String)
+  updated_at: Timestamp
+}

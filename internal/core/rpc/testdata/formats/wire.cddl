@@ -1,0 +1,6 @@
+; The CDDL the design quotes from Sparrow's core spec, section 7.2.
+message = Request / Response / Error
+Request  = [16, call_id: uint, facet_id: uint, method_id: uint, metadata, input: any]
+Response = [17, call_id: uint, output: any]
+Error    = [20, call_id: uint, status: uint, message: tstr, details: any / null]
+metadata = { * (uint / tstr) => any }

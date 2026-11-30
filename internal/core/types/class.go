@@ -1376,3 +1376,17 @@ func (c *Checker) IsKindOrExtends(k, want *resolve.Node) bool {
 	}
 	return false
 }
+
+// acceptsTypes reports whether a kind's body declares types, as a format's
+// does: it accepts std/types' type kind.
+func (c *Checker) acceptsTypes(k *resolve.Node) bool {
+	if k == nil {
+		return false
+	}
+	for _, a := range c.acceptList(k) {
+		if IsStd(a.kind, "types", "types.type") {
+			return true
+		}
+	}
+	return false
+}

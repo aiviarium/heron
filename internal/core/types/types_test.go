@@ -72,7 +72,7 @@ func TestErrors(t *testing.T) {
 		{"import(\"std/doc@1\")\nx: section<lage>\n", "unknown flag lage"},
 		{"import(\"std/doc@1\")\nx: sektion\n", "unknown kind or type sektion; did you mean section?"},
 		{"import(\"std/doc@1\")\nx: abbr(titel = \"x\")\n", "kind abbr takes no argument titel; did you mean title?"},
-		{"import(\"std/json@1\", \"std/types@1\")\n@keys(\"snake\")\nR: type {}\n", `"snake" is not a value of Case`},
+		{"import(\"std/json@1\", \"std/types@2\", \"std/apis@2\")\nf: format(json.codec, R) {\n  json.keys(\"snake\")\n}\nR: type {}\n", `"snake" is not a value of Case`},
 		{"import(\"std/doc@1\")\nx: abbr\n", "kind abbr needs the argument title"},
 		{"import(\"std/doc@1\")\n@displey(\"X\")\nx: section\n", "unknown annotation @displey"},
 		{"import(\"std/doc@1\")\nx: section {\n  | A [link](#nowhere).\n}\n", "the link to #nowhere doesn't resolve"},

@@ -125,6 +125,9 @@ func (s *Session) checkTree(t *resolve.Tree) *Result {
 	// The contracts on every transport: notifications and services that
 	// implement others.
 	res.Diags = append(res.Diags, bind.Check(t, c)...)
+	// The formats, the types they reach and the encodings' statements and
+	// annotations around them.
+	res.Diags = append(res.Diags, rpc.Formats(t, c).Diags...)
 	// The docs' lenses and authored pages (std/site). Their diagnostics
 	// name a lens where the checker would only say the name is unknown.
 	lds, replaced := lens.Check(t, c, CheckExample)

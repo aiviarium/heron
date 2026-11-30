@@ -7,6 +7,7 @@ package docs
 
 import (
 	"github.com/aiviarium/heron/internal/core/icon"
+	"github.com/aiviarium/heron/internal/core/jsonnames"
 	"github.com/aiviarium/heron/internal/core/rpc"
 	"slices"
 	"sort"
@@ -171,9 +172,9 @@ type Site struct {
 	implementors map[*resolve.Node][]*resolve.Node
 	// rpcModel is the tree's RPC projection, built on first use.
 	rpcModel *rpc.Model
-	// jsonCase is the case of names in JSON an api's @keys sets, while
-	// one api's description is written.
-	jsonCase string
+	// jsonNames are the names in JSON the binding being rendered gives,
+	// while its pages are written.
+	jsonNames jsonnames.Names
 
 	// modes memoizes how the lens renders each node; lenses is the set
 	// of lens sites this one belongs to, if any.
