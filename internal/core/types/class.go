@@ -103,6 +103,9 @@ func (c *Checker) metaOf(n *resolve.Node) *meta {
 			// fragment or macro wins too: an invocation is a call of one.
 			pred := func(x *resolve.Node) bool { return c.IsKind(x) && c.Accepts(n.Parent, x) || c.isInvocable(x) }
 			m.decl = c.lookupPath(n.Decl.Scope, n.Decl.File, off(p), segs, pred)
+			if m.decl == nil && len(segs) == 1 {
+				m.decl = c.acceptedNamed(n.Parent, segs[0])
+			}
 			if m.decl != nil && len(m.decl.Overloads) > 0 && n.Decl.N.Kind == syntax.Invoke {
 				m.decl = c.pick(m.decl, ast.Invoke{N: n.Decl.N}.Args(), n, n.Decl.Scope, n.Decl.File)
 			}
@@ -119,11 +122,6 @@ func (c *Checker) metaOf(n *resolve.Node) *meta {
 			if f, ok := c.Field(n.Parent, n.Name); ok && f.Type.decl != nil {
 				m.t = f.Type
 				m.decl = f.Type.decl
-			} else if ok && f.Entry && n.Body != nil {
-				// An entry with a body is an instance of its value's kind.
-				if k := c.EntryValueKind(n); k != nil {
-					m.decl, m.t = k, ty{decl: k}
-				}
 			}
 		}
 	}
@@ -760,6 +758,10 @@ func (f Field) TypeName() string { return f.Type.name() }
 // TypeName renders a parameter's type as Heron writes it, or "".
 func (p Param) TypeName() string { return p.Type.name() }
 
+// TypeDecl is the declaration a parameter's type names, as Draft for
+// `draft: Draft`, or nil for a type that names none.
+func (p Param) TypeDecl() *resolve.Node { return p.Type.decl }
+
 func (t ty) name() string {
 	if t.decl == nil {
 		return t.param
@@ -1004,31 +1006,6 @@ func (c *Checker) scopeEntry(n, k *resolve.Node, name string) (Field, bool) {
 	return Field{}, false
 }
 
-// EntryValueKind is the kind of an entry's value, as struct for `Note =
-// struct { … }`, or nil; an entry with a body is an instance of it, and its
-// body is checked as one.
-func (c *Checker) EntryValueKind(n *resolve.Node) *resolve.Node {
-	if n.Shape != resolve.ShapeSet || n.Value == nil || n.Parent == nil {
-		return nil
-	}
-	f, ok := c.Field(n.Parent, n.Name)
-	if !ok || !f.Entry {
-		return nil
-	}
-	want := func(x *resolve.Node) bool {
-		return c.IsKind(x) && (f.Value == nil || c.Fits(x, []*resolve.Node{f.Value}) || c.IsKindOrExtends(x, f.Value))
-	}
-	var home *resolve.Node
-	if f.Value != nil {
-		home = f.Value.Parent
-	}
-	d, _, _, _ := c.kindCallee(n.Value, want, home, n.ValueSite.Scope, n.ValueSite.File)
-	if d != nil && want(d) {
-		return d
-	}
-	return nil
-}
-
 // entryMember is a member of a bound node by name, its own or one it takes
 // from a node it implements, as a service takes another's calls.
 func (c *Checker) entryMember(t *resolve.Node, name string) *resolve.Node {
@@ -1079,13 +1056,85 @@ func (c *Checker) Variant(e *resolve.Node, name string) *resolve.Node {
 	return nil
 }
 
+// acceptedNamed is the kind named name that a node's kind accepts by
+// `accept(kind = …)`, or nil: a statement a body accepts is read as that
+// kind even where its package isn't imported, as `server(…)` in an
+// `http.binding` names `apis.server`.
+func (c *Checker) acceptedNamed(parent *resolve.Node, name string) *resolve.Node {
+	pk := c.bodyKind(parent)
+	if pk == nil {
+		return nil
+	}
+	for _, a := range c.acceptList(pk) {
+		if a.kind != nil && a.binding == nil && a.kind.Name == name {
+			return a.kind
+		}
+	}
+	return nil
+}
+
+// bodyKind is the kind whose accept list a node's body is read against:
+// its own kind, or for an entry of a binding written with a block, as
+// `create = post("/notes") { returns(…) }`, the kind of its value.
+func (c *Checker) bodyKind(n *resolve.Node) *resolve.Node {
+	if n == nil {
+		return nil
+	}
+	if k := c.KindOf(n); k != nil {
+		return k
+	}
+	return c.EntryValueKind(n)
+}
+
+// EntryValueKind is the kind an entry is bound with, as get for
+// `get_note = get("/notes/:id")` or struct for a facet's `Note = struct {
+// … }`, or nil.
+func (c *Checker) EntryValueKind(n *resolve.Node) *resolve.Node {
+	if n == nil || n.Shape != resolve.ShapeSet || n.Value == nil || n.Parent == nil {
+		return nil
+	}
+	if !c.entryKind(n.Parent) {
+		// An entry named after a node in scope, as a facet's `Note =
+		// struct { … }`.
+		if f, ok := c.Field(n.Parent, n.Name); !ok || !f.Entry {
+			return nil
+		}
+	}
+	var callee ast.Expr
+	switch x := n.Value.(type) {
+	case ast.CallExpr:
+		callee = x.Callee()
+	case ast.PathExpr:
+		callee = x
+	default:
+		return nil
+	}
+	pe, ok := callee.(ast.PathExpr)
+	if !ok {
+		return nil
+	}
+	if d := c.Refs[pe.Path().N]; d != nil && c.IsKind(d) {
+		return d
+	}
+	segs := resolve.PathSegs(pe.Path().N)
+	if d := c.lookupPath(n.ValueSite.Scope, n.ValueSite.File, off(pe.N), segs, c.IsKind); d != nil && c.IsKind(d) {
+		return d
+	}
+	if k := c.KindOf(n.Parent); k != nil && k.Parent != nil && len(segs) == 1 {
+		if d := k.Parent.Child(segs[0]); d != nil && c.IsKind(d) {
+			return d
+		}
+	}
+	return nil
+}
+
 // Accepts reports whether a node's kind takes children of kind k, through
 // `accept(kind = …)` or `accept(category = …)`.
 func (c *Checker) Accepts(parent, k *resolve.Node) bool {
 	if parent == nil {
 		return false
 	}
-	pk := c.KindOf(parent)
+	pk := c.bodyKind(parent)
 	if pk == nil {
 		return false
 	}

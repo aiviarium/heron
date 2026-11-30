@@ -460,11 +460,12 @@ func (b *builder) set(site Site, m ast.Set, target *Node, sc *Scope) {
 		return
 	}
 	leaf := b.attachSet(site, segs, m.Expr(), target, sc)
-	if leaf != nil && m.StructBody().N != nil {
-		// An entry's own body, as `Note = struct { … }` in a facet.
-		body := &Scope{Parent: sc, Node: leaf, File: site.File}
-		leaf.Body = body
-		b.members(site.File, m.StructBody().Members(), leaf, body)
+	if body := m.StructBody(); body.N != nil && leaf != nil {
+		// A binding entry's block, as `create = post("/notes") {
+		// returns(…) }`: its statements are the entry's children.
+		sc := &Scope{Parent: sc, Node: leaf, File: site.File}
+		leaf.Body = sc
+		b.members(site.File, body.Members(), leaf, sc)
 	}
 }
 

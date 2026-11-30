@@ -13,8 +13,9 @@ import (
 )
 
 // Check reports what's wrong with a tree's contracts on every transport:
-// a notification that would need an answer, and a service that implements
-// another without declaring what it declares.
+// a notification that would need an answer, a service that implements
+// another without declaring what it declares, and an HTTP binding's
+// entries that don't say where everything goes or can't be negotiated.
 func Check(t *resolve.Tree, c *types.Checker) diag.List {
 	var ds diag.List
 	errorf := func(s resolve.Site, code, format string, args ...any) {
@@ -31,6 +32,10 @@ func Check(t *resolve.Tree, c *types.Checker) diag.List {
 			notification(c, n, errorf)
 		case IsService(c, n):
 			implements(c, n, errorf)
+		case IsBinding(c, n):
+			if b := Read(c, n); b != nil && b.Transport == "http" {
+				checkHTTP(c, b, errorf)
+			}
 		}
 		return true
 	})

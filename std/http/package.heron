@@ -24,8 +24,20 @@ http: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
   /// arguments that name the call's parameters place them: a parameter the
   /// route names is a path parameter and the one remaining record parameter
   /// is the body, and anything else is placed with `path()`, `query()`,
-  /// `header(name)` or `body()`.
-  route(path: String): kind
+  /// `header(name)` or `body()`. `produces` is the response's media type and
+  /// `accepts` the request body's, the binding's `encodings` where they're
+  /// left out. `status` is the success status: `200` where it's left out, or
+  /// `204` for a call without a result and `202` for a notification. Entries
+  /// with the same method and route form one negotiated route, chosen by
+  /// `Content-Type` and `Accept`.
+  route(
+    path: String,
+    produces?: String,
+    accepts?: List(String),
+    status?: Int,
+  ): kind {
+    accept(kind = returns, max = 1)
+  }
 
   get: kind(extends = route)
   post: kind(extends = route)
@@ -42,8 +54,29 @@ http: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
   /// A parameter sent in the header `name`, or the parameter's own name.
   header(name?: String): kind
 
-  /// A parameter sent as the request body.
+  /// A parameter sent as the request body, or the result's member sent as
+  /// the response body.
   body: kind
+
+  /// Where the result's members go, in an entry's block, as
+  /// `returns(location = header("Location"), parcel = body())`: each named
+  /// argument is a member of the call's result, placed in a response header
+  /// or the body.
+  returns(members<variadic, named>: Any): kind
+
+  /// No entry of a negotiated route produces a media type the request accepts.
+  NotAcceptable: error(406) {
+    title = "{route} can't answer with {accept}"
+    route: String
+    accept: String
+  }
+
+  /// No entry of a negotiated route takes the request's Content-Type.
+  UnsupportedMediaType: error(415) {
+    title = "{route} doesn't take {content_type}"
+    route: String
+    content_type: String
+  }
 
   /// The answer to a request.
   Response: type {
