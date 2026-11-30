@@ -23,8 +23,15 @@ func (s *Site) codeBlock(lang, title, code string) string {
 		// A macro's template file: Heron with inserts where names and
 		// values stand.
 		body = s.highlightFile("snippet.macro.heron", code)
+	case "fragment.heron":
+		body = s.highlightFile("snippet.fragment.heron", code)
 	default:
-		body = esc(code)
+		// Any other language Chroma knows, coloured by the same classes.
+		if h, ok := highlightLang(lang, code); ok {
+			body = h
+		} else {
+			body = esc(code)
+		}
 	}
 	return s.codeFrame(lang, title, body, code)
 }
