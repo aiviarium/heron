@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/aiviarium/sparrow/go/schema"
+	schema "github.com/aiviarium/heron/internal/core/rpc/sparrowschema"
 
 	"github.com/aiviarium/heron/internal/core/resolve"
 	"github.com/aiviarium/heron/internal/core/rpc"
@@ -1493,7 +1493,7 @@ func sparrowValue(r rpc.SparrowRef, v any) any {
 		}
 		t := r.Type
 		m, ok := v.(*omap)
-		if !ok || t.Builtin {
+		if !ok {
 			return v
 		}
 		if t.Kind == schema.KindUnion && len(m.keys) == 1 {

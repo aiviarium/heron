@@ -1,66 +1,113 @@
-// std/sparrow: binds services to the services of a Sparrow facet, their
-// calls and notifications to its methods, and the types they reach to the
-// facet's type definitions, from the APIs and Data tabs. Sparrow is a CBOR
-// protocol whose payloads are read by numbers alone, so a facet is mostly
-// about numbers that stay put: a field's tag, a type's and a method's id, a
-// sigil's id.
+// std/sparrow: Sparrow protocol v2 facets and interfaces, from the APIs and
+// Data tabs. A facet binds contract services to the services of a Sparrow
+// facet, their calls and notifications to its methods, and the types they
+// reach to the facet's type definitions. It holds what an author decides:
+// names, the version, which calls are methods, their flags, inputs and
+// annotations. It holds no ids: they're assigned in the order written, so a
+// removed method, field or type keeps its slot with `removed(…)`. An
+// interface is the same with every id written, since conformance compares
+// ids and shapes byte for byte.
 import("std/schema@1", "std/types@2", "std/apis@2")
 
 sparrow: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
-  /// Sparrow's core status codes an error can be answered with, as its
-  /// spec names them: gRPC's codes, but ok. The protocol's own codes, from
-  /// protocol_error up, are the transport's to send, never an op's.
-  Code: enum {
-    cancelled: Self
-    unknown: Self
-    invalid_argument: Self
-    deadline_exceeded: Self
-    not_found: Self
-    already_exists: Self
-    permission_denied: Self
-    resource_exhausted: Self
-    failed_precondition: Self
-    aborted: Self
-    out_of_range: Self
-    unimplemented: Self
-    internal: Self
-    unavailable: Self
-    data_loss: Self
-    unauthenticated: Self
-  }
+  /// Sparrow's status codes (core 8), numbered as its spec numbers them:
+  /// gRPC's codes from 0 to 16, then the protocol's own. An error is
+  /// answered with one from `cancelled` to `unauthenticated`; `ok` and the
+  /// protocol's codes, from `protocol_error` up, are the transport's to
+  /// send. heron's tests check this copy against the ported spec's table.
+  Code: types.enum(
+    ok = 0,
+    cancelled = 1,
+    unknown = 2,
+    invalid_argument = 3,
+    deadline_exceeded = 4,
+    not_found = 5,
+    already_exists = 6,
+    permission_denied = 7,
+    resource_exhausted = 8,
+    failed_precondition = 9,
+    aborted = 10,
+    out_of_range = 11,
+    unimplemented = 12,
+    internal = 13,
+    unavailable = 14,
+    data_loss = 15,
+    unauthenticated = 16,
+    protocol_error = 17,
+    schema_mismatch = 18,
+    unsupported_version = 19,
+    not_ready = 20,
+    going_away = 21,
+    message_too_large = 22,
+  )
+
+  /// How a facet's names are written: as the contract writes them, or in
+  /// camel case, `set_secret` as `setSecret`. Names are part of the facet
+  /// hash.
+  Case: types.enum("snake", "camel")
+
+  /// An interned symbol, Sparrow's built-in `symbol`: a kind-2 sigil of the
+  /// facet, which `symbol(…)` statements name.
+  Symbol: type
 
   /// A Sparrow facet: its name, its version, `1.0.0` where it's left out,
-  /// and its id, the lowest free one from 16 where it's left out. Its
-  /// `service(…)` blocks bind contract services to the facet's services,
-  /// and its statements number what the order would otherwise number.
+  /// the case its names are written in, and the interface it implements,
+  /// whose definitions it takes with their fixed ids. The node or hub
+  /// assigns the facet id; the facet's types, services, methods and sigils
+  /// take ids in the order written.
   @icon("radio")
-  facet(name: String, version?: String, id?: Int): kind(layer = Layer.CONTRACT) {
+  facet(name: String, version?: String, case?: Case, implements?: Ref(interface)): kind(layer = Layer.CONTRACT) {
     accept(kind = service)
     accept(kind = apis.server)
+    accept(kind = gateway)
     accept(kind = code)
     accept(kind = sigil)
-    accept(kind = tag)
-    accept(kind = type_id)
-    accept(kind = reserved)
+    accept(kind = symbol)
     accept(kind = sparse)
-    accept(kind = retired)
+    accept(kind = removed)
+    accept(kind = annotation)
+    accept(kind = method_annotation)
+    accept(binding = types.type, kind = struct)
+    accept(binding = types.error, kind = struct)
+    accept(binding = types.union, kind = union)
+    accept(binding = types.enum, kind = enum)
+    accept(binding = Any, kind = alias)
+  }
+
+  /// A Sparrow interface: a contract several facets implement, checked by
+  /// comparing wire shapes, with a hash a facet names in `implements`. It
+  /// writes every id its interface hash depends on: each service's and
+  /// method's, and each type's as `Config = struct(64)`.
+  @icon("radio")
+  interface(name: String, version?: String, case?: Case): kind(layer = Layer.CONTRACT) {
+    accept(kind = service)
+    accept(kind = code)
+    accept(kind = sigil)
+    accept(kind = symbol)
+    accept(kind = sparse)
+    accept(binding = types.type, kind = struct)
+    accept(binding = types.error, kind = struct)
+    accept(binding = types.union, kind = union)
+    accept(binding = types.enum, kind = enum)
+    accept(binding = Any, kind = alias)
   }
 
   /// One of a facet's services, binding a contract service: its name, the
-  /// service's in upper camel case where it's left out, and its id, the
-  /// lowest free one from 0 where it's left out. Each entry is named after
-  /// a call, as `get_parcel = method<idempotent>(0)`, or a notification, as
-  /// `log_scan = notification()`.
+  /// service's in upper camel case where it's left out, and, in an
+  /// interface only, its id. Each entry is named after a call, as
+  /// `get_note = method<idempotent>()`, or a notification, as `log_view =
+  /// notification()`; its methods take ids in the order written.
   service(service: Ref(types.service), name?: String, id?: Int): kind(layer = Layer.CONTRACT, entries_from = service) {
     accept(binding = types.call, kind = method)
     accept(binding = types.notification, kind = notification)
+    accept(kind = removed)
+    accept(kind = annotation)
   }
 
-  /// A method: its id, the lowest free one from 0 where it's left out, and
-  /// its name, the call's in lower camel case where it's left out. Its
-  /// named arguments that name the call's parameters tag them in its input
-  /// struct, as `id = tag(0)`.
-  method(id?: Int, name?: String): kind
+  /// A method, and in an interface only its id.
+  method(id?: Int): kind {
+    accept(kind = annotation)
+  }
 
   /// The hint that a method is safe to retry: flag 0x1.
   idempotent: flag(on = [method])
@@ -69,37 +116,79 @@ sparrow: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
   /// 0x4.
   shared: flag(on = [method])
 
+  /// A `Bytes` result or parameter sent as a byte stream, `[4]`, rather
+  /// than as one value.
+  byte_stream: flag(on = [method])
+
+  /// The single parameter's type is the method's whole input, rather than
+  /// an input struct of the parameters.
+  unwrap: flag(on = [method])
+
   /// A notification: a method flagged 0x2, sent with call id 0 and never
-  /// answered.
-  notification(id?: Int, name?: String): kind
+  /// answered; in an interface only, its id.
+  notification(id?: Int): kind {
+    accept(kind = annotation)
+  }
 
-  /// The core status code an error is answered with, where the one derived
-  /// from its status doesn't fit.
-  code(error: Ref(types.error), code: Code): kind
+  /// Something removed that keeps its slot, so nothing after it moves: in
+  /// a service block a method, by its name; in a struct block a field, as
+  /// `removed(pinned?: Bool, after = updated_at)`, with its last type; at
+  /// the facet's top level a type or sigil a released version has. Its id
+  /// is listed in the facet's `retired`.
+  removed(name?: Name, after?: Name): kind
 
-  /// The sigil of an enum value, or of an error answered with a sigil of
-  /// its own rather than a core code: its id in the facet, 64 and up, or
-  /// the lowest free one where it's left out.
-  sigil(target: Ref(Any), id?: Int): kind
+  /// A type definition that needs more than the contract says: a struct,
+  /// and in an interface only its id.
+  struct(id?: Int): kind {
+    accept(kind = removed)
+    accept(kind = annotation)
+  }
 
-  /// A member's or union variant's tag: its slot in the struct's array, or
-  /// its variant tag. Tags start at 0.
-  tag<overload>(member: Ref(Any), n: Int): kind
+  /// A union's definition, and in an interface only its id.
+  union(id?: Int): kind {
+    accept(kind = removed)
+    accept(kind = annotation)
+  }
 
-  /// In a method's arguments, a parameter's tag in its input struct, as
-  /// `id = tag(0)`.
-  tag<overload>(n: Int): kind
+  /// An enum's definition, and in an interface only its id and its values'
+  /// sigils, one for each value in order.
+  enum(id?: Int, sigils?: List(Int)): kind {
+    accept(kind = annotation)
+  }
 
-  /// A record's, enum's or union's TypeId in the facet, 64 and up.
-  type_id(type: Ref(Any), id: Int): kind
+  /// An alias definition, as `Problems = List(Problem)` is one, and in an
+  /// interface only its id.
+  alias(id?: Int): kind {
+    accept(kind = annotation)
+  }
 
-  /// Tags of a type's fields that were removed and are never reused.
-  reserved(type: Ref(Any), tags<variadic>: Int): kind
-
-  /// A record encoded as a map from tag to value, absent fields left out,
+  /// A struct encoded as a map from tag to value, absent fields left out,
   /// for types with many optional fields that are usually empty.
   sparse(type: Ref(Any)): kind
 
-  /// Ids that the facet once defined and never defines again, by space.
-  retired(types?: List(Int), services?: List(Int), methods?: List(Int), sigils?: List(Int)): kind
+  /// The core status code an error is answered with, where the one derived
+  /// from its status doesn't fit; `details` sends one member's value as the
+  /// error's details rather than the error's struct.
+  code(error: Ref(types.error), code: Code, details?: Name): kind
+
+  /// An error answered with a sigil of its own, kind 1, listed in the
+  /// `errors` of the methods that throw it; in an interface only, its id.
+  sigil(error: Ref(types.error), id?: Int): kind
+
+  /// An interned symbol of the facet, a kind-2 sigil, by name; in an
+  /// interface only, its id.
+  symbol(name: String, id?: Int): kind
+
+  /// A key of the annotations of the facet, or of the entry whose body
+  /// holds it.
+  annotation(key: String, value: Any): kind
+
+  /// A key of the annotations of every method of the facet.
+  method_annotation(key: String, value: Any): kind
+
+  /// The facet's HTTP gateway, as `gateway("/sparrow/call")`: a `POST` to
+  /// the path, the facet's name and the method's, with the input as JSON,
+  /// newline-delimited JSON for streams, and an HTTP status derived from
+  /// the code.
+  gateway(path: String): kind
 }

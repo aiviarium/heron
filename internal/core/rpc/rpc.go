@@ -52,9 +52,15 @@ type Model struct {
 	Packages map[string]*Package
 	// JSONAPIs are the JSON-RPC bindings, in tree order.
 	JSONAPIs []*JSONAPI
-	// Facets are the Sparrow facets, by facet id.
+	// Facets are the Sparrow facets, in the order declared, which is the
+	// order of their ids; Interfaces the Sparrow interfaces.
 	Facets        []*SparrowFacet
+	Interfaces    []*SparrowFacet
 	sparrowFacets map[string]*SparrowFacet
+	sparrowIfaces map[string]*SparrowFacet
+	ifaceOf       map[*resolve.Node]*SparrowFacet
+	lock          *SparrowLock
+	fileOrder     map[resolve.FileID]int
 	sparrowOps    map[*resolve.Node]*SparrowMethod
 	methods       map[*resolve.Node]*Method
 	jsonOps       map[*resolve.Node]*JSONMethod
@@ -218,6 +224,11 @@ type Error struct {
 	// SparrowSigilAt is its sigil(…) statement.
 	SparrowSigil   *SparrowSigil
 	SparrowSigilAt resolve.Site
+	// SparrowDetails is what a Sparrow method sends as the error's
+	// details: its struct, or the member its code(…, details = …) names,
+	// SparrowDetailsMember; nil when it has no members.
+	SparrowDetails       *SparrowRef
+	SparrowDetailsMember string
 	Message        string // the error's title
 	Fields         []ErrorField
 	Detail         *Message // the error's own message, in the service's package
@@ -623,6 +634,9 @@ func Build(t *resolve.Tree, c *types.Checker) *Model {
 		methods:       map[*resolve.Node]*Method{},
 		jsonOps:       map[*resolve.Node]*JSONMethod{},
 		sparrowFacets: map[string]*SparrowFacet{},
+		sparrowIfaces: map[string]*SparrowFacet{},
+		ifaceOf:       map[*resolve.Node]*SparrowFacet{},
+		fileOrder:     map[resolve.FileID]int{},
 		sparrowOps:    map[*resolve.Node]*SparrowMethod{},
 		typeIn:        map[*resolve.Node]*Message{},
 		enumIn:        map[*resolve.Node]*Enum{},
@@ -671,9 +685,23 @@ func Build(t *resolve.Tree, c *types.Checker) *Model {
 			m.buildJSON(b)
 		}
 	}
+	for i, f := range t.Files {
+		m.fileOrder[f.ID] = i
+	}
+	m.lock = readSparrowLock(t)
+	for _, f := range m.Bindings.Facets {
+		if f.Kind == "sparrow.interface" && Own(f.Node) {
+			if x := m.buildSparrow(f, true); x != nil {
+				m.Interfaces = append(m.Interfaces, x)
+				m.ifaceOf[f.Node] = x
+			}
+		}
+	}
 	for _, f := range m.Bindings.Facets {
 		if f.Kind == "sparrow.facet" && Own(f.Node) {
-			m.buildSparrow(f)
+			if x := m.buildSparrow(f, false); x != nil {
+				m.Facets = append(m.Facets, x)
+			}
 		}
 	}
 	m.finishSparrow()
