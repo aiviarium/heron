@@ -386,15 +386,20 @@ let url = (f) => "file://" + path.join(dir, f)
       await p.reload()
       await p.waitForFunction(() => document.documentElement.dataset.islands === "ready")
       if (!(await p.evaluate((k) => document.querySelector(`.sidebar .nav-branch[data-key="${k}"]`).open, key))) fail.push(`nav tree: ${key} doesn't stay open on reload`)
-      // A branch's children read as nested: their text starts right of the
-      // label's. Clicking the chevron twice selects no text.
+      // A branch's children line up with its label's text where the label
+      // shows an icon, and read as nested, right of it, where it doesn't.
+      // Clicking the chevron twice selects no text.
       const nest = await p.evaluate((k) => {
         const d = document.querySelector(`.sidebar .nav-branch[data-key="${k}"]`)
         const left = (a) => (a.querySelector(".t") ?? a).getBoundingClientRect().left
+        const label = d.querySelector(":scope > summary > a")
         const child = d.querySelector(":scope > ul > li > a, :scope > ul > li > details > summary > a")
-        return child ? left(child) - left(d.querySelector(":scope > summary > a")) : null
+        // A child's own icon, where it shows one, stands where the text would.
+        const start = (a) => (a.querySelector(":scope > .icon") ?? a.querySelector(".t") ?? a).getBoundingClientRect().left
+        return child ? { by: (label.querySelector(":scope > .icon") ? start(child) : left(child)) - left(label), icon: !!label.querySelector(":scope > .icon") } : null
       }, key)
-      if (nest !== null && nest < 8) fail.push(`nav tree: the children of ${key} are indented ${nest}px from its label`)
+      if (nest !== null && nest.icon && Math.abs(nest.by) > 1) fail.push(`nav tree: the children of ${key} start ${nest.by}px from its label's text`)
+      if (nest !== null && !nest.icon && nest.by < 8) fail.push(`nav tree: the children of ${key} are indented ${nest.by}px from its label`)
       const box2 = await p.locator(`.sidebar .nav-branch[data-key="${key}"] > summary`).boundingBox()
       await p.mouse.dblclick(box2.x + box2.width - 8, box2.y + box2.height / 2)
       const sel = await p.evaluate(() => String(getSelection()))
