@@ -809,6 +809,7 @@ func (c *Checker) typeOperand(e ast.Expr, sc *resolve.Scope, file *resolve.File)
 		return c.namesType(x, sc, file)
 	case ast.CallExpr:
 		return c.typeOperand(x.Callee(), sc, file)
+	default:
+		return false
 	}
-	return false
 }
