@@ -9,17 +9,22 @@ import (
 )
 
 // bundleTheme bundles a theme's stylesheets or scripts, in order, into one
-// file named out, with what they import and the files they reference,
+// file named out, with what they import (a relative entry is relative to
+// dir) and the files they reference,
 // which are returned beside it under their hashed names.
 func bundleTheme(spec, dir, out string, entries []string, css bool) ([]byte, []Asset, error) {
 	var stdin strings.Builder
 	loader := api.LoaderJS
 	for _, e := range entries {
+		e = filepath.ToSlash(e)
+		if !filepath.IsAbs(e) {
+			e = "./" + e
+		}
 		if css {
-			fmt.Fprintf(&stdin, "@import %q;\n", "./"+filepath.ToSlash(e))
+			fmt.Fprintf(&stdin, "@import %q;\n", e)
 			loader = api.LoaderCSS
 		} else {
-			fmt.Fprintf(&stdin, "import %q;\n", "./"+filepath.ToSlash(e))
+			fmt.Fprintf(&stdin, "import %q;\n", e)
 		}
 	}
 	files := map[string]api.Loader{}

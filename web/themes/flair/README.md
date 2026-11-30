@@ -10,4 +10,12 @@ site {
 }
 ```
 
-Flair sets surfaces, radii and sizes and leaves the accent to the site. A site that wants its own accent or logos copies `flair.css` into its own theme package and lists it under `css`.
+Flair sets surfaces, radii and sizes and leaves the accent to the site. A site that wants its own accent or logos keeps a theme of its own that extends Flair and sets only those:
+
+```json
+{
+  "extends": "npm:@heron/theme-flair@1",
+  "tokens": "./tokens.json",
+  "logo": "./logo.svg"
+}
+```

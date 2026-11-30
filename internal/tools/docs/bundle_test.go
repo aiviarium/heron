@@ -72,3 +72,51 @@ func TestThemeScriptLinked(t *testing.T) {
 		t.Fatal("no script")
 	}
 }
+
+func TestThemeExtends(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"base/heron-theme.json": `{"tokens": "tokens.json", "css": ["base.css"], "logo": "logo.svg", "icon": "icon.svg", "fonts": [{"family": "F", "src": "f.woff2"}]}`,
+		"base/tokens.json":      `{"color": {"accent": {"dark": "#111111", "light": "#222222", "role": "mark"}}, "radius": {"card": "9px"}}`,
+		"base/base.css":         `.base { background: url("./bg.png"); }`,
+		"base/bg.png":           "png",
+		"base/logo.svg":         "<svg/>",
+		"base/icon.svg":         "<svg/>",
+		"base/f.woff2":          "font",
+		"site/heron-theme.json": `{"extends": "../base", "tokens": "tokens.json", "css": ["site.css"], "logo": "logo.svg"}`,
+		"site/tokens.json":      `{"color": {"accent": {"dark": "#333333", "light": "#444444", "role": "mark"}}}`,
+		"site/site.css":         `.site { color: red; }`,
+		"site/logo.svg":         "<svg/>",
+	})
+	th, err := LoadTheme("./site", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(th.CSS)
+	for _, want := range []string{".base", ".site", "#111111", "#333333", "9px", `url("base/f.woff2")`} {
+		if !strings.Contains(css, want) {
+			t.Errorf("css lacks %s:\n%s", want, css)
+		}
+	}
+	if strings.Index(css, "#111111") > strings.Index(css, "#333333") || strings.Index(css, ".base") > strings.Index(css, ".site") {
+		t.Errorf("the base doesn't come first:\n%s", css)
+	}
+	if th.Logo != "theme/logo.svg" || th.Icon != "theme/base/icon.svg" {
+		t.Errorf("logo %q, icon %q", th.Logo, th.Icon)
+	}
+	paths := map[string]bool{}
+	for _, f := range th.Files {
+		paths[f.Path] = true
+	}
+	for _, p := range []string{"theme/logo.svg", "theme/base/icon.svg", "theme/base/f.woff2"} {
+		if !paths[p] {
+			t.Errorf("no %s in %v", p, paths)
+		}
+	}
+	loop := writeFiles(t, map[string]string{
+		"a/heron-theme.json": `{"extends": "../b"}`,
+		"b/heron-theme.json": `{"extends": "../a"}`,
+	})
+	if _, err := LoadTheme("./a", loop); err == nil || !strings.Contains(err.Error(), "extends itself") {
+		t.Errorf("a loop: %v", err)
+	}
+}
