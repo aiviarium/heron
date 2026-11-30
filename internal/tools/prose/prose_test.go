@@ -77,7 +77,7 @@ func lintDir(t *testing.T, dir string, cache *lint.ProseCache) ([]finding, diag.
 	return out, ds
 }
 
-const valeIndex = `import = ["std/doc@1"]
+const valeIndex = `import("std/doc@1")
 
 /// We utilize this guide.
 guide: section {
@@ -133,7 +133,7 @@ func TestValeAlertsMapToWords(t *testing.T) {
 // level and the skipped scopes.
 func TestValeConfiguration(t *testing.T) {
 	needVale(t)
-	src := strings.Replace(valeIndex, `import = ["std/doc@1"]`, `import = ["std/doc@1", "std/lint@1"]
+	src := strings.Replace(valeIndex, `import("std/doc@1")`, `import("std/doc@1", "std/lint@1")
 
 lint {
   vale {
@@ -219,9 +219,9 @@ func TestVocabularyActionsAndCaching(t *testing.T) {
 // definition doesn't ask to link the term, and a rule's `<must>` is a must.
 func TestSpecLintsInProseFile(t *testing.T) {
 	dir := t.TempDir()
-	write(t, filepath.Join(dir, "index.heron"), `import = ["std/doc@1", "std/lint@1"]
+	write(t, filepath.Join(dir, "index.heron"), `import("std/doc@1", "std/lint@1")
 
-include = ["./refunds.heron.md"]
+include("./refunds.heron.md")
 `)
 	write(t, filepath.Join(dir, "refunds.heron.md"), `# Refunds {#refunds}
 
@@ -247,7 +247,7 @@ The day the payment is captured, which is the capture date.
 	}
 }
 
-const specIndex = `import = ["std/doc@1", "std/lint@1"]
+const specIndex = `import("std/doc@1", "std/lint@1")
 
 refunds_work: goal {{ Customers get their money back. }}
 
@@ -341,7 +341,7 @@ func TestBuiltinStyles(t *testing.T) {
 	needVale(t)
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, ".vale.ini"), "StylesPath = styles\nMinAlertLevel = suggestion\n\n[*]\nBasedOnStyles = Heron, AITells\nAITells.SemicolonUsage = NO\n")
-	write(t, filepath.Join(dir, "index.heron"), "import = [\"std/doc@1\"]\n\ninclude = [\"./page.heron.md\"]\n")
+	write(t, filepath.Join(dir, "index.heron"), "import(\"std/doc@1\")\n\ninclude(\"./page.heron.md\")\n")
 	write(t, filepath.Join(dir, "page.heron.md"), "# Page {#page}\n\n<section id=\"part\">\nWe leverage the parser; it reads files.\n\n| Name | Value |\n| ---- | ----- |\n| a    | b     |\n</section>\n")
 	fs, _ := lintDir(t, dir, lint.NewProseCache())
 	codes := map[string]bool{}

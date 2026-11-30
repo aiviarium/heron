@@ -220,9 +220,9 @@ func TestElementLensMarks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("index.heron", `import = ["std/doc@1", "std/site@1"]
+	write("index.heron", `import("std/doc@1", "std/site@1")
 
-include = ["./guide.heron.md"]
+include("./guide.heron.md")
 
 site {
   lenses = [user, contributor, explore]
@@ -346,7 +346,7 @@ func TestNavPagesOnly(t *testing.T) {
 
 // outlineTree has sections with terms, rules and examples: what a lens
 // shows as headings, and a rule's example that goes with its rule.
-const outlineTree = `import = ["std/doc@1", "std/site@1"]
+const outlineTree = `import("std/doc@1", "std/site@1")
 
 reader: actor {{ Someone who reads. }}
 
@@ -521,7 +521,7 @@ func TestDiagnosticsCompact(t *testing.T) {
 // title, and a tree's own user lens replaces std/site's.
 func TestOwnLenses(t *testing.T) {
 	dir := t.TempDir()
-	src := `import = ["std/doc@1", "std/site@1"]
+	src := `import("std/doc@1", "std/site@1")
 
 cli: section {
   sync: command("kite sync") {{ Syncs a folder. }}

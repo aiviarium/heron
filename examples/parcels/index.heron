@@ -4,7 +4,7 @@
 // binding. The docs, `heron generate proto`, `heron generate openrpc` and
 // `heron generate sparrow` read it as the RPC example; the tests and the
 // docs' screenshots use it.
-import = [
+import(
   "std/doc@1",
   "std/types@1",
   "std/apis@1",
@@ -12,9 +12,9 @@ import = [
   "std/proto@1",
   "std/jsonrpc@1",
   "std/sparrow@1",
-]
+)
 
-include = ["./model.heron"]
+include("./model.heron")
 
 /// Tracks parcels from the label to the doorstep.
 @display("Parcels")

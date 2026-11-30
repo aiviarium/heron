@@ -1,6 +1,6 @@
 // std/apis: the interface transports implement, from the APIs tab. A
 // transport is declared in a package and implemented in heron.
-import = ["std/schema@1", "std/types@1"]
+import("std/schema@1", "std/types@1")
 
 apis: package(version = "1.0", requires = ["std/types@1"]) {
   /// A protocol that carries an api's ops.

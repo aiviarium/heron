@@ -2,7 +2,7 @@
 Directives and a declaration with docs and annotations
 ==================
 
-import = ["std/doc@1"]
+import("std/doc@1")
 
 /// The guide.
 @lint(allow = ["unused-let"])
@@ -13,10 +13,10 @@ guide: section {
 ---
 
 (source_file
-  (set
+  (invoke
     (path
       (identifier))
-    (array
+    (arguments
       (string)))
   (doc
     (doc_line

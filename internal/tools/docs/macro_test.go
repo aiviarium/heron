@@ -11,7 +11,7 @@ import (
 // invoked.
 func TestMacrosRenderWhereInvoked(t *testing.T) {
 	dir := writeTree(t, map[string]string{
-		"index.heron": `import = ["std/doc@1"]
+		"index.heron": `import("std/doc@1")
 
 /// From a template.
 inline_notes(text: String): macro = (heron)"""

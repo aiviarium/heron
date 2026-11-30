@@ -2,7 +2,7 @@
 // lints, from the Development tools tab. Importing the package turns the
 // prose lints on; Go implements them as a prose provider named Spec, so a
 // finding is coded Spec.<Rule> and `@lint(allow = ["Spec"])` silences them.
-import = ["std/schema@1", "std/types@1"]
+import("std/schema@1", "std/types@1")
 
 lint: package(version = "1.0", requires = ["std/types@1"]) {
   /// How Vale lints the prose view of the tree.

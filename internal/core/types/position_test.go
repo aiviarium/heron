@@ -16,11 +16,11 @@ import (
 var positionPkgs = map[string]string{
 	// widget is a kind, a flag and an annotation; zone is a category and a
 	// flag; shape and Shaped are types and flags.
-	"k.heron": "import = [\"std/schema@1\"]\n\nwidget: kind {\n  accept(prose)\n}\n",
-	"f.heron": "import = [\"std/schema@1\"]\n\nwidget: flag\nzone: flag\nshape: flag\nShaped: flag\n",
-	"a.heron": "import = [\"std/schema@1\"]\n\nwidget: annotation\n",
-	"c.heron": "import = [\"std/schema@1\"]\n\nzone: category\n",
-	"t.heron": "import = [\"std/types@1\"]\n\nshape: type {\n  a: Int\n}\n\nShaped: interface {\n  a: Int\n}\n",
+	"k.heron": "import(\"std/schema@1\")\n\nwidget: kind {\n  accept(prose)\n}\n",
+	"f.heron": "import(\"std/schema@1\")\n\nwidget: flag\nzone: flag\nshape: flag\nShaped: flag\n",
+	"a.heron": "import(\"std/schema@1\")\n\nwidget: annotation\n",
+	"c.heron": "import(\"std/schema@1\")\n\nzone: category\n",
+	"t.heron": "import(\"std/types@1\")\n\nshape: type {\n  a: Int\n}\n\nShaped: interface {\n  a: Int\n}\n",
 }
 
 const positionUses = `
@@ -68,7 +68,7 @@ func TestNamesResolveByPosition(t *testing.T) {
 		for name, src := range positionPkgs {
 			os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644)
 		}
-		imports := `import = ["std/schema@1", "std/types@1", "` + strings.Join(order, `", "`) + `"]` + "\n"
+		imports := `import("std/schema@1", "std/types@1", "` + strings.Join(order, `", "`) + `")` + "\n"
 		p := filepath.Join(dir, "index.heron")
 		os.WriteFile(p, []byte(imports+positionUses), 0o644)
 		id, _ := resolve.Canonical(p)
@@ -187,8 +187,8 @@ intro: section {
 }
 `
 	for _, imports := range []string{
-		`import = ["std/schema@1", "std/types@1", "std/doc@1"]`,
-		`import = ["std/schema@1", "std/types@1", "std/doc@1"]`,
+		`import("std/schema@1", "std/types@1", "std/doc@1")`,
+		`import("std/schema@1", "std/types@1", "std/doc@1")`,
 	} {
 		if got := check(t, imports+"\n"+uses); len(got) > 0 {
 			t.Errorf("%s: %v", imports, got)

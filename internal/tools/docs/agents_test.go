@@ -235,7 +235,7 @@ func TestAgentUsecaseLines(t *testing.T) {
 	}
 }
 
-const agentTree = `import = ["std/schema@1", "std/doc@1", "std/types@1", "std/http@1", "std/site@1"]
+const agentTree = `import("std/schema@1", "std/doc@1", "std/types@1", "std/http@1", "std/site@1")
 
 shop: package(version = "1.0") {
   | A shop that sells things.

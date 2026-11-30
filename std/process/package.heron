@@ -1,6 +1,6 @@
 // std/process: processes as a driver, from the Scripting tab. Arguments are
 // a list, so nothing is parsed or quoted by a shell.
-import = ["std/schema@1", "std/types@1"]
+import("std/schema@1", "std/types@1")
 
 process: package(version = "1.0", requires = ["std/types@1"]) {
   @insert(Insert.QUOTE)

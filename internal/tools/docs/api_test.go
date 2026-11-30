@@ -10,7 +10,7 @@ import (
 // opSrc is an api with every part an op page shows: parameters in each
 // location, a cross-cutting annotation, errors from the op, its api and
 // the errors that extend one, and streams.
-const opSrc = `import = ["std/schema@1", "std/types@1", "std/http@1", "std/ws@1"]
+const opSrc = `import("std/schema@1", "std/types@1", "std/http@1", "std/ws@1")
 
 limits: package(version = "1.0") {
   rate_limit(per_minute: Int): annotation(on = [types.api, types.op])

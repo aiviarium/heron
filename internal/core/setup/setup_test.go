@@ -37,7 +37,7 @@ func (p *procs) Run(_ context.Context, c eval.Command) (eval.Exit, error) {
 	return eval.Exit{}, nil
 }
 
-const src = `import = ["std/impl@1"]
+const src = `import("std/impl@1")
 
 repo: project(".") {
   toolchain = { node = "22", pnpm = "9" }
@@ -157,7 +157,7 @@ func TestLockRoundTrip(t *testing.T) {
 // managed ignore block, and a second call writes nothing.
 func TestGenerateRunsEveryTarget(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte("import = [\"std/impl@1\"]\n\nrepo: project(\".\") {\n  gen: task(List(String)) do {\n    return generate()\n  }\n}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte("import(\"std/impl@1\")\n\nrepo: project(\".\") {\n  gen: task(List(String)) do {\n    return generate()\n  }\n}\n"), 0o644)
 	id, _ := resolve.Canonical(filepath.Join(dir, "index.heron"))
 	res := check.NewSession().Check(id)
 	if res.Diags.HasErrors() {

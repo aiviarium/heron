@@ -181,7 +181,7 @@ func TestMessages(t *testing.T) {
 	}
 }
 
-const head = "import = [\"std/types@1\", \"std/proto@1\"]\n"
+const head = "import(\"std/types@1\", \"std/proto@1\")\n"
 
 // More of the projection: generic instances, the well-known types, the
 // integer encodings, a message name a type already has, and the service
@@ -276,7 +276,7 @@ func TestProtoDiagnostics(t *testing.T) {
 	}
 }
 
-const jhead = "import = [\"std/types@1\", \"std/jsonrpc@1\"]\n"
+const jhead = "import(\"std/types@1\", \"std/jsonrpc@1\")\n"
 
 // JSON-RPC methods: names, params by name, by position and whole,
 // notifications, null results, framing and encoding.
@@ -350,7 +350,7 @@ func TestJSONRPCDiagnostics(t *testing.T) {
 
 // What the linter reports: JSON-RPC codes in the reserved range.
 func TestCodeLints(t *testing.T) {
-	m, res := build(t, map[string]string{"index.heron": "import = [\"std/types@1\", \"std/proto@1\", \"std/jsonrpc@1\"]\n" + `
+	m, res := build(t, map[string]string{"index.heron": "import(\"std/types@1\", \"std/proto@1\", \"std/jsonrpc@1\")\n" + `
 @proto("a.v1")
 x: api {
   @jsonrpc
@@ -388,11 +388,11 @@ Server: error(500) {}
 // as @reserved and @status of std/proto and std/sparrow are; the
 // qualified form names one.
 func TestAmbiguousCode(t *testing.T) {
-	_, res := build(t, map[string]string{"index.heron": "import = [\"std/types@1\", \"std/proto@1\", \"std/sparrow@1\"]\n@reserved(2)\n@status(not_found)\nE: error(500) {}\n"})
+	_, res := build(t, map[string]string{"index.heron": "import(\"std/types@1\", \"std/proto@1\", \"std/sparrow@1\")\n@reserved(2)\n@status(not_found)\nE: error(500) {}\n"})
 	if got := diags(res); !strings.Contains(got, "@reserved is declared by more than one imported package: write @proto.reserved or @sparrow.reserved") || !strings.Contains(got, "@status is declared by more than one imported package: write @proto.status or @sparrow.status") {
 		t.Errorf("got %q", got)
 	}
-	_, res = build(t, map[string]string{"index.heron": "import = [\"std/types@1\", \"std/proto@1\", \"std/sparrow@1\"]\n@proto.status(INVALID_ARGUMENT)\nE: error(404) {}\n"})
+	_, res = build(t, map[string]string{"index.heron": "import(\"std/types@1\", \"std/proto@1\", \"std/sparrow@1\")\n@proto.status(INVALID_ARGUMENT)\nE: error(404) {}\n"})
 	if res.Diags.HasErrors() {
 		t.Errorf("@proto.status: %s", diags(res))
 	}
@@ -440,7 +440,7 @@ func TestDerivedCodes(t *testing.T) {
 	if rpc.GRPCCode("") != "" {
 		t.Error("no status derives no code")
 	}
-	m, res := build(t, map[string]string{"index.heron": "import = [\"std/types@1\", \"std/proto@1\", \"std/jsonrpc@1\"]\n@proto(\"a.v1\")\nx: api {\n  @jsonrpc\n  @throws(Gone, Odd)\n  a(): op(String)\n}\nGone: error(404) {}\n@proto.status(INVALID_ARGUMENT)\n@jsonrpc.code(-32602)\nOdd: error(422) {}\n"})
+	m, res := build(t, map[string]string{"index.heron": "import(\"std/types@1\", \"std/proto@1\", \"std/jsonrpc@1\")\n@proto(\"a.v1\")\nx: api {\n  @jsonrpc\n  @throws(Gone, Odd)\n  a(): op(String)\n}\nGone: error(404) {}\n@proto.status(INVALID_ARGUMENT)\n@jsonrpc.code(-32602)\nOdd: error(422) {}\n"})
 	if res.Diags.HasErrors() {
 		t.Fatal(diags(res))
 	}
@@ -510,7 +510,7 @@ func TestProtoFiles(t *testing.T) {
 // An example's stream is a list of the stream's messages, in order, and
 // every op has a streaming kind, whatever binds it.
 func TestStreamExamples(t *testing.T) {
-	src := "import = [\"std/types@1\"]\nP: type { x: Int }\nsvc: api {\n  nav(ps: Stream(P)): op(Stream(P)) {\n    ok: example {\n      ps = [P(x = 1), P(x = 2)]\n      returns = [P(x = 3)]\n    }\n    bad: example {\n      ps = P(x = 1)\n    }\n    worse: example {\n      ps = [\"x\"]\n    }\n  }\n  one(p: P): op(P)\n}\n"
+	src := "import(\"std/types@1\")\nP: type { x: Int }\nsvc: api {\n  nav(ps: Stream(P)): op(Stream(P)) {\n    ok: example {\n      ps = [P(x = 1), P(x = 2)]\n      returns = [P(x = 3)]\n    }\n    bad: example {\n      ps = P(x = 1)\n    }\n    worse: example {\n      ps = [\"x\"]\n    }\n  }\n  one(p: P): op(P)\n}\n"
 	_, res := build(t, map[string]string{"index.heron": src})
 	got := diags(res)
 	if strings.Count(got, "expected a list of the stream's messages") != 1 || !strings.Contains(got, "expected P, got a string") {
@@ -534,7 +534,7 @@ func TestStreamExamples(t *testing.T) {
 // ordinary message of its members, the inherited ones flattened in after
 // its own, with its id, status and title, and the overrides it inherits.
 func TestErrorExtensionsFlattened(t *testing.T) {
-	m, res := build(t, map[string]string{"index.heron": "import = [\"std/types@1\", \"std/proto@1\", \"std/jsonrpc@1\", \"std/sparrow@1\"]\n" + `
+	m, res := build(t, map[string]string{"index.heron": "import(\"std/types@1\", \"std/proto@1\", \"std/jsonrpc@1\", \"std/sparrow@1\")\n" + `
 @proto("a.v1")
 @sparrow("a", id = 1)
 x: api {

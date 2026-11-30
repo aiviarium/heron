@@ -36,7 +36,7 @@ func TestStalePagesRemoved(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const head = "import = [\"std/doc@1\"]\n\n"
+	const head = "import(\"std/doc@1\")\n\n"
 	run(head + "a: section {\n  | A.\n}\n\nb: section {\n  | B.\n}\n")
 	out := filepath.Join(dir, OutDir)
 	if _, err := os.Stat(filepath.Join(out, "b.html")); err != nil {

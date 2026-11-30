@@ -92,7 +92,7 @@ README](../editors/vscode/README.md) lists its settings.
 The root `index.heron` imports the spec by its Git address,
 
 ```heron
-import = ["std/impl@1", "git+https://github.com/aiviarium/specs//heron/spec@v0"]
+import("std/impl@1", "git+https://github.com/aiviarium/specs//heron/spec@v0")
 ```
 
 and `heron.lock` pins it at a commit. The pin moves at releases, to a tag; between them

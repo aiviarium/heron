@@ -9,8 +9,8 @@ import (
 	"github.com/aiviarium/heron/internal/tools/lsp/lsptest"
 )
 
-const indexSrc = `import = ["std/doc@1", "std/types@1"]
-include = ["./model.heron"]
+const indexSrc = `import("std/doc@1", "std/types@1")
+include("./model.heron")
 
 let greeting = "hi"
 
@@ -272,9 +272,9 @@ func TestCompletion(t *testing.T) {
 		t.Errorf("after a dot: %v", l.labels())
 	}
 	// Standard packages in an import string.
-	src = strings.Replace(indexSrc, `"std/types@1"]`, `"std/types@1", "s"]`, 1)
+	src = strings.Replace(indexSrc, `"std/types@1")`, `"std/types@1", "s")`, 1)
 	f.c.Replace(f.indexURI, src)
-	if l := complete(t, f.c, f.indexURI, lsptest.At(src, `"s"]`, 0, 2), ""); !l.has("std/spec@1") {
+	if l := complete(t, f.c, f.indexURI, lsptest.At(src, `"s")`, 0, 2), ""); !l.has("std/spec@1") {
 		t.Errorf("in an import: %v", l.labels())
 	}
 	// Files beside the importing file in an include string.
@@ -282,6 +282,12 @@ func TestCompletion(t *testing.T) {
 	f.c.Replace(f.indexURI, src)
 	if l := complete(t, f.c, f.indexURI, lsptest.At(src, `"./"`, 0, 3), "/"); !l.has("./model.heron") {
 		t.Errorf("in an include: %v", l.labels())
+	}
+	// The directives where a member starts at a file's root.
+	src = indexSrc + "\nin\n"
+	f.c.Replace(f.indexURI, src)
+	if l := complete(t, f.c, f.indexURI, lsptest.At(src, "\nin\n", 0, 3), ""); !l.has("import") || !l.has("include") {
+		t.Errorf("at a member start: %v", l.labels())
 	}
 	// The fields a body's schema declares.
 	src = strings.Replace(modelSrc, "  id: String\n", "  id: String\n  \n", 1)
@@ -335,7 +341,7 @@ func TestFormattingTokensSymbolsFolding(t *testing.T) {
 // Definition and hover on a short link's path answer for the node it
 // resolves to, by suffix too.
 func TestShortLinkDefinitionAndHover(t *testing.T) {
-	const src = `import = ["std/doc@1"]
+	const src = `import("std/doc@1")
 
 checkout: section {
   /// The sum of an order's lines.
@@ -376,9 +382,9 @@ refunds: section {
 // its heading and its elements' words are never keywords, variables,
 // numbers or types; Markdown's marks are operators.
 func TestProseSemanticTokens(t *testing.T) {
-	const idx = `import = ["std/doc@1"]
+	const idx = `import("std/doc@1")
 
-include = ["./guide.heron.md"]
+include("./guide.heron.md")
 `
 	const md = `# Refunds for orders {#refunds}
 
@@ -411,7 +417,7 @@ Refunds are asked for if the order is paid, and then in 2 days.
 // Definition and hover on a kind element's name answer for its kind, and
 // on a `<ref to="…">` target for the node it resolves to.
 func TestElementDefinitionAndHover(t *testing.T) {
-	const src = `import = ["std/doc@1"]
+	const src = `import("std/doc@1")
 
 checkout: section {
   /// The sum of an order's lines.
@@ -456,7 +462,7 @@ refunds: section {
 // a hover shows the icon's picture.
 func TestIconCompletionAndHover(t *testing.T) {
 	f := newFixture(t)
-	src := strings.Replace(indexSrc, `import = ["std/doc@1", "std/types@1"]`, `import = ["std/doc@1", "std/types@1", "std/site@1"]`, 1)
+	src := strings.Replace(indexSrc, `import("std/doc@1", "std/types@1")`, `import("std/doc@1", "std/types@1", "std/site@1")`, 1)
 	src = strings.Replace(src, "guide: section {", "@icon(\"book-o\")\nguide: section {", 1)
 	f.c.Replace(f.indexURI, src)
 	l := complete(t, f.c, f.indexURI, lsptest.At(src, `"book-o"`, 0, 7), "")
@@ -482,7 +488,7 @@ func TestIconCompletionAndHover(t *testing.T) {
 // names each reference with what it means, and the feature it stands in.
 func TestReferenceCompletionAndHover(t *testing.T) {
 	dir := t.TempDir()
-	src := `import = ["std/doc@1", "std/types@1"]
+	src := `import("std/doc@1", "std/types@1")
 
 fast: goal {{ Refunds are quick. }}
 
@@ -570,7 +576,7 @@ customer: actor {{ Someone who paid. }}
 // std/spec's motivation on a rule, never the kinds in it.
 func TestHoverReferenceCategories(t *testing.T) {
 	dir := t.TempDir()
-	src := `import = ["std/doc@1", "std/types@1", "std/schema@1"]
+	src := `import("std/doc@1", "std/types@1", "std/schema@1")
 
 /// Who a team rule is for.
 audience: category
@@ -658,7 +664,7 @@ func TestPreviewRequest(t *testing.T) {
 // its definition and references land on the invocation, in the file, and
 // it can't be renamed in place.
 func TestMacroProducedNodes(t *testing.T) {
-	src := `import = ["std/schema@1", "std/doc@1"]
+	src := `import("std/schema@1", "std/doc@1")
 
 writer: actor {{ Writes the spec. }}
 
@@ -705,7 +711,7 @@ see: section {{ As [guide.one_behaviour] says. }}
 // are no errors, an edit to it reaches the invocation, its inserts lead
 // back to the macro's parameters, and the source string leads to it.
 func TestMacroTemplateFile(t *testing.T) {
-	src := `import = ["std/schema@1", "std/doc@1"]
+	src := `import("std/schema@1", "std/doc@1")
 
 writer: actor {{ Writes the spec. }}
 
@@ -770,5 +776,33 @@ see: section {{ As [guide.one_behaviour] says. }}
 	ds := c.AllDiagnostics()
 	if len(ds[uri]) != 1 || !strings.Contains(ds[uri][0].Message, "what house_guide produced") || len(ds[turi]) != 0 {
 		t.Fatalf("diagnostics after an edit to the template: %v", ds)
+	}
+}
+
+// A directive's name hovers with its declaration in std/schema, and its
+// arguments get its signature.
+func TestDirectiveHoverAndSignatureHelp(t *testing.T) {
+	f := newFixture(t)
+	var h struct {
+		Contents struct{ Value string }
+	}
+	if err := f.c.Call("textDocument/hover", pos(f.indexURI, lsptest.At(indexSrc, "include(", 0, 2)), &h); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.Contents.Value, "include(entries<variadic>: String): kind<directive>") || !strings.Contains(h.Contents.Value, "Joins files to the tree") {
+		t.Errorf("hover on include:\n%s", h.Contents.Value)
+	}
+	var sh struct {
+		Signatures []struct {
+			Label      string
+			Parameters []struct{ Label string }
+		}
+		ActiveParameter int
+	}
+	if err := f.c.Call("textDocument/signatureHelp", pos(f.indexURI, lsptest.At(indexSrc, `"std/types@1"`, 0, 1)), &sh); err != nil {
+		t.Fatal(err)
+	}
+	if len(sh.Signatures) != 1 || !strings.HasPrefix(sh.Signatures[0].Label, "import(entries<variadic>: String, as?: Any)") || len(sh.Signatures[0].Parameters) != 2 {
+		t.Errorf("signature help in import: %+v", sh)
 	}
 }

@@ -32,7 +32,7 @@ func checkDir(t *testing.T, files map[string]string) (*Checker, diag.List) {
 // one that matches two nodes is an ambiguity with a suggested fix per
 // candidate, which `heron lint -fix` doesn't apply.
 func TestLinkLookup(t *testing.T) {
-	c, ds := checkDir(t, map[string]string{"index.heron": `import = ["std/doc@1"]
+	c, ds := checkDir(t, map[string]string{"index.heron": `import("std/doc@1")
 
 a: section {
   thing: term {{ One. }}
@@ -85,14 +85,14 @@ c: section {
 // package; where the tree has none, the package's is used.
 func TestLinkLookupOwnTreeFirst(t *testing.T) {
 	c, ds := checkDir(t, map[string]string{
-		"lib/index.heron": `import = ["std/doc@1"]
+		"lib/index.heron": `import("std/doc@1")
 
 lib: section {
   window: term {{ The package's. }}
   limit: term {{ Only the package's. }}
 }
 `,
-		"index.heron": `import = ["std/doc@1", "./lib/"]
+		"index.heron": `import("std/doc@1", "./lib/")
 
 refunds: section {
   window: term {{ The tree's own. }}

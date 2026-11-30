@@ -331,14 +331,22 @@ func repeatedImport(in *Input) {
 	}
 }
 
-// importSite finds a file's `import = […]` member.
+// importSite finds a file's first `import(…)` call, or its deprecated
+// `import = […]`.
 func importSite(f *resolve.File) resolve.Site {
 	if f.Tree.Root.Kind != syntax.File {
 		return resolve.Site{File: f}
 	}
 	for _, m := range (ast.File{N: f.Tree.Root}).Members() {
-		if s, ok := m.(ast.Set); ok && resolve.PathText(s.Path().N) == "import" {
-			return resolve.Site{File: f, N: s.N}
+		switch m := m.(type) {
+		case ast.Invoke:
+			if resolve.DirectiveName(m) == "import" {
+				return resolve.Site{File: f, N: m.N}
+			}
+		case ast.Set:
+			if resolve.PathText(m.Path().N) == "import" {
+				return resolve.Site{File: f, N: m.N}
+			}
 		}
 	}
 	return resolve.Site{File: f}

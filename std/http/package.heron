@@ -1,7 +1,7 @@
 // std/http: binds apis and ops to HTTP, with server-sent events for
 // streamed results, from the Schemas and APIs tabs, and sends requests from
 // code, from the Scripting tab.
-import = ["std/schema@1", "std/types@1"]
+import("std/schema@1", "std/types@1")
 
 http: package(version = "1.0", requires = ["std/types@1"]) {
   get: flag(group = "method", on = [http])

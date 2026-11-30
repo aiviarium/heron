@@ -6,7 +6,7 @@
 // every tree sees it without an import, as it sees std/core, apart from the
 // packages it's written with. The kinds of other packages join its
 // categories, so it never names a package that isn't core.
-import = ["std/schema@1", "std/types@1", "std/doc@1"]
+import("std/schema@1", "std/types@1", "std/doc@1")
 
 spec: package(version = "1.1", requires = ["std/doc@1", "std/types@1"]) {
   // --- Intent ---

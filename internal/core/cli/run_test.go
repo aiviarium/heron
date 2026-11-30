@@ -11,7 +11,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/registry"
 )
 
-const tasksSrc = `import = ["std/types@1", "std/files@1", "std/process@1"]
+const tasksSrc = `import("std/types@1", "std/files@1", "std/process@1")
 
 Color: enum {
   RED: Self
@@ -195,7 +195,7 @@ func TestRunIsRecorded(t *testing.T) {
 // root project, std/impl's project at ".", and a task two others need runs
 // once, before both.
 func TestRunFindsRootProjectTasksAndRunsNeedsOnce(t *testing.T) {
-	dir := repo(t, map[string]string{"index.heron": `import = ["std/impl@1"]
+	dir := repo(t, map[string]string{"index.heron": `import("std/impl@1")
 
 project(".") {
   base: task do {
@@ -230,7 +230,7 @@ project(".") {
 		t.Errorf("a task without a result under --json: %d %q", code, out)
 	}
 	// A project at another path is no root project.
-	dir = repo(t, map[string]string{"index.heron": `import = ["std/impl@1"]
+	dir = repo(t, map[string]string{"index.heron": `import("std/impl@1")
 
 svc: project("services/svc") {
   setup: task do {
@@ -260,7 +260,7 @@ func TestRunYesChecksAndFailingUndo(t *testing.T) {
 	if code, _, errs := runHeron(t, bad, "", false, "a"); code != 1 || !strings.Contains(errs, "the tree doesn't check") {
 		t.Errorf("checked first: %d %q", code, errs)
 	}
-	undo := repo(t, map[string]string{"index.heron": `import = ["std/files@1", "std/process@1"]
+	undo := repo(t, map[string]string{"index.heron": `import("std/files@1", "std/process@1")
 
 x: Int = 1
 

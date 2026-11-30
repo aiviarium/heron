@@ -145,7 +145,7 @@ func TestSparrowFacet(t *testing.T) {
 	}
 }
 
-const shead = "import = [\"std/types@1\", \"std/sparrow@1\", \"std/spec@1\"]\n"
+const shead = "import(\"std/types@1\", \"std/sparrow@1\", \"std/spec@1\")\n"
 
 // More of the projection: Any as the Value union, the primitive types,
 // optional and nullable values, generic instances and Patch, sparse

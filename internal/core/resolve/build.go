@@ -152,7 +152,7 @@ func related(s Site, msg string) diag.Related {
 
 // file reads a file's members into target, in a scope of its own.
 func (b *builder) file(f *File, target *Node, parent *Scope) {
-	sc := &Scope{Parent: parent, Node: target, File: f}
+	sc := &Scope{Parent: parent, Node: target, File: f, directives: true}
 	b.included[f.ID] = sc
 	b.t.scopes[f.ID] = sc
 	b.t.Files = append(b.t.Files, f)
@@ -183,6 +183,7 @@ func (b *builder) member(f *File, m ast.Member, target *Node, sc *Scope) {
 		n := b.declare(site, PathSegs(m.Path().N), target, ShapeDeclared)
 		if n != nil {
 			body := b.bodyScope(f, n, sc, m.Params())
+			body.directives = isPackageNode(n)
 			b.body(f, m.Body(), n, body)
 			b.macroSource(n, m.Type(), site)
 		}
@@ -210,6 +211,10 @@ func (b *builder) member(f *File, m ast.Member, target *Node, sc *Scope) {
 		n := b.anon(target, site)
 		b.prose(n, Site{File: f, N: m.ProseBlock().N, Scope: sc})
 	case ast.Invoke:
+		if name := DirectiveName(m); name != "" {
+			b.directive(site, name, m, target, sc)
+			return
+		}
 		n := b.anon(target, site)
 		body := &Scope{Parent: sc, Node: n, File: f}
 		n.Body = body
@@ -233,7 +238,7 @@ func (b *builder) member(f *File, m ast.Member, target *Node, sc *Scope) {
 		n := b.walk(target, segs, site, ShapeScoped)
 		n.Sites = append(n.Sites, site)
 		b.attach(n, site)
-		body := &Scope{Parent: sc, Node: n, File: f}
+		body := &Scope{Parent: sc, Node: n, File: f, directives: true}
 		n.Body = body
 		b.members(f, m.StructBody().Members(), n, body)
 	case ast.Set:
@@ -378,15 +383,9 @@ func qualified(parent *Node, name string) string {
 // which includes the other, is an error.
 func (b *builder) set(site Site, m ast.Set, target *Node, sc *Scope) {
 	segs := PathSegs(m.Path().N)
-	if len(segs) == 1 {
-		switch segs[0] {
-		case "import":
-			b.imports(site, m.Expr(), sc)
-			return
-		case "include":
-			b.includes(site, m.Expr(), target, sc)
-			return
-		}
+	if len(segs) == 1 && (segs[0] == "import" || segs[0] == "include") {
+		b.oldDirective(site, segs[0], m, target, sc)
+		return
 	}
 	if len(segs) == 0 || b.sealedPath(site, segs, target, sc, false) {
 		return
@@ -495,25 +494,6 @@ func (b *builder) conflict(site, old Site, msg, rel string) {
 	b.t.Diags.Add(d)
 }
 
-// stringList reads a directive's value: a list of plain strings.
-func (b *builder) stringList(site Site, e ast.Expr, what string) []stringAt {
-	arr, ok := e.(ast.ArrayExpr)
-	if !ok {
-		b.errAt(site, "directive", "%s takes a list of strings", what)
-		return nil
-	}
-	var out []stringAt
-	for _, x := range arr.Exprs() {
-		s, ok := StringValue(x.Syntax())
-		if !ok {
-			b.errAt(Site{File: site.File, N: x.Syntax()}, "directive", "%s entries are plain strings", what)
-			continue
-		}
-		out = append(out, stringAt{s, Site{File: site.File, N: x.Syntax(), Scope: site.Scope}})
-	}
-	return out
-}
-
 type stringAt struct {
 	s    string
 	site Site
@@ -521,8 +501,7 @@ type stringAt struct {
 
 // --- include ---
 
-func (b *builder) includes(site Site, e ast.Expr, target *Node, sc *Scope) {
-	entries := b.stringList(site, e, "include")
+func (b *builder) includes(site Site, entries []stringAt, target *Node, sc *Scope) {
 	dir := site.File.ID.Dir()
 	type inc struct {
 		id    FileID
@@ -665,14 +644,24 @@ func (b *builder) macroSource(n *Node, typ ast.Type, site Site) {
 
 // --- import ---
 
-func (b *builder) imports(site Site, e ast.Expr, sc *Scope) {
-	for _, ent := range b.stringList(site, e, "import") {
+func (b *builder) imports(site Site, entries []stringAt, as string, sc *Scope) {
+	for _, ent := range entries {
 		p := b.pkg(ent.s, site.File, ent.site)
 		if p == nil {
 			continue
 		}
 		if p.Tree != nil && p.Tree.Entry != nil {
 			b.t.Targets[ent.site.N] = p.Tree.Entry.ID
+		}
+		if as != "" {
+			// Visible under that name alone.
+			if sc.Aliases == nil {
+				sc.Aliases = map[string]*Package{}
+			}
+			sc.Aliases[as] = p
+			b.t.Imports = append(b.t.Imports, p)
+			b.mount(p, ent.site)
+			continue
 		}
 		dup := false
 		for _, q := range sc.Imports {
@@ -993,7 +982,7 @@ func (b *builder) proseFile(f *File, target *Node, sc *Scope) {
 			if n == nil {
 				continue
 			}
-			body := &Scope{Parent: psc, Node: n, File: f}
+			body := &Scope{Parent: psc, Node: n, File: f, directives: true}
 			n.Body = body
 			stack = append(stack, open{level, n, body})
 		case syntax.HeronFence:

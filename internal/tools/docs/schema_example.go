@@ -507,7 +507,7 @@ func (s *Site) exampleWith(k, ref *resolve.Node) *kindExample {
 	if before != nil {
 		all.kids = []*exNode{before, top}
 	}
-	imports := "import = [" + strings.Join(s.exampleImports(all, dir), ", ") + "]\n\n"
+	imports := "import(" + strings.Join(s.exampleImports(all, dir), ", ") + ")\n\n"
 	var heron string
 	var res *exampleCheck
 	for try := 0; try < 12; try++ {
@@ -561,7 +561,7 @@ func (s *Site) exampleWith(k, ref *resolve.Node) *kindExample {
 		}
 		top.mdText(&b)
 		md := b.String() + "\n"
-		if r := s.checkExample(imports+"include = [\"./example.heron.md\"]\n", md, top.name, false); len(r.diags) == 0 {
+		if r := s.checkExample(imports+"include(\"./example.heron.md\")\n", md, top.name, false); len(r.diags) == 0 {
 			out.md = strings.TrimRight(md, "\n")
 		}
 	}

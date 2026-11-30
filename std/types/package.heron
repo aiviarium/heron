@@ -1,6 +1,6 @@
 // std/types: records, enums, unions, interfaces, apis and the types the
 // Data and APIs tabs build on.
-import = ["std/schema@1", "std/spec@1", "std/doc@1"]
+import("std/schema@1", "std/spec@1", "std/doc@1")
 
 types: package(version = "1.0") {
   /// A record. Each member is `name<flags>?: Type = default`; its

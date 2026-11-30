@@ -195,6 +195,13 @@ func (s *Session) targetAt(id resolve.FileID, off int) (target, *result) {
 			return target{node: n, tok: tok}, r
 		}
 	}
+	// A directive's name: its declaration in std/schema.
+	if directiveAt(tok, anc) != nil {
+		if d := s.directiveDecl(tok.Text); d != nil {
+			return target{node: d, tok: tok}, r
+		}
+		return target{tok: tok}, r
+	}
 	for i, a := range anc {
 		if a.Kind != syntax.Path {
 			continue

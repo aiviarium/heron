@@ -31,7 +31,7 @@ func TestEveryStdPackageChecks(t *testing.T) {
 		t.Fatalf("only %d standard packages: %v", len(imports), imports)
 	}
 	p := filepath.Join(t.TempDir(), "index.heron")
-	src := "import = [" + strings.Join(imports, ", ") + "]\n"
+	src := "import(" + strings.Join(imports, ", ") + ")\n"
 	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}

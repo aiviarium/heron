@@ -102,7 +102,7 @@ jobs:
           [ "$("$heron" version | head -1)" = "heron $VERSION" ] || { echo "::error::the binary doesn't report heron $VERSION"; exit 1; }
           case "$("$heron" version | sed -n 's/^commit //p')" in *-dirty | unknown) echo "::error::the binary's commit isn't clean"; exit 1 ;; esac
           mkdir "$RUNNER_TEMP/tree" && cd "$RUNNER_TEMP/tree"
-          printf 'import = ["std/doc@1"]\n\nhello: section {\n  | Installed from a release.\n}\n' > index.heron
+          printf 'import("std/doc@1")\n\nhello: section {\n  | Installed from a release.\n}\n' > index.heron
           "$heron" check
       - uses: actions/upload-artifact@v5
         with:

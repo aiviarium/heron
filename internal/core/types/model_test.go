@@ -41,11 +41,11 @@ func wantMessages(t *testing.T, got []string, want ...string) {
 // imported packages declaring one for the same kind make it ambiguous, and
 // the qualified form picks one.
 func TestFlagsByKind(t *testing.T) {
-	kinds := "import = [\"std/schema@1\"]\ncase: kind\nsuite: kind\n"
-	a := "import = [\"std/schema@1\", \"./kinds.heron\"]\na: package(version = \"1.0\") {\n  slow: flag(on = [case])\n  quick: flag(on = [suite])\n}\n"
-	b := "import = [\"std/schema@1\", \"./kinds.heron\"]\nb: package(version = \"1.0\") {\n  slow: flag(on = [case])\n  slow_suite: flag(on = [suite])\n}\n"
+	kinds := "import(\"std/schema@1\")\ncase: kind\nsuite: kind\n"
+	a := "import(\"std/schema@1\", \"./kinds.heron\")\na: package(version = \"1.0\") {\n  slow: flag(on = [case])\n  quick: flag(on = [suite])\n}\n"
+	b := "import(\"std/schema@1\", \"./kinds.heron\")\nb: package(version = \"1.0\") {\n  slow: flag(on = [case])\n  slow_suite: flag(on = [suite])\n}\n"
 	got := messages(t, map[string]string{
-		"index.heron": `import = ["std/schema@1", "std/types@1", "./kinds.heron", "./a.heron", "./b.heron"]
+		"index.heron": `import("std/schema@1", "std/types@1", "./kinds.heron", "./a.heron", "./b.heron")
 
 slow: suite
 one: case<a.slow>
@@ -80,7 +80,7 @@ f: actor<warning> {{ x }}
 // its parent. An error that extends itself and a retyped member are
 // reported.
 func TestErrorKind(t *testing.T) {
-	c, ds := checkDir(t, map[string]string{"index.heron": `import = ["std/types@1", "std/proto@1"]
+	c, ds := checkDir(t, map[string]string{"index.heron": `import("std/types@1", "std/proto@1")
 
 @proto.status(INVALID_ARGUMENT)
 Base: error<warning>(422, status_text = "Unprocessable") {
@@ -158,7 +158,7 @@ Holder: type {
 // An error that extends none needs its status; one that extends another
 // inherits it.
 func TestErrorRequiredStatus(t *testing.T) {
-	got := messages(t, map[string]string{"index.heron": `import = ["std/types@1"]
+	got := messages(t, map[string]string{"index.heron": `import("std/types@1")
 
 Root: error(id = "x") {
   title = "x"
@@ -176,7 +176,7 @@ Child: error(Base) {}
 // tagged union reports a variant with no tag to derive and a duplicate tag;
 // any union reports a type written twice; an untagged one needs no tags.
 func TestUnionVariants(t *testing.T) {
-	c, ds := checkDir(t, map[string]string{"index.heron": `import = ["std/types@1"]
+	c, ds := checkDir(t, map[string]string{"index.heron": `import("std/types@1")
 
 Card: type {}
 BankTransfer: type {}
@@ -218,7 +218,7 @@ Tagged: union<tagged>(Card)
 // A flag whose `on` names an annotation resolves only on it, and a kind's
 // flag only on the kinds it attaches to: elsewhere each is unknown.
 func TestFlagsOnAnnotationsAndStatus(t *testing.T) {
-	got := messages(t, map[string]string{"index.heron": `import = ["std/schema@1", "std/doc@1", "std/impl@1"]
+	got := messages(t, map[string]string{"index.heron": `import("std/schema@1", "std/doc@1", "std/impl@1")
 
 @insert<raw>
 x: section
@@ -241,7 +241,7 @@ r: rule<external> {
 // imported package declares one of that name, which is written qualified.
 func TestCoreAnnotationsWin(t *testing.T) {
 	c, ds := checkDir(t, map[string]string{
-		"index.heron": `import = ["std/types@1", "./shell.heron"]
+		"index.heron": `import("std/types@1", "./shell.heron")
 
 @exit(3)
 E: error(500) {
@@ -253,7 +253,7 @@ F: error(500) {
   title = "y"
 }
 `,
-		"shell.heron": "import = [\"std/schema@1\", \"std/types@1\"]\nshell: package(version = \"1.0\") {\n  exit(code: Int): annotation(on = [types.error])\n}\n",
+		"shell.heron": "import(\"std/schema@1\", \"std/types@1\")\nshell: package(version = \"1.0\") {\n  exit(code: Int): annotation(on = [types.error])\n}\n",
 	})
 	if len(ds) > 0 {
 		t.Fatalf("%v", ds)
@@ -271,7 +271,7 @@ F: error(500) {
 // annotation that carries two of one group is an error, wherever they're
 // written, and flags of different groups or of none go together.
 func TestFlagGroupOnce(t *testing.T) {
-	got := messages(t, map[string]string{"index.heron": `import = ["std/types@1", "std/http@1", "std/site@1"]
+	got := messages(t, map[string]string{"index.heron": `import("std/types@1", "std/http@1", "std/site@1")
 
 who: actor<person, system> {{ Both. }}
 one<person>: actor<agent> {{ On the name and the kind. }}

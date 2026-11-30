@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/aiviarium/heron/internal/core/ast"
 	"github.com/aiviarium/heron/internal/core/resolve"
 	"github.com/aiviarium/heron/internal/core/syntax"
 	"github.com/aiviarium/heron/internal/core/types"
@@ -151,6 +152,9 @@ func classify(t *syntax.Token, parent *syntax.Node, c *types.Checker, sites map[
 	if n == nil && ctx != nil && isMember(ctx.Kind) {
 		n = sites[ctx]
 		mods = modDeclaration
+	}
+	if n == nil && ctx != nil && ctx.Kind == syntax.Invoke && resolve.DirectiveName(ast.Invoke{N: ctx}) != "" {
+		return tokenType("keyword"), 0
 	}
 	if n == nil {
 		if ctx != nil && (ctx.Kind == syntax.Insert || ctx.Kind == syntax.PathExpr) {

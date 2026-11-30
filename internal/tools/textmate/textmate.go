@@ -80,7 +80,10 @@ func Grammars(scopes map[string]string) (map[string][]byte, error) {
 		m(`\$[A-Za-z_][\w.]*`, "insert"),
 		m("`[^`]*`", "string.code"),
 		m(`\b\d+(\.\d+)?([a-z]+)?\b`, "number"),
-		m(`\b(import|include|do|let|if|else|for|in|return|true|false|null|and|or|not|match)\b`, "keyword"),
+		// The directives, which stand only at the start of a member:
+		// keywords only there, so an argument named import stays a name.
+		m(`^\s*(import|include)\b`, "keyword"),
+		m(`\b(do|let|if|else|for|in|return|true|false|null|and|or|not|match)\b`, "keyword"),
 		m(`\b[A-Z]\w*`, "type"),
 		m(`\b[a-z_]\w*`, "identifier"),
 		m(`[{}()\[\]<>]`, "delimiter.bracket"),

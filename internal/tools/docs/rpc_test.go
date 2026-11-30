@@ -222,7 +222,7 @@ func TestMessageTypePage(t *testing.T) {
 // an RPC service's never share a group.
 func TestTypesByAPI(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import = ["std/types@1", "std/http@1", "std/jsonrpc@1"]
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@1", "std/http@1", "std/jsonrpc@1")
 
 @http(base_path = "/api")
 web: api {
@@ -344,7 +344,7 @@ func TestRPCGenerators(t *testing.T) {
 // camel case, in the docs and in the OpenRPC document.
 func TestJSONRPCNames(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import = ["std/types@1", "std/jsonrpc@1", "std/json@1"]
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@1", "std/jsonrpc@1", "std/json@1")
 
 @jsonrpc(framing = content_length)
 @keys(camel)
@@ -387,7 +387,7 @@ Hover: type { contents: String }
 // first, and apis with equal counts as declared.
 func TestAPIsBySize(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import = ["std/types@1", "std/http@1"]
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@1", "std/http@1")
 
 @http(base_path = "/small")
 small: api {

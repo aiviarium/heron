@@ -289,7 +289,7 @@ func TestRendererRegistry(t *testing.T) {
 // Tasks and their @needs render as a dependency graph with a table.
 func TestDependencyGraph(t *testing.T) {
 	dir := t.TempDir()
-	src := "import = [\"std/doc@1\", \"std/process@1\"]\n\nbuild.{\n  compile: task do {\n    log(\"compile\")\n  }\n\n  @needs(compile)\n  test: task do {\n    log(\"test\")\n  }\n}\n"
+	src := "import(\"std/doc@1\", \"std/process@1\")\n\nbuild.{\n  compile: task do {\n    log(\"compile\")\n  }\n\n  @needs(compile)\n  test: task do {\n    log(\"test\")\n  }\n}\n"
 	if err := os.WriteFile(filepath.Join(dir, "index.heron"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +364,7 @@ func TestProjectHeadingPath(t *testing.T) {
 // A nested declaration's code reads as written at the left margin.
 func TestNestedSignatureDedented(t *testing.T) {
 	dir := t.TempDir()
-	src := "import = [\"std/doc@1\", \"std/process@1\"]\n\nbuild.{\n  compile: task do {\n    log(\"compile\")\n  }\n}\n"
+	src := "import(\"std/doc@1\", \"std/process@1\")\n\nbuild.{\n  compile: task do {\n    log(\"compile\")\n  }\n}\n"
 	if err := os.WriteFile(filepath.Join(dir, "index.heron"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}

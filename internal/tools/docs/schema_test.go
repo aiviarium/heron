@@ -182,11 +182,11 @@ func TestGeneratedExamples(t *testing.T) {
 				}
 				d := filepath.Join(dir, strings.ReplaceAll(form.file, ".", "_"))
 				os.MkdirAll(d, 0o755)
-				idx := "import = [\"std/doc@1\", \"std/site@1\", \"std/grammar@1\", \"std/types@1\", \"std/schema@1\"]\n\n"
+				idx := "import(\"std/doc@1\", \"std/site@1\", \"std/grammar@1\", \"std/types@1\", \"std/schema@1\")\n\n"
 				if form.file == "index.heron" {
 					idx += form.src + "\n"
 				} else {
-					idx += "include = [\"./example.heron.md\"]\n"
+					idx += "include(\"./example.heron.md\")\n"
 					os.WriteFile(filepath.Join(d, form.file), []byte(form.src+"\n"), 0o644)
 				}
 				os.WriteFile(filepath.Join(d, "index.heron"), []byte(idx), 0o644)
@@ -360,7 +360,7 @@ func TestBrandMarks(t *testing.T) {
 func TestOverloadedKindPage(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	src := `import = ["std/schema@1", "std/types@1", "std/doc@1", "std/proto@1", "std/sparrow@1", "std/jsonrpc@1"]
+	src := `import("std/schema@1", "std/types@1", "std/doc@1", "std/proto@1", "std/sparrow@1", "std/jsonrpc@1")
 
 /// A request the store can't serve.
 StoreError: error(400) {

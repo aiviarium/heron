@@ -8,7 +8,7 @@ import (
 )
 
 // specSrc holds one of each kind std/spec gives a specification.
-const specSrc = `import = ["std/doc@1", "std/types@1", "std/http@1", "std/site@1"]
+const specSrc = `import("std/doc@1", "std/types@1", "std/http@1", "std/site@1")
 
 Status: enum {
   OPEN: Self
@@ -121,7 +121,7 @@ func TestSpecKindsRender(t *testing.T) {
 // never expanded into its kinds; a Ref type names the category as written.
 func TestReferenceCategoriesRender(t *testing.T) {
 	dir := t.TempDir()
-	src := `import = ["std/doc@1", "std/types@1", "std/schema@1"]
+	src := `import("std/doc@1", "std/types@1", "std/schema@1")
 
 /// Who a team rule is for.
 audience: category

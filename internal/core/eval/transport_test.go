@@ -10,7 +10,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/registry"
 )
 
-const transportSrc = `import = ["std/schema@1", "std/types@1", "std/apis@1"]
+const transportSrc = `import("std/schema@1", "std/types@1", "std/apis@1")
 
 wire: package(version = "1.0") {
   carrier: transport

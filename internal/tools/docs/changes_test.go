@@ -10,7 +10,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/registry"
 )
 
-const shopV1 = `import = ["std/schema@1", "std/doc@1", "std/site@1"]
+const shopV1 = `import("std/schema@1", "std/doc@1", "std/site@1")
 
 shop: package(version = "1.1.0", sealed = true) {
   shopper: actor {{ Someone who buys. }}
@@ -31,7 +31,7 @@ shop: package(version = "1.1.0", sealed = true) {
 }
 `
 
-const shopV2 = `import = ["std/schema@1", "std/doc@1", "std/site@1"]
+const shopV2 = `import("std/schema@1", "std/doc@1", "std/site@1")
 
 shop: package(version = "1.2.0", sealed = true) {
   shopper: actor {{ Someone who buys. }}
@@ -84,7 +84,7 @@ func TestChanges(t *testing.T) {
 	}
 }
 
-const releasesLoader = `import = ["std/types@1", "std/site@1"]
+const releasesLoader = `import("std/types@1", "std/site@1")
 
 shop_releases: func(List(site.Release)) do {
   return [site.Release(version = "1.2.0", changes = site.changes("v1", to = "v2"))]

@@ -1,5 +1,5 @@
 // std/json: JSON encoding, from the Data and Scripting tabs.
-import = ["std/schema@1", "std/types@1"]
+import("std/schema@1", "std/types@1")
 
 json: package(version = "1.0", requires = ["std/types@1"]) {
   /// JSON text, as an embedded language.

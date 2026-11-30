@@ -5,9 +5,9 @@
 // std/schema types its kinds' parameters with std/types, which is itself
 // declared with std/schema; that one import cycle is allowed, since names
 // resolve lazily.
-import = ["std/types@1"]
+import("std/types@1")
 
-schema: package(version = "1.0") {
+schema: package(version = "1.1") {
   /// The root of a schema file, with its version and the packages it
   /// requires. A package's body holds anything a file can. A sealed
   /// package, such as a spec published for implementers, is locked:
@@ -104,6 +104,19 @@ schema: package(version = "1.0") {
 
   /// An annotation that may stand several times on one node.
   repeatable: flag(on = [annotation])
+
+  /// A kind whose nodes the loader acts on before anything is checked, and
+  /// which leave the tree once it has.
+  directive: flag(on = [kind])
+
+  /// Makes packages and helper files visible here and in everything this
+  /// file includes. `as` names what the import is visible under, as in
+  /// `import("./people/", as = staff)`, and takes exactly one entry.
+  import(entries<variadic>: String, as?: Any): kind<directive>
+
+  /// Joins files to the tree at this point, in order: paths, globs and `!`
+  /// exclusions.
+  include(entries<variadic>: String): kind<directive>
 
   /// Overrides the default token class of a kind, flag or annotation.
   highlight(token: String): annotation(on = [kind, flag, annotation, language])

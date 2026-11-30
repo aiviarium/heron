@@ -16,7 +16,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/resolve"
 )
 
-const devTree = `import = ["std/schema@1", "std/doc@1", "std/site@1"]
+const devTree = `import("std/schema@1", "std/doc@1", "std/site@1")
 
 @display("Shop")
 shop: package(version = "1.0") {

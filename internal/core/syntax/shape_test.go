@@ -42,7 +42,7 @@ func TestShapes(t *testing.T) {
 		{"x =\n  | one\n  | two", "File(Set(Path ProseLines(ProseLine ProseLine)))"},
 		{"gauge {\n  owner.team = \"core\"\n}", "File(Enter(Path StructBody(Set(Path StringLit))))"},
 		{"example {{ day 30: accepted }}", "File(TextNode(Path ProseBlock))"},
-		{"refunds.{\n  include = [\"./a.heron\"]\n}", "File(Scope(Path StructBody(Set(Path ArrayExpr(StringLit)))))"},
+		{"refunds.{\n  include(\"./a.heron\")\n}", "File(Scope(Path StructBody(Invoke(Path Args(PositionalArg(StringLit))))))"},
 		{"@profile(local) .{\n  a = 1\n}", "File(Scope(Annotation(Path Args(PositionalArg(PathExpr(Path)))) StructBody(Set(Path Literal))))"},
 		{"case(days_ago = 31)", "File(Invoke(Path Args(NamedArg(Literal))))"},
 		{"requires.add(checks.e2e)", "File(Invoke(Path Args(PositionalArg(PathExpr(Path)))))"},

@@ -164,7 +164,11 @@ func (c *completer) items() []CompletionItem {
 		// The start of a member: the fields the enclosing node's schema
 		// declares, then the names visible here.
 		var out []CompletionItem
-		if n := c.enclosing(anc); n != nil {
+		n := c.enclosing(anc)
+		if n == nil || n.Shape == resolve.ShapeRoot || n.Shape == resolve.ShapeScoped || resolve.IsPackageNode(n) {
+			out = append(out, c.directiveCompletions(edit)...)
+		}
+		if n != nil {
 			for _, fd := range c.c.Fields(n) {
 				it := CompletionItem{Label: fd.Name, Kind: ciField, Detail: fd.TypeName(), SortText: "0", TextEdit: edit(fd.Name)}
 				if fd.Decl != nil {
@@ -303,17 +307,16 @@ func inType(anc []*syntax.Node) bool {
 	return false
 }
 
-// directiveOf names the directive a string is an entry of: "import" or
-// "include".
+// directiveOf names the directive call a string is an entry of: "import"
+// or "include".
 func directiveOf(anc []*syntax.Node) string {
 	for _, a := range anc {
-		if a.Kind == syntax.Set {
-			if p := childOf(a, syntax.Path); p != nil {
-				switch t := resolve.PathText(p); t {
-				case "import", "include":
-					return t
-				}
-			}
+		switch a.Kind {
+		case syntax.NamedArg:
+			return ""
+		case syntax.Invoke:
+			return resolve.DirectiveName(ast.Invoke{N: a})
+		case syntax.Set, syntax.Declare, syntax.Value:
 			return ""
 		}
 	}
@@ -509,6 +512,23 @@ func (c *completer) directiveItems(dir string, lit *syntax.Node) []CompletionIte
 			continue
 		}
 		out = append(out, CompletionItem{Label: label, Kind: kind, TextEdit: &TextEdit{Range: rng, NewText: label}})
+	}
+	return out
+}
+
+// directiveCompletions offers import and include where a member starts in
+// a body they may stand in, with their declarations in std/schema.
+func (c *completer) directiveCompletions(edit func(string) *TextEdit) []CompletionItem {
+	var out []CompletionItem
+	for _, name := range []string{"import", "include"} {
+		it := CompletionItem{Label: name, Kind: ciKeyword, SortText: "0", TextEdit: edit(name)}
+		if d := c.s.directiveDecl(name); d != nil {
+			it.Detail = signature(d)
+			if doc := docText(d); doc != "" {
+				it.Documentation = &MarkupContent{Kind: "markdown", Value: doc}
+			}
+		}
+		out = append(out, it)
 	}
 	return out
 }

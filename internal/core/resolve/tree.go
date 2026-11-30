@@ -207,6 +207,12 @@ type Scope struct {
 	// Also holds the scopes of later includes of the same file, which the
 	// include guard turns into extra visibility instead of a second copy.
 	Also []*Scope
+	// Aliases are the imports written with `as`, by the name each is
+	// visible under.
+	Aliases map[string]*Package
+	// directives is set on the bodies directives may stand in: a file's
+	// root, a package's body and a scoped body.
+	directives bool
 }
 
 func (s *Scope) addLocal(l *Local) {
@@ -262,6 +268,11 @@ func (s *Scope) each(name string, file *File, off int, seen map[*Scope]bool, f f
 				}
 			}
 		}
+		if p := sc.Aliases[name]; p != nil {
+			if n := p.aliased(); n != nil && !f(Binding{Node: n}) {
+				return false
+			}
+		}
 		for _, p := range sc.Imports {
 			if !p.each(name, func(n *Node) bool { return f(Binding{Node: n}) }) {
 				return false
@@ -292,6 +303,11 @@ func (s *Scope) Names(f func(name string, b Binding)) {
 					if c.Name != "" {
 						f(c.Name, Binding{Node: c})
 					}
+				}
+			}
+			for a, p := range sc.Aliases {
+				if n := p.aliased(); n != nil {
+					f(a, Binding{Node: n})
 				}
 			}
 			for _, p := range sc.Imports {

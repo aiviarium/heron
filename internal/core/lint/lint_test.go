@@ -52,7 +52,7 @@ func wantOnly(t *testing.T, got []string, want ...string) {
 // stay quiet.
 func TestLintAfterMemoizedCheck(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte("import = [\"std/doc@1\"]\nlet used = \"a\"\nx: section {\n  | Uses $used.\n}\n@lint(allow = [\"unused-let\"])\ny: section {\n  let quiet = 1\n}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte("import(\"std/doc@1\")\nlet used = \"a\"\nx: section {\n  | Uses $used.\n}\n@lint(allow = [\"unused-let\"])\ny: section {\n  let quiet = 1\n}\n"), 0o644)
 	r := registry.New()
 	Register(r)
 	s := check.NewSession()
@@ -66,7 +66,7 @@ func TestLintAfterMemoizedCheck(t *testing.T) {
 }
 
 func TestUnusedLet(t *testing.T) {
-	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import = ["std/doc@1"]
+	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import("std/doc@1")
 let used = "a"
 let unused = "b"
 x: section {
@@ -76,7 +76,7 @@ x: section {
 }
 
 func TestAnnotationPlacement(t *testing.T) {
-	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import = ["std/types@1", "std/http@1", "std/doc@1"]
+	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import("std/types@1", "std/http@1", "std/doc@1")
 @exit(3)
 NotFound: error(404) {
   title = "not found"
@@ -101,7 +101,7 @@ a: api {
 }
 
 func TestTagKind(t *testing.T) {
-	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import = ["std/schema@1", "std/doc@1", "std/types@1"]
+	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import("std/schema@1", "std/doc@1", "std/types@1")
 listing: kind(modes = [structure]) {
   accept(prose)
 }
@@ -115,7 +115,7 @@ x: section {
 }
 
 func TestExampleParams(t *testing.T) {
-	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import = ["std/types@1"]
+	wantOnly(t, lintFiles(t, map[string]string{"index.heron": `import("std/types@1")
 a: api {
   get(id: String, verbose?: Bool): op(String) {
     good: example {
@@ -133,8 +133,8 @@ a: api {
 
 func TestRepeatedImportAndAllow(t *testing.T) {
 	wantOnly(t, lintFiles(t, map[string]string{
-		"index.heron": "import = [\"std/doc@1\"]\ninclude = [\"./a.heron\"]\n",
-		"a.heron":     "import = [\"std/doc@1\"]\n@lint(allow = [\"unused-let\"])\nx: section {\n  let quiet = 1\n}\n",
+		"index.heron": "import(\"std/doc@1\")\ninclude(\"./a.heron\")\n",
+		"a.heron":     "import(\"std/doc@1\")\n@lint(allow = [\"unused-let\"])\nx: section {\n  let quiet = 1\n}\n",
 	}), "repeated-import: std/doc is already imported")
 }
 
@@ -164,7 +164,7 @@ func TestStdLintsClean(t *testing.T) {
 // is kept.
 func TestRedundantCode(t *testing.T) {
 	dir := t.TempDir()
-	src := `import = ["std/types@1", "std/proto@1", "std/jsonrpc@1"]
+	src := `import("std/types@1", "std/proto@1", "std/jsonrpc@1")
 @proto.status(NOT_FOUND)
 @jsonrpc.code(-32004)
 Gone: error(404) { title = "gone" }
