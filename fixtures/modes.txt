@@ -1,9 +1,10 @@
 # Modes for the code blocks of the spec's examples that aren't plain Heron
 # files, keyed by example node path. Every other block whose fence says
 # text, heron or nothing is Heron, heron.md is a prose file, macro.heron a
-# macro's template file (named on its first line, as // name.macro.heron,
-# and checked as the source of the example's Heron block), and other
+# macro's template file and fragment.heron a fragment file (named on its
+# first line, as // name.macro.heron or // name.fragment.heron, and checked
+# as the source of the example's Heron block), and other
 # languages are "other".
-# Modes: heron, heron-error, heron-sketch (elides parts with …), heron-md, heron-macro, other.
+# Modes: heron, heron-error, heron-sketch (elides parts with …), heron-md, heron-macro, heron-fragment, other.
 
 language.grammar.productions.surface    other    # the surface grammar, in EBNF

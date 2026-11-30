@@ -37,7 +37,7 @@ func diagString(src string, ds []syntax.Diagnostic) string {
 }
 
 // TestFixturesParse: every Heron fixture parses losslessly, and fixtures in
-// heron, heron-md and heron-macro mode parse without errors.
+// heron, heron-md, heron-macro and heron-fragment mode parse without errors.
 func TestFixturesParse(t *testing.T) {
 	clean := 0
 	bs := loadFixtures(t)
@@ -47,7 +47,7 @@ func TestFixturesParse(t *testing.T) {
 			t.Errorf("%s: not lossless", b.File)
 			continue
 		}
-		if b.Mode == fixtures.ModeHeron || b.Mode == fixtures.ModeProse || b.Mode == fixtures.ModeMacro {
+		if b.Mode == fixtures.ModeHeron || b.Mode == fixtures.ModeProse || b.Mode == fixtures.ModeMacro || b.Mode == fixtures.ModeFragment {
 			if len(tr.Diags) > 0 {
 				t.Errorf("%s: %d errors:\n%s", b.File, len(tr.Diags), diagString(b.Content, tr.Diags))
 				continue
