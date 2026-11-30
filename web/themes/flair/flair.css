@@ -34,15 +34,17 @@ body::before {
 .tabs a { padding: 0 10px; font-size: 13.5px; }
 .tabs a:hover { background: transparent; }
 .tabs a[aria-current] { background: transparent; color: var(--h-accent); font-weight: 550; }
-.search-btn { width: 220px; height: var(--h-size-control-lg); padding-left: 12px; border-radius: 999px; }
-.search-btn kbd { border-radius: 6px; }
+/* Controls in the bar are translucent, so the wash shows through them as it does through the bar. */
+.search-btn { width: 220px; height: var(--h-size-control-lg); padding-left: 12px; border-radius: 999px; background: color-mix(in srgb, var(--h-text) 6%, transparent); }
+.search-btn:hover { background: color-mix(in srgb, var(--h-text) 9%, transparent); }
+.search-btn kbd { border-radius: 6px; background: transparent; }
 .lens-switch .caption, .lens-trigger .caption { display: none; }
 .icon-btn.theme { border-color: transparent; }
-.lens-menu > summary, .select-trigger { background-color: transparent; }
-.lens-menu > summary:hover, .select-trigger:hover, .select-trigger[data-open] { background-color: var(--h-bg-soft); }
+.lens-menu > summary, .select-trigger { background-color: color-mix(in srgb, var(--h-text) 6%, transparent); }
+.lens-menu > summary:hover, .select-trigger:hover, .select-trigger[data-open] { background-color: color-mix(in srgb, var(--h-text) 9%, transparent); }
 
 /* --- frame and navigation --- */
-.layout { max-width: 1600px; padding: 0 28px; gap: 56px; }
+.layout { padding: 0 28px; gap: 56px; }
 .sidebar { margin-right: 0; padding: 28px 12px 40px 0; }
 .nav a { min-height: 32px; padding-inline: 10px; }
 .nav a:hover { background: transparent; }
