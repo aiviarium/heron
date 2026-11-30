@@ -79,6 +79,8 @@ func mimeOf(p string) string {
 		return "font/woff2"
 	case ".svg":
 		return "image/svg+xml"
+	case ".txt":
+		return "text/plain; charset=utf-8"
 	}
 	return "application/octet-stream"
 }

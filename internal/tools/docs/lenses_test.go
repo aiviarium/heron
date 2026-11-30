@@ -91,7 +91,7 @@ func TestLensSiteFiles(t *testing.T) {
 		`localStorage.getItem("heron-theme")`,
 		`<link rel="expect" href="#h-layout" blocking="render">`,
 		`<div class="layout" id="h-layout">`,
-		`<style>@layer heron{html{color-scheme:dark;background:#111111}html[data-theme=light]{color-scheme:light;background:#ffffff}`,
+		`<style>@layer heron{html{color-scheme:dark;background:#0a0a0a}html[data-theme=light]{color-scheme:light;background:#ffffff}`,
 		`src="_assets/docs.js?v=`+assetVersion("docs.js")+`"`,
 		`sessionStorage.getItem("heron-nav:"`)
 	if strings.Index(page, `heron-theme`) > strings.Index(page, `rel="stylesheet"`) || strings.Index(page, `<style>@layer heron{html{`) > strings.Index(page, `rel="stylesheet"`) {
