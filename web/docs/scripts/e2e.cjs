@@ -320,13 +320,15 @@ let url = (f) => "file://" + path.join(dir, f)
     const c = await p.evaluate((versioned) => {
       const bad = []
       const tab = document.querySelector(".tabs a[aria-current]")
-      if (tab && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(tab, "::after").backgroundColor)) bad.push("the current tab has no mark")
-      for (const [sel, what] of [[".lens-trigger", "the lens switcher"], [".search-btn", "search"], ["[data-island=theme]", "the theme switch"], ...(versioned ? [[".version .select-trigger", "the version switch"]] : [])]) {
+      const other = document.querySelector(".tabs a:not([aria-current])")
+      if (tab && other && getComputedStyle(tab).color === getComputedStyle(other).color) bad.push("the current tab's name isn't marked")
+      for (const [sel, what] of [[".lens-trigger", "the lens switcher"], [".search-btn", "search"], ...(versioned ? [[".version .select-trigger", "the version switch"]] : [])]) {
         const e = document.querySelector(sel)
         if (sel === ".lens-trigger" && !document.querySelector(".lens-switch")) continue
         if (!e) { bad.push(`${what} isn't there`); continue }
-        if (getComputedStyle(e).borderTopWidth === "0px") bad.push(`${what} has no visible edge at rest`)
+        if (/rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(e).backgroundColor)) bad.push(`${what} has no fill at rest`)
       }
+      if (!document.querySelector("[data-island=theme]")) bad.push("the theme switch isn't there")
       return bad
     }, versioned)
     for (const m of c) fail.push(`top bar: ${m}`)
