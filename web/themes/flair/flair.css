@@ -33,8 +33,7 @@ body::before {
 .tabs { margin-left: var(--h-space-4); gap: 2px; }
 .tabs a { padding: 0 10px; font-size: 13.5px; }
 .tabs a:hover { background: transparent; }
-.tabs a[aria-current] { background: transparent; color: var(--h-text); font-weight: 550; }
-.tabs a::after { left: 10px; right: 10px; height: 1.5px; }
+.tabs a[aria-current] { background: transparent; color: var(--h-accent); font-weight: 550; }
 .search-btn { width: 220px; height: var(--h-size-control-lg); padding-left: 12px; border-radius: 999px; }
 .search-btn kbd { border-radius: 6px; }
 .lens-switch .caption, .lens-trigger .caption { display: none; }
