@@ -31,6 +31,10 @@ type Config struct {
 	URL string
 	// NoReference is set where the site block sets reference = false.
 	NoReference bool
+	// Schema are the imported packages the schema reference lists beside
+	// the tree's own, as the site block's schema names them: import paths,
+	// as "std/doc", or prefixes ending in "*", as "std/*".
+	Schema []string
 	// Image is the social image's path on disk, or "".
 	Image string
 	// Subject is the imported package the site presents, or nil.
@@ -102,6 +106,14 @@ func (s *Site) readConfig() {
 			s.Config.URLs, _ = resolve.StringValue(c.Value.Syntax())
 		case c.Name == "reference" && c.Value != nil:
 			s.Config.NoReference = strings.TrimSpace(c.Value.Syntax().Text()) == "false"
+		case c.Name == "schema" && c.Value != nil:
+			if arr, ok := c.Value.(ast.ArrayExpr); ok {
+				for _, e := range arr.Exprs() {
+					if v, ok := resolve.StringValue(e.Syntax()); ok && v != "" {
+						s.Config.Schema = append(s.Config.Schema, v)
+					}
+				}
+			}
 		case c.Name == "url" && c.Value != nil:
 			if u, _ := resolve.StringValue(c.Value.Syntax()); u != "" {
 				s.Config.URL = strings.TrimSuffix(u, "/") + "/"

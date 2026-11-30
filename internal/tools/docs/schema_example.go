@@ -37,6 +37,8 @@ type exNode struct {
 // kindExample is what a kind's example tab shows, once worked out.
 type kindExample struct {
 	heron, md, rendered string
+	// imports is the import(…) line the example is checked with.
+	imports string
 }
 
 var (
@@ -67,7 +69,7 @@ func (s *Site) exampleText(k *resolve.Node) string {
 	if t := s.plainSentence(k); t != "" {
 		return t
 	}
-	for _, c := range s.Checker.Categories(k) {
+	for _, c := range s.schemaCats(k) {
 		if t := s.plainSentence(c); t != "" {
 			return t
 		}
@@ -103,7 +105,7 @@ func (s *Site) exampleValue(x texpr, name string) string {
 
 // acceptsText reports whether a kind's body reads text.
 func (s *Site) acceptsText(k *resolve.Node) bool {
-	for _, a := range s.Checker.AcceptEntries(k) {
+	for _, a := range s.schemaAccepts(k) {
 		if a.Mode == "prose" {
 			return true
 		}
@@ -157,7 +159,7 @@ func (s *Site) exampleNode(k *resolve.Node, kids, child bool) *exNode {
 		kk := x
 		if s.Checker.IsCategory(x) {
 			kk = nil
-			for _, m := range s.schema.members[x] {
+			for _, m := range s.schema.membersOf(x) {
 				if !seen[m] {
 					kk = m
 					break
@@ -249,7 +251,7 @@ func (s *Site) standsAtTop(k *resolve.Node, top map[*resolve.Node]bool) bool {
 	if hs, cs := s.holdersOf(k); len(hs)+len(cs) == 0 {
 		return true
 	}
-	for _, c := range s.Checker.Categories(k) {
+	for _, c := range s.schemaCats(k) {
 		if top[c] {
 			return true
 		}
@@ -264,7 +266,7 @@ func (s *Site) exampleImports(e *exNode, dir string) []string {
 	set := map[string]bool{"std/doc@1": true}
 	var walk func(e *exNode)
 	walk = func(e *exNode) {
-		if p := s.schema.pkgOf[e.kind]; p != nil {
+		if p := s.schema.pkgFor(e.kind); p != nil {
 			if p.node == nil || s.own(e.kind) {
 				if s.Tree.Entry != nil {
 					if rel, err := filepath.Rel(dir, filepath.Dir(string(s.Tree.Entry.ID))); err == nil {
@@ -272,7 +274,7 @@ func (s *Site) exampleImports(e *exNode, dir string) []string {
 					}
 				}
 			} else if strings.HasPrefix(p.name, "std/") && p.name != resolve.PreludeName && p.name != resolve.SpecName {
-				set[p.name+"@1"] = true
+				set[p.name+"@"+strconv.Itoa(max(p.major, 1))] = true
 			}
 		}
 		for _, k := range e.kids {
@@ -422,7 +424,7 @@ func (s *Site) exampleRefKinds(k *resolve.Node) []*resolve.Node {
 		}
 		for _, r := range refs {
 			if s.Checker.IsCategory(r) {
-				for _, m := range s.schema.members[r] {
+				for _, m := range s.schema.membersOf(r) {
 					out = appendOnce(out, m)
 				}
 				continue
@@ -433,8 +435,8 @@ func (s *Site) exampleRefKinds(k *resolve.Node) []*resolve.Node {
 	add(k)
 	if hs, cats := s.holdersOf(k); len(hs) > 0 {
 		add(hs[0])
-	} else if len(cats) > 0 && len(s.schema.holders[cats[0]]) > 0 {
-		add(s.schema.holders[cats[0]][0])
+	} else if len(cats) > 0 && len(s.schema.holdersOf(cats[0])) > 0 {
+		add(s.schema.holdersOf(cats[0])[0])
 	}
 	return out
 }
@@ -468,7 +470,7 @@ func (s *Site) exampleWith(k, ref *resolve.Node) *kindExample {
 		if hs, cats := s.holdersOf(k); len(hs) > 0 {
 			holder = hs[0]
 		} else if len(cats) > 0 {
-			holder = s.schema.holders[cats[0]][0]
+			holder = s.schema.holdersOf(cats[0])[0]
 		}
 		if holder == nil {
 			return nil
@@ -552,7 +554,7 @@ func (s *Site) exampleWith(k, ref *resolve.Node) *kindExample {
 	if len(res.diags) > 0 {
 		return nil
 	}
-	out := &kindExample{heron: strings.TrimRight(heron, "\n"), rendered: res.rendered}
+	out := &kindExample{heron: strings.TrimRight(heron, "\n"), rendered: res.rendered, imports: imports}
 	if !s.Checker.StructureOnly(k) && !s.Checker.StructureOnly(top.kind) && (before == nil || !s.Checker.StructureOnly(before.kind)) {
 		var b strings.Builder
 		if before != nil {

@@ -28,6 +28,12 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
     image?: String
     /// Whether the site writes the schema reference; true unless set.
     reference?: Bool
+    /// The imported packages the schema reference lists beside the tree's
+    /// own, by import path, as "std/doc", or by a prefix ending in `*`, as
+    /// "std/*". A standard package named here is listed at its newest major
+    /// even where the tree doesn't import it. Unset, the reference lists
+    /// the tree's own packages alone.
+    schema?: List(String)
     accept(kind = layout)
     accept(kind = slot)
     accept(kind = lens)

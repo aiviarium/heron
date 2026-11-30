@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -38,6 +39,32 @@ func StdEntry(name string, major int) FileID {
 		}
 	}
 	return FileID(stdPrefix + name + "/package.heron")
+}
+
+// stdVersionRe finds the version a standard package's node declares.
+var stdVersionRe = regexp.MustCompile(`package\([^)]*version = "(\d+)\.`)
+
+// StdImports are the import strings of every standard package the binary
+// embeds, each at its newest major, as "std/types@2", sorted by name.
+func StdImports() []string {
+	entries, _ := fs.ReadDir(std.FS, ".")
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		b, err := fs.ReadFile(std.FS, e.Name()+"/package.heron")
+		if err != nil {
+			continue
+		}
+		major := "1"
+		if m := stdVersionRe.FindSubmatch(b); m != nil {
+			major = string(m[1])
+		}
+		out = append(out, "std/"+e.Name()+"@"+major)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // StdPackage is the standard package an embedded package's entry file

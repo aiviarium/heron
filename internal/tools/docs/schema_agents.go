@@ -151,7 +151,7 @@ func (e *agentExport) schemaMD(p *schemaPkg) string {
 		for _, c := range p.categories {
 			b.WriteString("\n### " + c.Name + "\n")
 			doc(c)
-			if m := s.schema.members[c]; len(m) > 0 {
+			if m := s.schema.membersOf(c); len(m) > 0 {
 				rows([][2]string{{"kinds", s.mdNames(m)}})
 			}
 		}
@@ -165,7 +165,7 @@ func (s *Site) kindRowsMD(k *resolve.Node) [][2]string {
 	if l := s.layerOf(k); l != "" {
 		rs = append(rs, [2]string{"layer", strings.ToLower(l)})
 	}
-	if cats := s.Checker.Categories(k); len(cats) > 0 {
+	if cats := s.schemaCats(k); len(cats) > 0 {
 		rs = append(rs, [2]string{"belongs to", s.mdNames(cats)})
 	}
 	if kinds, cats := s.holdersOf(k); len(kinds)+len(cats) > 0 {

@@ -117,7 +117,7 @@ func (c *Ctx) schemaKindsList(p *schemaPkg) {
 	var rows [][]string
 	for _, k := range p.kinds {
 		name := `<a class="ref" href="` + attr(s.schemaURL(k)) + `">` + s.kindIcon(k, "icon") + `<code>` + esc(k.Name) + `</code></a>`
-		rows = append(rows, []string{name, s.schemaLinks2(s.Checker.Categories(k)), s.schemaSentence(k)})
+		rows = append(rows, []string{name, s.schemaLinks2(s.schemaCats(k)), s.schemaSentence(k)})
 	}
 	c.schemaTable([]string{label("docs.schema.col_kind"), label("docs.schema.belongs_to"), label("docs.col.description")}, rows, nil)
 }
@@ -209,7 +209,7 @@ func (c *Ctx) schemaCategoriesList(p *schemaPkg) {
 	var rows [][]string
 	var ids []string
 	for _, cat := range p.categories {
-		rows = append(rows, []string{`<code>` + esc(cat.Name) + `</code>`, s.schemaLinks2(s.schema.members[cat]), s.schemaSentence(cat)})
+		rows = append(rows, []string{`<code>` + esc(cat.Name) + `</code>`, s.schemaLinks2(s.schema.membersOf(cat)), s.schemaSentence(cat)})
 		ids = append(ids, Anchor(cat))
 	}
 	c.schemaTable([]string{label("docs.schema.col_category"), label("docs.schema.col_members"), label("docs.col.description")}, rows, ids)
@@ -221,7 +221,7 @@ func (c *Ctx) schemaCategoriesList(p *schemaPkg) {
 // body writes them.
 func (s *Site) accepted(k *resolve.Node) []*resolve.Node {
 	var out []*resolve.Node
-	for _, a := range s.Checker.AcceptEntries(k) {
+	for _, a := range s.schemaAccepts(k) {
 		switch {
 		case a.Category != nil:
 			out = appendOnce(out, a.Category)
@@ -242,7 +242,7 @@ func (s *Site) reach(k *resolve.Node) map[*resolve.Node]bool {
 		for _, a := range s.accepted(x) {
 			kinds := []*resolve.Node{a}
 			if s.Checker.IsCategory(a) {
-				kinds = s.schema.members[a]
+				kinds = s.schema.membersOf(a)
 			}
 			for _, m := range kinds {
 				if !seen[m] {
@@ -263,7 +263,7 @@ func (s *Site) treeTop() (cats, kinds []*resolve.Node) {
 	sr := s.schema
 	seen := map[*resolve.Node]bool{}
 	addCat := func(c *resolve.Node) {
-		if !seen[c] && len(sr.holders[c]) > 0 {
+		if !seen[c] && len(sr.holdersOf(c)) > 0 {
 			seen[c] = true
 			cats = append(cats, c)
 		}
@@ -281,7 +281,7 @@ func (s *Site) treeTop() (cats, kinds []*resolve.Node) {
 	}
 	for _, n := range tops {
 		if k := s.Checker.KindOf(n); k != nil && s.own(n) {
-			for _, c := range s.Checker.Categories(k) {
+			for _, c := range s.schemaCats(k) {
 				addCat(c)
 			}
 		}
@@ -289,8 +289,8 @@ func (s *Site) treeTop() (cats, kinds []*resolve.Node) {
 	if len(cats) == 0 {
 		for _, p := range sr.pkgs {
 			for _, c := range p.categories {
-				for _, m := range sr.members[c] {
-					for _, h := range sr.holders[c] {
+				for _, m := range sr.membersOf(c) {
+					for _, h := range sr.holdersOf(c) {
 						if h == m {
 							addCat(c)
 						}
@@ -315,7 +315,7 @@ func (c *Ctx) containmentTree() {
 	cats, kinds := s.treeTop()
 	path := map[*resolve.Node]bool{}
 	for _, cat := range cats {
-		c.treeCategory(treeItem{cat: cat, kinds: s.schema.members[cat]}, path, 0)
+		c.treeCategory(treeItem{cat: cat, kinds: s.schema.membersOf(cat)}, path, 0)
 	}
 	for _, k := range kinds {
 		c.treeKind(k, path, 0)
@@ -344,19 +344,19 @@ func (s *Site) treeItems(k *resolve.Node) []treeItem {
 			byCat[x] = true
 			continue
 		}
-		for _, cat := range s.Checker.Categories(x) {
+		for _, cat := range s.schemaCats(x) {
 			count[cat]++
 		}
 	}
 	groupOf := func(x *resolve.Node) *resolve.Node {
-		cs := s.Checker.Categories(x)
+		cs := s.schemaCats(x)
 		for _, cat := range cs {
 			if byCat[cat] {
 				return cat
 			}
 		}
 		for _, cat := range cs {
-			if count[cat] > 1 && 2*count[cat] > len(s.schema.members[cat]) {
+			if count[cat] > 1 && 2*count[cat] > len(s.schema.membersOf(cat)) {
 				return cat
 			}
 		}
@@ -378,7 +378,7 @@ func (s *Site) treeItems(k *resolve.Node) []treeItem {
 	for _, x := range accepted {
 		switch {
 		case s.Checker.IsCategory(x):
-			add(x, s.schema.members[x]...)
+			add(x, s.schema.membersOf(x)...)
 		case groupOf(x) != nil:
 			add(groupOf(x), x)
 		default:
@@ -491,7 +491,7 @@ func (s *Site) kindForms(k *resolve.Node) (heron, md string) {
 		attrs = append(attrs, p.Name+`="…"`)
 	}
 	holds, prose := false, false
-	for _, a := range s.Checker.AcceptEntries(k) {
+	for _, a := range s.schemaAccepts(k) {
 		switch {
 		case a.Kind != nil || a.Category != nil:
 			holds = true
@@ -584,7 +584,7 @@ func (s *Site) kindPage(c *Ctx) error {
 	if l := s.layerOf(k); l != "" {
 		rows = append(rows, [2]string{label("docs.schema.layer"), esc(sentenceCase(strings.ToLower(l)))})
 	}
-	if cats := s.Checker.Categories(k); len(cats) > 0 {
+	if cats := s.schemaCats(k); len(cats) > 0 {
 		rows = append(rows, [2]string{label("docs.schema.belongs_to"), s.schemaLinks2(cats)})
 	}
 	if kinds, cats := s.holdersOf(k); len(kinds)+len(cats) > 0 {
