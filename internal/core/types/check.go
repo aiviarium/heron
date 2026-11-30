@@ -16,9 +16,11 @@ import (
 // Checker type-checks one resolved tree. Its queries, such as Meta, Field
 // and KindOf, are what lints and the language server read.
 type Checker struct {
-	Tree  *resolve.Tree
-	diags diag.List
-	metas map[*resolve.Node]*meta
+	Tree *resolve.Tree
+	// annotated is the node whose annotations are being checked.
+	annotated *resolve.Node
+	diags     diag.List
+	metas     map[*resolve.Node]*meta
 
 	aliasBusy map[*resolve.Node]bool
 	fieldBusy map[*resolve.Node]bool
@@ -425,9 +427,11 @@ func childOf(n *syntax.Node, k syntax.Kind) *syntax.Node {
 // sites checks annotations, docs, prose and code from every site.
 func (c *Checker) sites(n *resolve.Node, annotations bool) {
 	if annotations {
+		c.annotated = n
 		for _, a := range n.Annotations {
 			c.annotation(a)
 		}
+		c.annotated = nil
 		for _, a := range n.GroupAnnotations {
 			c.annotation(a)
 		}
@@ -1400,6 +1404,19 @@ func describe(c *Checker, n *resolve.Node) string {
 	return what
 }
 
+// annotatedName is the name a statement of a binding names the node whose
+// annotations are being checked by: Note, or Note.title for a member.
+func (c *Checker) annotatedName() string {
+	n := c.annotated
+	if n == nil || n.Name == "" {
+		return ""
+	}
+	if p := n.Parent; p != nil && p.Name != "" && c.IsType(p) {
+		return p.Name + "." + n.Name
+	}
+	return n.Name
+}
+
 func builtin(name string) *resolve.Node {
 	return resolve.Builtins().Node.Child(name)
 }
@@ -1427,7 +1444,7 @@ func (c *Checker) annotation(s resolve.Site) {
 			}
 			return
 		}
-		if hint := TransportAnnotation(segs); hint != "" {
+		if hint := TransportAnnotationOn(segs, c.annotatedName()); hint != "" {
 			c.errorf(s.File, a.Path().N, "transport-annotation", "@%s binds the contract to a transport, which a binding does now: %s", strings.Join(segs, "."), hint)
 			if d == nil {
 				c.argExprs(a.Args(), s.Scope, s.File)
