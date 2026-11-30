@@ -86,3 +86,16 @@ func TestLinkToImportedDeclaration(t *testing.T) {
 		t.Errorf("guide lacks %q:\n%s", want, f.HTML)
 	}
 }
+
+// An element's text stays its prose when a block of the tree adds to the
+// node it declares, as `guide { … }` adds to `<section id="guide">`.
+func TestElementProseWithBlock(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"index.heron": "import(\"std/schema@1\", \"std/doc@1\")\n\np: package(version = \"1.0\") {\n  include(\"./g.heron.md\")\n  g {\n    a: section {}\n  }\n}\n",
+		"g.heron.md":  "<section id=\"g\" @display=\"Authoring\">\nHow to write it: which kind says what.\n</section>\n",
+	})
+	s := site(t, filepath.Join(dir, "index.heron"))
+	if got := s.proseHTML(s.Tree.Find("p.g")); got != "<p>How to write it: which kind says what.</p>" {
+		t.Errorf("the element's text is lost beside a block: %q", got)
+	}
+}
