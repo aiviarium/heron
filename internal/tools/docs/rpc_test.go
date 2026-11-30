@@ -156,7 +156,7 @@ func TestSparrowBinding(t *testing.T) {
 		`data-binding-tab="sparrow">Sparrow</button>`, `<div class="binding" data-binding="sparrow" hidden>`,
 		`<span class="method m-sparrow">Sparrow</span><code class="path">acme.parcels/getParcel</code>`,
 		`<span class="tk-num">0</span> <span class="tk-name">getParcel</span>`, `href="#parcels.get_parcel.sparrow.input"`,
-		`<dt>Facet</dt><dd><code>acme.parcels</code> <span class="mark">Facet id <code>16</code></span></dd><dt>Method id</dt><dd><code>0</code></dd><dt>Flags</dt><dd><code>idempotent</code></dd>`,
+		`<dt>Facet</dt><dd><a class="ref" href="parcels_sparrow.html"><code>acme.parcels</code></a> <span class="mark">Facet id <code>16</code></span></dd><dt>Method id</dt><dd><code>0</code></dd><dt>Flags</dt><dd><code>idempotent</code></dd>`,
 		`<span class="fnum" title="Tag">1</span> <code class="fname">tenant</code> <code class="t"><span class="tk-type">string</span></code> <span class="mark">optional</span>`,
 		`<code class="status err" title="Core code">not_found</code> <code class="status-code">5</code>`,
 	)
@@ -166,7 +166,7 @@ func TestSparrowBinding(t *testing.T) {
 	api := f["parcels.html"]
 	mustHave(t, "parcels", api,
 		`data-binding-tab="sparrow">Sparrow</button>`,
-		`<dt>Facet</dt><dd><code class="rpc-service">acme.parcels</code>`, `<dt>Version</dt><dd><code>1.0.0</code></dd>`,
+		`<dt>Facet</dt><dd><a class="ref" href="parcels_sparrow.html"><code class="rpc-service">acme.parcels</code></a>`, `<dt>Version</dt><dd><code>1.0.0</code></dd>`,
 		`<dt>Service</dt><dd><code>Parcels</code> <span class="mark">Service id <code>0</code></span></dd>`, `<dt>Facet hash</dt><dd><code class="rpc-hash" title="01`,
 		`<code class="rpc-sig-line">4 navigate(stream&lt;Position&gt;) <span class="tk-kw">returns</span> (stream&lt;Instruction&gt;)</code>`,
 	)
