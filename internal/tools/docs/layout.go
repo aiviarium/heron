@@ -632,7 +632,7 @@ const themeScript = `<script>try{var t=localStorage.getItem("heron-theme");if(t=
 // in the heron layer, so docs.css and a theme package's layer win over it
 // once they load.
 var canvasStyle = sync.OnceValue(func() string {
-	dark, light := "#111111", "#ffffff"
+	dark, light := "#0a0a0a", "#ffffff"
 	if set, err := tokens.Load(); err == nil {
 		for _, c := range set.Colors {
 			if c.Name == "bg-page" {

@@ -1,0 +1,7 @@
+{
+  "name": "@heron/theme-flair",
+  "version": "1.0.0",
+  "description": "Flair, a docs theme for Heron: a compact one-row header, content flat on the page and a quiet wash of the project colour.",
+  "license": "MIT OR Apache-2.0",
+  "files": ["heron-theme.json", "tokens.json", "flair.css", "README.md"]
+}
