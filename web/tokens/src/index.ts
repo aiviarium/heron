@@ -5,7 +5,7 @@ export const colors = {
   "bg-raised": { dark: "#121212", light: "#f8f8f8" },
   "bg-soft": { dark: "#181818", light: "#f3f3f3" },
   "bg-highlight": { dark: "#232323", light: "#e9e9e9" },
-  "bg-topbar": { dark: "rgba(18, 18, 18, 0.8)", light: "rgba(248, 248, 248, 0.82)" },
+  "bg-topbar": { dark: "rgba(10, 10, 10, 0.82)", light: "rgba(255, 255, 255, 0.85)" },
   "bg-button": { dark: "#202020", light: "#efefef" },
   "bg-button-hover": { dark: "#2a2a2a", light: "#e5e5e5" },
   "border-faint": { dark: "rgba(255, 255, 255, 0.07)", light: "rgba(0, 0, 0, 0.06)" },

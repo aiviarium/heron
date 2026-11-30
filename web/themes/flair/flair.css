@@ -27,6 +27,8 @@ body::before {
 
 /* --- header: one row, the logo, the areas as tabs, then search and controls --- */
 .topbar { border-bottom-color: var(--h-border-faint); }
+/* The bar lets the wash through, so the page and the bar share one tint. */
+.topbar::before { -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 .topbar-in { max-width: none; padding: 0 24px; gap: var(--h-space-3); }
 .tabs { margin-left: var(--h-space-4); gap: 2px; }
 .tabs a { padding: 0 10px; font-size: 13.5px; }
