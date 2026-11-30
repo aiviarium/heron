@@ -72,7 +72,7 @@ func TestAsyncAPI(t *testing.T) {
 	}
 	// Run as one of every target, it writes nothing.
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte("import(\"std/types@1\", \"std/http@1\")\n\n@http(base_path = \"/v1\")\nsvc: api {\n  @http<get>(\"/a\")\n  a(): op(String)\n}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte("import(\"std/types@2\", \"std/http@2\")\n\nsvc: service {\n  a(): call(String)\n}\n\nsvc_http: http.binding(svc, base_path = \"/v1\") {\n  a = get(\"/a\")\n}\n"), 0o644)
 	eid, _ := resolve.Canonical(filepath.Join(dir, "index.heron"))
 	r2 := check.NewSession().Check(eid)
 	reg := registry.New()

@@ -431,3 +431,10 @@ also_http: http.binding(also, base_path = "/also") {
 		t.Errorf("the apis aren't by size, then as declared:\n%s", nav)
 	}
 }
+
+// A call's page lists the bindings that expose it.
+func TestCallBindingsListed(t *testing.T) {
+	f := parcelPages(t)
+	mustHave(t, "get_parcel", f["parcels.get_parcel.html"], `<dt>Bindings</dt><dd><code>parcels_http</code>, <code>parcels_grpc</code>, <code>parcels_rpc</code>, <code>parcels_sparrow</code></dd>`)
+	mustHave(t, "navigate", f["parcels.navigate.html"], `<dt>Bindings</dt><dd><code>parcels_grpc</code>, <code>parcels_sparrow</code></dd>`)
+}

@@ -799,6 +799,14 @@ func renderOp(c *Ctx) error {
 		}
 		facts = append(facts, `<dt>`+esc(label("docs.label.carries_out"))+`</dt><dd>`+strings.Join(ls, ", ")+`</dd>`)
 	}
+	// The bindings that expose it, by name.
+	var bnames []string
+	for _, e := range s.rpc().Bindings.EntriesOf(n) {
+		bnames = append(bnames, `<code>`+esc(e.Binding.Name())+`</code>`)
+	}
+	if len(bnames) > 0 {
+		facts = append(facts, `<dt>`+esc(label("docs.label.bindings"))+`</dt><dd>`+strings.Join(bnames, ", ")+`</dd>`)
+	}
 	for _, a := range o.crossCutting {
 		v := ""
 		if a.a.Args().N != nil {
