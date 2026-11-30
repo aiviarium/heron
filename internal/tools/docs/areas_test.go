@@ -235,7 +235,7 @@ func TestGapsAndContractCoverage(t *testing.T) {
 
 // groupTree groups areas under entries of the top bar: Learn a tab of its
 // own, Docs a group of one area, Specification a group of two, one of
-// them an area of two nodes with its own title and icon.
+// them an area of two nodes with its own title, icon and description.
 const groupTree = `import("std/doc@1", "std/site@1")
 
 @icon("graduation-cap")
@@ -274,15 +274,16 @@ site {
     area(core, wire) {
       title = "Core protocol"
       icon = "layers"
+      description = "Sessions, calls and the wire, under every profile."
     }
   }
 }
 `
 
 // A group is one entry of the top bar, at the place of its first area,
-// opening to its areas with their icon and first sentence, current where
-// the page is in one of them; a group the lens keeps one area of is a tab
-// titled as the group; an area of several nodes lists each node's page
+// opening to its areas with their icon and description, else their first
+// sentence, current where the page is in one of them; a group the lens
+// keeps one area of is a tab titled as the group; an area of several nodes lists each node's page
 // with the pages below it, titled and marked as the area says.
 func TestSiteGroups(t *testing.T) {
 	dir := writeFiles(t, map[string]string{"index.heron": groupTree})
@@ -294,7 +295,7 @@ func TestSiteGroups(t *testing.T) {
 		`<a href="guide.html">Docs</a>`,
 		`<details class="tab-menu" data-current><summary>Specification</summary><ul>`,
 		`<a href="language.html"><span class="tab-menu-title">`, `Language</span><span class="tab-menu-text">The language, part by part.</span>`,
-		`<a href="core.html" aria-current="true"><span class="tab-menu-title">`, `Core protocol</span><span class="tab-menu-text">The core protocol.</span>`)
+		`<a href="core.html" aria-current="true"><span class="tab-menu-title">`, `Core protocol</span><span class="tab-menu-text">Sessions, calls and the wire, under every profile.</span>`)
 	if i, j, k := strings.Index(tabs, ">Learn<"), strings.Index(tabs, ">Docs<"), strings.Index(tabs, ">Specification<"); i > j || j > k {
 		t.Errorf("the top bar doesn't keep the site block's order:\n%s", tabs)
 	}

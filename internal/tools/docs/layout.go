@@ -429,8 +429,9 @@ func (s *Site) tabs(p *Page) []tab {
 }
 
 // tabMenu writes a group's entry of the top bar: its title, opening to
-// each of its areas with its icon, its title and the first sentence of
-// its first node's prose, each a plain link that works without a script.
+// each of its areas with its icon, its title and its description, or the
+// first sentence of its first node's prose, each a plain link that works
+// without a script.
 func (s *Site) tabMenu(b *strings.Builder, t tab) {
 	cur := ""
 	if t.cur {
@@ -443,12 +444,24 @@ func (s *Site) tabMenu(b *strings.Builder, t tab) {
 			cur = ` aria-current="true"`
 		}
 		b.WriteString(`<li><a href="` + attr(s.href(x.first.File)) + `"` + cur + `><span class="tab-menu-title">` + s.areaIcon(x.area) + esc(x.title) + `</span>`)
-		if t := firstSentence(inlineParagraph(s.proseHTML(x.area.Node))); t != "" {
+		if t := s.areaText(x.area); t != "" {
 			b.WriteString(`<span class="tab-menu-text">` + t + `</span>`)
 		}
 		b.WriteString(`</a></li>`)
 	}
 	b.WriteString(`</ul></details>`)
+}
+
+// areaText is the sentence a menu describes an area by, as HTML: its own
+// `description`, or else the first sentence of its first node's prose.
+func (s *Site) areaText(a *Area) string {
+	if a.Description != "" {
+		return esc(a.Description)
+	}
+	if a.Node == nil {
+		return ""
+	}
+	return firstSentence(inlineParagraph(s.proseHTML(a.Node)))
 }
 
 // areaIcon is the icon an area shows: the one it names, or its first
@@ -511,7 +524,7 @@ func (s *Site) areaSwitch(b *strings.Builder, a *Area) {
 			cur = ` aria-current="true"`
 		}
 		b.WriteString(`<li><a href="` + attr(s.href(s.firstPage(x).File)) + `"` + cur + `><span class="area-switch-title">` + s.areaIcon(x) + esc(x.Title) + `</span>`)
-		if t := firstSentence(inlineParagraph(s.proseHTML(x.Node))); t != "" {
+		if t := s.areaText(x); t != "" {
 			b.WriteString(`<span class="area-switch-text">` + t + `</span>`)
 		}
 		b.WriteString(`</a></li>`)

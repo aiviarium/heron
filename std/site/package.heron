@@ -131,19 +131,22 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
     title?: String
     /// The name of the area's icon, in place of its first node's @icon.
     icon?: String
+    /// The sentence the top bar's menus and the area switcher describe the
+    /// area by, in place of the first sentence of its first node's prose.
+    description?: String
   }
 
   /// Where an area is offered: as a tab in the top bar (the default), or
   /// in the area switcher at the top of the sidebar, which lists the
-  /// switcher's areas with their icon and the first sentence of their
-  /// prose.
+  /// switcher's areas with their icon and their description, or else the
+  /// first sentence of their prose.
   tab: flag(on = [area], group = "placement")
   menu: flag(on = [area], group = "placement")
 
   /// An entry of the top bar, among the tabs where the site block writes
   /// it, that opens a menu of its areas, each with its icon, its title and
-  /// the first sentence of its first node's prose. A group of one area is a
-  /// tab of that area, titled `title`.
+  /// its description, or else the first sentence of its first node's prose.
+  /// A group of one area is a tab of that area, titled `title`.
   group(title: String): kind {
     accept(kind = area)
   }

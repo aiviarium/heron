@@ -25,7 +25,7 @@ func (s *Site) arrangeAreas(docs, ref *Area) {
 		if title == "" {
 			title = displayName(s, d.Node)
 		}
-		a := &Area{Key: "area:" + d.Node.Path(), Title: title, Node: d.Node, Nodes: d.Nodes, Icon: d.Icon, Menu: d.Menu && d.Group == nil, Group: d.Group}
+		a := &Area{Key: "area:" + d.Node.Path(), Title: title, Node: d.Node, Nodes: d.Nodes, Icon: d.Icon, Description: d.Description, Menu: d.Menu && d.Group == nil, Group: d.Group}
 		declared = append(declared, a)
 	}
 	areaOf := func(n *resolve.Node) *Area {

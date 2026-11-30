@@ -100,6 +100,9 @@ type Area struct {
 	Nodes []*resolve.Node
 	// Icon is the name of the icon the area sets, or "" for its node's.
 	Icon string
+	// Description is the sentence the area sets for the menus that offer
+	// it, or "" for its first node's first sentence.
+	Description string
 	// Menu is set for an area the docs block offers in the switcher.
 	Menu bool
 	// Group is the `group(…)` whose menu offers the area, or nil.
