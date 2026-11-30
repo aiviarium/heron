@@ -43,6 +43,7 @@ func (s *Site) schemaLanding(c *Ctx) error {
 		}
 		c.schemaKindsList(p)
 		c.schemaAnnotationsList(p)
+		c.schemaFragmentsList(p)
 		c.schemaFlagsList(p)
 		c.schemaCategoriesList(p)
 	}

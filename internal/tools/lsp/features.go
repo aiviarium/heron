@@ -77,7 +77,12 @@ func (s *Session) hover(params json.RawMessage) (any, error) {
 		return Hover{Contents: MarkupContent{Kind: "markdown", Value: "`" + s.displayID(t.file) + "`"}, Range: &rng}, nil
 	case t.local != nil:
 		kind := "let"
-		if t.local.Param {
+		switch {
+		case t.local.Context:
+			kind = "the node that invokes the fragment"
+		case t.local.Expect:
+			kind = "a member the invoking node is expected to have"
+		case t.local.Param:
 			kind = "parameter"
 		}
 		sig := t.local.Name
@@ -120,6 +125,9 @@ func (s *Session) hover(params json.RawMessage) (any, error) {
 	}
 	if refs := referenceWords(r.res.Checker, n); refs != "" {
 		b.WriteString("\n\nreferences " + refs)
+	}
+	if inv := s.invocationOf(n); inv != "" {
+		b.WriteString("\n\n" + inv)
 	}
 	if ks := s.referenceKindLinks(r.res.Checker, n); ks != "" {
 		b.WriteString("\n\nits references name " + ks)

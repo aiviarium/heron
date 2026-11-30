@@ -40,6 +40,10 @@ type Checker struct {
 	errKids map[*resolve.Node][]*resolve.Node
 	// variants caches each union's variants.
 	variants map[*resolve.Node][]UnionVariant
+	// fragDiags caches the problems of each fragment's declaration.
+	fragDiags map[*resolve.Node]map[string]bool
+	// pkgKind is std/schema's package, once found.
+	pkgKind *resolve.Node
 }
 
 // New returns a checker for a tree.
@@ -85,9 +89,27 @@ func (c *Checker) CheckNode(n *resolve.Node) diag.List {
 }
 
 func (c *Checker) walk(n *resolve.Node) {
+	if n.Use != nil {
+		// A member an invocation of a fragment added: only what depends
+		// on the invocation is reported, and at the invocation.
+		saved := c.diags
+		c.diags = nil
+		c.walkNode(n)
+		ds := c.useDiags(n.Use, c.diags)
+		c.diags = append(saved, ds...)
+		return
+	}
+	c.walkNode(n)
+}
+
+func (c *Checker) walkNode(n *resolve.Node) {
 	c.own(n)
 	for _, ch := range n.Children {
 		c.walk(ch)
+	}
+	if n.Fragment != nil && n.Fragment.Body != nil {
+		// A fragment's body is checked once, where it's declared.
+		c.walk(n.Fragment.Body)
 	}
 }
 
@@ -119,6 +141,8 @@ func (c *Checker) own(n *resolve.Node) {
 			c.checkConstants(n)
 		case IsStd(c.KindOf(n), "core", "core.macro"):
 			c.checkMacro(n)
+		case n.Fragment != nil:
+			c.checkFragment(n)
 		}
 	case resolve.ShapeAnon:
 		c.anon(n)
@@ -273,11 +297,30 @@ func (c *Checker) insteadStrength(n *resolve.Node) {
 // bodyContent checks a body against what its kind accepts: prose, code,
 // and child kinds directly or through categories, each up to its max.
 func (c *Checker) bodyContent(n *resolve.Node) {
+	if n.Shape == resolve.ShapeFragment {
+		// A body of each kind the fragment's on lists.
+		for _, k := range c.On(n.Parent) {
+			if c.IsKind(k) && !IsStd(k, "schema", "schema.package") {
+				c.bodyContentAs(n, k)
+			}
+		}
+		return
+	}
 	k := c.KindOf(n)
 	if k == nil || c.IsPackage(n) || n.Decl.File == nil {
 		return
 	}
+	c.bodyContentAs(n, k)
+}
+
+func (c *Checker) bodyContentAs(n, k *resolve.Node) {
 	at := n.Decl
+	if n.Shape == resolve.ShapeFragment && n.Parent.Fragment != nil {
+		at = n.Parent.SourceSite
+		if at.N == nil {
+			at = n.Parent.Decl
+		}
+	}
 	prose := len(n.Prose) > 0
 	if n.Shape == resolve.ShapeValue {
 		switch n.Value.(type) {
@@ -299,7 +342,7 @@ func (c *Checker) bodyContent(n *resolve.Node) {
 			continue
 		}
 		x := c.KindOf(ch)
-		if x == nil || c.isMemberKind(x) {
+		if x == nil || c.isMemberKind(x) || IsStd(x, "schema", "schema.expects") {
 			continue
 		}
 		if ch.Name != "" {
@@ -396,6 +439,16 @@ func (c *Checker) sites(n *resolve.Node, annotations bool) {
 		sc := p.Scope
 		if n.Body != nil {
 			sc = n.Body
+		}
+		if u := p.Use(); u != nil && !inUse(n, u) {
+			// Text an invocation of a fragment added reads its names where
+			// the fragment is declared, and only what depends on the
+			// invocation is reported, there.
+			saved := c.diags
+			c.diags = nil
+			c.prose(p.N, p.Scope, p.File)
+			c.diags = append(saved, c.siteUseDiags(n, p, c.diags)...)
+			continue
 		}
 		if n.Shape == resolve.ShapeElement && p.N == n.Decl.N {
 			// An element's own text: its content, its nested elements aside.
@@ -974,6 +1027,10 @@ func (c *Checker) anon(n *resolve.Node) {
 	}
 	c.Refs[p] = d
 	switch {
+	case c.isInvocable(d):
+		c.invocation(n, d, args, sc, file)
+	case IsStd(d, "schema", "schema.expects"):
+		c.expectsCall(n)
 	case c.IsKind(d):
 		c.kindFlags(flags, d, sc, file)
 		c.flagGroups(flags.Idents(), file)

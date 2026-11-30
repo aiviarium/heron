@@ -87,13 +87,21 @@ func (c *Checker) metaOf(n *resolve.Node) *meta {
 			}
 			m.decl = m.t.decl
 		}
+	case resolve.ShapeFragment:
+		// A fragment's body is a body of the kinds its on lists, the
+		// first of them for what depends on one.
+		if on := c.On(n.Parent); len(on) > 0 && c.IsKind(on[0]) {
+			m.decl = on[0]
+			m.t = ty{decl: m.decl}
+		}
 	case resolve.ShapeAnon:
 		if p := calleePath(n); p != nil {
 			segs := resolve.PathSegs(p)
 			// Of the kinds the name could mean, the one the enclosing
 			// kind accepts wins, so `if {{ … }}` in a rule is the rule's
-			// condition even where std/doc's <if> is in scope too.
-			pred := func(x *resolve.Node) bool { return c.IsKind(x) && c.Accepts(n.Parent, x) }
+			// condition even where std/doc's <if> is in scope too. A
+			// fragment or macro wins too: an invocation is a call of one.
+			pred := func(x *resolve.Node) bool { return c.IsKind(x) && c.Accepts(n.Parent, x) || c.isInvocable(x) }
 			m.decl = c.lookupPath(n.Decl.Scope, n.Decl.File, off(p), segs, pred)
 			if m.decl != nil && len(m.decl.Overloads) > 0 && n.Decl.N.Kind == syntax.Invoke {
 				m.decl = c.pick(m.decl, ast.Invoke{N: n.Decl.N}.Args(), n, n.Decl.Scope, n.Decl.File)
@@ -136,8 +144,8 @@ func (c *Checker) Macro(n *resolve.Node) *resolve.Node {
 	if p == nil {
 		return nil
 	}
-	b := c.lookupBinding(n.Decl.Scope, n.Decl.File, off(p), resolve.PathSegs(p))
-	if b.Node == nil || !IsStd(c.KindOf(b.Node), "core", "core.macro") {
+	b := c.lookupWanted(n.Decl.Scope, n.Decl.File, off(p), resolve.PathSegs(p), c.IsMacro)
+	if b.Node == nil || !c.IsMacro(b.Node) {
 		return nil
 	}
 	return b.Node

@@ -96,6 +96,7 @@ func (c *Ctx) titlePre(pre, extra string) {
 	if !strings.Contains(extra, `class="kind"`) && pre == "" {
 		extra += c.Site.kindTag(c.Node)
 	}
+	extra += c.Site.fromFragment(c.Node)
 	c.HeadingPre(c.Level, Anchor(c.Node), pre, displayName(c.Site, c.Node), extra)
 }
 

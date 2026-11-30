@@ -125,8 +125,8 @@ func checkVisibleText(t *testing.T, name string, s *Site) {
 	addWords("curl HTTP Content Type application json BASE_URL const result await")
 	{
 		local := map[string]bool{}
-		// The tree's files and its macros' template files.
-		src := append(append([]*resolve.File(nil), s.Tree.Files...), s.Tree.Templates...)
+		// The tree's files and its macros' template and fragment files.
+		src := append(append(append([]*resolve.File(nil), s.Tree.Files...), s.Tree.Templates...), s.Tree.Fragments...)
 		// A project shows the names of the spec package it implements, and
 		// a docs tree the text of the packages its subject imports.
 		seen := map[*resolve.Tree]bool{}
@@ -137,7 +137,7 @@ func checkVisibleText(t *testing.T, name string, s *Site) {
 					continue
 				}
 				seen[imp.Tree] = true
-				src = append(append(src, imp.Tree.Files...), imp.Tree.Templates...)
+				src = append(append(append(src, imp.Tree.Files...), imp.Tree.Templates...), imp.Tree.Fragments...)
 				imports(imp.Tree)
 			}
 		}

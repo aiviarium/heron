@@ -24,7 +24,7 @@ type Region = registry.ProseRegion
 // packages), in file order and then source order.
 func Project(t *resolve.Tree, c *types.Checker) []*Region {
 	owners := map[*syntax.Node]*resolve.Node{}
-	t.Walk(func(n *resolve.Node) {
+	t.WalkDecls(func(n *resolve.Node) {
 		if n.Shape == resolve.ShapeMounted {
 			return
 		}
@@ -35,8 +35,9 @@ func Project(t *resolve.Tree, c *types.Checker) []*Region {
 		}
 	})
 	p := &projector{c: c, owners: owners}
-	// What macros produced is prose of the tree too.
-	for _, f := range append(append([]*resolve.File(nil), t.Files...), t.Expansions...) {
+	// What macros produced is prose of the tree too, and so are the
+	// fragment files of the fragments it declares.
+	for _, f := range append(append(append([]*resolve.File(nil), t.Files...), t.Expansions...), t.Fragments...) {
 		p.file = f
 		if f.Tree == nil || f.Tree.Root == nil {
 			continue

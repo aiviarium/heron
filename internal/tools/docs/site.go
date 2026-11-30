@@ -292,7 +292,7 @@ func (s *Site) own(n *resolve.Node) bool {
 			return false
 		}
 	}
-	if n.Decl.File != nil && n.Decl.File.ID.IsStd() {
+	if n.Decl.File != nil && n.Decl.File.ID.IsStd() && !n.Invoked() {
 		return false
 	}
 	return true

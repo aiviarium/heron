@@ -188,12 +188,12 @@ func (f *fixtureRunner) checkFixture(b fixtures.Block, context string) FixtureRu
 		// The example's template files, beside it by the names they
 		// give themselves.
 		for _, o := range f.blocks {
-			if o.Path != b.Path || o.Mode != fixtures.ModeMacro {
+			if o.Path != b.Path || o.Mode != fixtures.ModeMacro && o.Mode != fixtures.ModeFragment {
 				continue
 			}
 			name := o.TemplateName()
 			if name == "" {
-				t.Fatalf("%s: a template file's block names itself on its first line, as // name.macro.heron", o.File)
+				t.Fatalf("%s: a template or fragment file's block names itself on its first line, as // name.macro.heron", o.File)
 			}
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(o.Content), 0o644); err != nil {
 				t.Fatal(err)
