@@ -61,8 +61,13 @@ func Run(r *registry.Registry, res *check.Result) diag.List {
 }
 
 // allowed reports whether a node or an ancestor carries
-// @lint(allow = [… name …]).
+// @lint(allow = [… name …]). A node an invocation of a fragment added
+// counts as allowing every lint: its fragment's declaration is what's
+// linted.
 func allowed(c *types.Checker, n *resolve.Node, name string) bool {
+	if n != nil && n.Invoked() {
+		return true
+	}
 	for x := n; x != nil; x = x.Parent {
 		for _, a := range append(append([]resolve.Site(nil), x.Annotations...), x.GroupAnnotations...) {
 			if c.Refs[childPath(a.N)] == nil || !types.IsStd(c.Refs[childPath(a.N)], "core", "core.lint") {

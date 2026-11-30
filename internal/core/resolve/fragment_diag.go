@@ -82,3 +82,31 @@ func DropDeclared(ds diag.List) diag.List {
 	}
 	return out
 }
+
+// WalkDecls calls f for every node of the tree in document order, as Walk
+// does, and for the members of each fragment's body as read where it's
+// declared, after the fragment.
+func (t *Tree) WalkDecls(f func(*Node)) {
+	var walk func(*Node)
+	walk = func(n *Node) {
+		f(n)
+		for _, c := range n.Children {
+			walk(c)
+		}
+		if n.Fragment != nil && n.Fragment.Body != nil {
+			walk(n.Fragment.Body)
+		}
+	}
+	walk(t.Root)
+}
+
+// Invoked reports whether a node is, or is in, a node an invocation of a
+// fragment added.
+func (n *Node) Invoked() bool {
+	for x := n; x != nil; x = x.Parent {
+		if x.Use != nil {
+			return true
+		}
+	}
+	return false
+}

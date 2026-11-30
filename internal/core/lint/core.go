@@ -25,6 +25,7 @@ func Register(r *registry.Registry) {
 		{Name: "repeated-import", Summary: "an import that an enclosing scope already makes", Run: wrap(repeatedImport)},
 		{Name: "rpc-code", Summary: "a JSON-RPC code in the reserved range", Run: wrap(rpcCodes)},
 		{Name: "redundant-code", Summary: "an override of an error's code that sets the code its status derives", Run: wrap(redundantCodes)},
+		{Name: "macro-as-fragment", Summary: "a macro whose template inserts only whole arguments, which a fragment says as tree", Run: wrap(macroAsFragment)},
 		{Name: "sparrow-id", Summary: "a Sparrow TypeId or method id left to the order it's reached in, while others of its facet are written", Run: wrap(sparrowIDs)},
 	} {
 		r.MustAddLint(l)
@@ -143,8 +144,10 @@ func sparrowIDs(in *Input) {
 
 // eachNode calls f for every node of the tree's own files.
 func eachNode(in *Input, f func(*resolve.Node)) {
-	in.Tree.Walk(func(n *resolve.Node) {
-		if n.Shape == resolve.ShapeMounted && n.Origin != nil && n.Decl.N == n.Origin.Decl.N {
+	// A fragment's body is linted where it's declared, and what an
+	// invocation added isn't linted again.
+	in.Tree.WalkDecls(func(n *resolve.Node) {
+		if n.Shape == resolve.ShapeMounted && n.Origin != nil && n.Decl.N == n.Origin.Decl.N || n.Invoked() {
 			return
 		}
 		f(n)
