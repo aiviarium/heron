@@ -53,7 +53,7 @@ refunds: service {
 refunds_http: http.binding(refunds, base_path = "/v1") {
   create = post("/refunds/:id", id = path(), dry = query(), key = header("Idempotency-Key"), refund = body())
   watch = get("/refunds/:id/events", id = path())
-  note = put("/refunds/:id/note", id = path())
+  note = put("/refunds/:id/note", id = path(), body = query())
   ping = post("/ping")
 }
 
@@ -103,7 +103,7 @@ func TestOpPageParts(t *testing.T) {
 			`<code class="status err">422</code>`, // the api's @throws
 			`<code class="status ok">200</code>`,  // the success response
 		},
-		"refunds.note.html":  {"Parameters"}, // a parameter named body is just a parameter
+		"refunds.note.html":  {"Query parameters"}, // a parameter named body is just a parameter
 		"refunds.watch.html": {"Messages", "Server to client", "Server-sent events"},
 		"refunds.chat.html":  {"Client to server", "Server to client", "WebSocket messages"},
 	} {
