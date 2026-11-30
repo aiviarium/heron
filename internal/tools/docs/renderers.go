@@ -36,6 +36,7 @@ func init() {
 		"types.union":     renderType,
 		"types.interface": renderType,
 		"core.task":       renderTask,
+		"apis.format":     renderFormat,
 		"spec.transition": renderTransition,
 	}
 	addIntentRenderers()

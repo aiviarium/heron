@@ -170,8 +170,11 @@ type Site struct {
 	navIcons     map[*Page]string // each entry's icon in the navigation, once worked out
 	anchors      map[string]*resolve.Node
 	implementors map[*resolve.Node][]*resolve.Node
-	// rpcModel is the tree's RPC projection, built on first use.
-	rpcModel *rpc.Model
+	// rpcModel is the tree's RPC projection, built on first use, and
+	// formatSet its formats.
+	rpcModel  *rpc.Model
+	formatSet *rpc.FormatSet
+	formats   []*resolve.Node
 	// jsonNames are the names in JSON the binding being rendered gives,
 	// while its pages are written.
 	jsonNames jsonnames.Names
@@ -422,6 +425,8 @@ func (s *Site) classify() {
 			s.diagnostics = append(s.diagnostics, n)
 		case k == "types.api":
 			s.apis = append(s.apis, n)
+		case k == "apis.format":
+			s.formats = append(s.formats, n)
 		case k == "spec.states":
 			s.lifecycles = append(s.lifecycles, n)
 		case s.isTypeDecl(n):
@@ -705,6 +710,16 @@ func (s *Site) buildPages() {
 		typeGroup(label("docs.nav.types"), rest)
 	}
 	typeGroup(label("docs.nav.errors"), s.errors)
+	if len(s.formats) > 0 {
+		// Each format with its CDDL, after the types it gives a wire form.
+		g := NavGroup{Title: label("docs.nav.formats")}
+		for _, f := range s.formats {
+			p := &Page{Node: f, File: s.fileFor(f), Title: f.Name, Layout: "type", Area: ref}
+			s.add(p)
+			g.Pages = append(g.Pages, p)
+		}
+		ref.Groups = append(ref.Groups, g)
+	}
 	s.referenceParts(docs, ref)
 
 	// The pages of the whole site: one small group at the bottom of every
