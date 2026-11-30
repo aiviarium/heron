@@ -549,8 +549,12 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 	}
 	// pad says whether an entry's list holds an entry with an icon, so
 	// an entry without one keeps an icon's space and the names line up.
-	var item func(q *Page, pad bool)
-	item = func(q *Page, pad bool) {
+	// sub says the entry is a sub-item: a branch's child, at any depth, or
+	// an entry of a group that opens. A sub-item never shows an icon; its
+	// text starts where its parent's does, and the guide runs down the
+	// column of the parent's icon.
+	var item func(q *Page, pad, sub bool)
+	item = func(q *Page, pad, sub bool) {
 		cur := ""
 		if q == p {
 			cur = ` aria-current="page"`
@@ -566,7 +570,7 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 			}
 			b.WriteString(`>` + esc(q.Method) + `</span>`)
 		}
-		if q.Layout != "op" {
+		if q.Layout != "op" && !sub {
 			if ic := s.navIcon(q); ic != "" {
 				b.WriteString(ic)
 			} else if ic := s.topNavIcon(q, a); ic != "" {
@@ -593,9 +597,8 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 			open = " open"
 		}
 		b.WriteString(`<li><details class="nav-branch" data-key="` + attr(q.File) + `"` + open + `><summary>` + link.String() + `</summary><ul>`)
-		kidsPad := s.anyNavIcon(q.Children)
 		for _, c := range q.Children {
-			item(c, kidsPad)
+			item(c, false, true)
 		}
 		b.WriteString(`</ul></details></li>`)
 	}
@@ -608,7 +611,7 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 			}
 		}
 		for _, q := range top {
-			item(q, true)
+			item(q, true, false)
 		}
 		b.WriteString(`</ul>`)
 	}
@@ -628,9 +631,8 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 				}
 			}
 			b.WriteString(`<div class="nav-group"><details class="nav-types nav-fold" data-key="fold:` + attr(g.Title) + `"` + open + `><summary>` + esc(g.Title) + `<span class="count">` + fmt.Sprint(len(g.Pages)) + `</span></summary><ul class="nav">`)
-			pad := s.anyNavIcon(g.Pages)
 			for _, q := range g.Pages {
-				item(q, pad)
+				item(q, false, true)
 			}
 			b.WriteString(`</ul></details></div>`)
 			continue
@@ -659,7 +661,7 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 		}
 		pad := s.anyNavIcon(listed)
 		for _, q := range listed {
-			item(q, pad)
+			item(q, pad, false)
 		}
 		b.WriteString(`</ul>`)
 		for _, fold := range []struct {
@@ -678,9 +680,8 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 				}
 			}
 			b.WriteString(`<details class="nav-types" data-key="` + fold.key + attr(fold.pages[0].File) + `"` + open + `><summary>` + esc(fold.title) + `<span class="count">` + fmt.Sprint(len(fold.pages)) + `</span></summary><ul class="nav">`)
-			pad := s.anyNavIcon(fold.pages)
 			for _, q := range fold.pages {
-				item(q, pad)
+				item(q, false, true)
 			}
 			b.WriteString(`</ul></details>`)
 		}
@@ -700,7 +701,7 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 			b.WriteString(`<li><a href="` + attr(s.href(s.firstPage(ref).File)) + `"` + cur + `>` + s.namedIcon(siteIcons["reference"], "icon") + `<span class="t">` + esc(ref.Title) + `</span></a></li>`)
 		}
 		for _, q := range s.sitePages {
-			item(q, pad)
+			item(q, pad, false)
 		}
 		b.WriteString(`</ul></div>`)
 	}

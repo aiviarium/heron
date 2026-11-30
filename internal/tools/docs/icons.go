@@ -66,10 +66,10 @@ var siteIcons = map[string]string{
 // navBlank keeps an icon's space before a name in the navigation.
 const navBlank = `<span class="icon nav-blank" aria-hidden="true"></span>`
 
-// navIcon is the icon an entry of the navigation shows before its name: its
-// node's own mark's, at any depth; an authored page's kind's, as its title
+// navIcon is the icon an entry of the navigation's top level shows before
+// its name: its node's own mark's; an authored page's kind's, as its title
 // shows it; or the icon of one of the site's own pages. Any other kind's
-// icon never shows there.
+// icon never shows there, and a sub-item shows none.
 func (s *Site) navIcon(q *Page) string {
 	if ic, ok := s.navIcons[q]; ok {
 		return ic
