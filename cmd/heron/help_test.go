@@ -33,7 +33,7 @@ func TestHelpIsTheSpec(t *testing.T) {
 	}
 	id, _ := resolve.Canonical(entry)
 	res := check.NewSession().Check(id)
-	cliNode := res.Tree.Find("heron.cli")
+	cliNode := res.Tree.Find("heron.tools.cli")
 	if cliNode == nil {
 		t.Fatal("the spec has no cli scope")
 	}

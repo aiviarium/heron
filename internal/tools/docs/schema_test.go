@@ -39,6 +39,9 @@ func mainOf(h string) string {
 	return h[i:j]
 }
 
+// refLinkRe matches the sidebar's link to the Reference, marked current.
+var refLinkRe = regexp.MustCompile(`<div class="nav-group nav-site"><ul class="nav"><li><a href="[^"]+" aria-current="true"><svg[^>]*>.*?</svg><span class="t">Reference</span></a></li>`)
+
 // The Reference area gathers the API reference, the schema reference and
 // the commands, each part under its heading where more than one has a
 // page; the API pages keep their place and look; commands leave the Docs
@@ -51,7 +54,12 @@ func TestReferenceParts(t *testing.T) {
 	if i, j := strings.Index(nav, `nav-part">API`), strings.Index(nav, `nav-part">Schema`); i < 0 || j < i {
 		t.Error("the API part doesn't come before the Schema part")
 	}
-	mustHave(t, "top bar", f["Server.html"], `<a href="Mode.html" aria-current="true">Reference</a>`)
+	if !refLinkRe.MatchString(nav) || !strings.Contains(nav, `<li><a href="Mode.html" aria-current="true">`) {
+		t.Error("the sidebar's site group doesn't link the Reference's first page as current")
+	}
+	if strings.Contains(f["Server.html"], `<nav class="tabs"`) {
+		t.Error("the Reference is offered as a tab of the top bar")
+	}
 
 	// A tree without std/schema has no Schema part, and its API reference
 	// no part headings.
@@ -65,7 +73,9 @@ func TestReferenceParts(t *testing.T) {
 	// The commands of the lenses' tree are in the Reference's CLI part.
 	_, lf := lensFiles(t, kite)
 	cmd := lf["explore/kite.cli.sync.html"]
-	mustHave(t, "command page", cmd, `aria-current="true">Reference</a>`)
+	if !refLinkRe.MatchString(cmd) {
+		t.Error("command page: the Reference isn't marked current")
+	}
 	mustHave(t, "command's section", lf["explore/kite.cli.html"], `href="kite.cli.sync.html"`)
 }
 
