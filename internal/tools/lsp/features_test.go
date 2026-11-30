@@ -668,6 +668,7 @@ func TestMacroProducedNodes(t *testing.T) {
 
 writer: actor {{ Writes the spec. }}
 
+@lint(allow = ["macro-as-fragment"])
 house_guide(author: Ref(actor)): macro = (heron)"""
   one_behaviour: rule($author) {
     should {{ state one behaviour in a rule }}
@@ -691,7 +692,7 @@ see: section {{ As [guide.one_behaviour] says. }}
 	if err := c.Call("textDocument/definition", pos(uri, at), &locs); err != nil {
 		t.Fatal(err)
 	}
-	if len(locs) != 1 || locs[0].URI != uri || locs[0].Range.Start.Line != 11 {
+	if len(locs) != 1 || locs[0].URI != uri || locs[0].Range.Start.Line != 12 {
 		t.Fatalf("definition of a produced node: %+v", locs)
 	}
 	if err := c.Call("textDocument/references", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": at, "context": map[string]any{"includeDeclaration": true}}, &locs); err != nil {
@@ -716,6 +717,7 @@ func TestMacroTemplateFile(t *testing.T) {
 writer: actor {{ Writes the spec. }}
 
 /// The house rules.
+@lint(allow = ["macro-as-fragment"])
 house_guide(author: Ref(actor)): macro(source = "./house_guide.macro.heron")
 
 guide: section {
@@ -750,7 +752,7 @@ see: section {{ As [guide.one_behaviour] says. }}
 	if err := c.Call("textDocument/definition", pos(turi, lsptest.At(tmpl, "$author", 0, 2)), &locs); err != nil {
 		t.Fatal(err)
 	}
-	if len(locs) != 1 || locs[0].URI != uri || locs[0].Range.Start.Line != 5 {
+	if len(locs) != 1 || locs[0].URI != uri || locs[0].Range.Start.Line != 6 {
 		t.Fatalf("definition of an insert: %+v", locs)
 	}
 	var h struct {

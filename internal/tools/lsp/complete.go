@@ -125,10 +125,10 @@ func (c *completer) items() []CompletionItem {
 			return c.names(c.scope(anc), func(resolve.Binding) bool { return true }, edit)
 		case linkDest.MatchString(c.src[lineStart:c.off]):
 			m := linkDest.FindStringSubmatch(c.src[lineStart:c.off])[1]
-			return c.pathItems(anc, m, edit)
+			return c.pathItems(anc, m, nil, edit)
 		case shortLinkStart.MatchString(c.src[lineStart:c.off]) && c.closesShortLink():
 			m := shortLinkStart.FindStringSubmatch(c.src[lineStart:c.off])[1]
-			return c.pathItems(anc, m, edit)
+			return c.pathItems(anc, m, nil, edit)
 		case strings.HasSuffix(before, "<") || strings.HasSuffix(before, "</"):
 			return c.names(c.scope(anc), func(b resolve.Binding) bool { return b.Node != nil && c.c.IsKind(b.Node) }, edit)
 		}
@@ -148,7 +148,11 @@ func (c *completer) items() []CompletionItem {
 		for hs > 0 && (isWordByte(head[hs-1]) || head[hs-1] == '.') {
 			hs--
 		}
-		return c.pathItems(anc, head[hs:]+".", edit)
+		var body *resolve.Node
+		if strings.TrimSpace(head[:hs]) == "" {
+			body = c.enclosing(anc)
+		}
+		return c.pathItems(anc, head[hs:]+".", body, edit)
 	case strings.HasSuffix(trimmed, ":") || inType(anc):
 		parent := c.enclosing(anc)
 		return c.names(c.scope(anc), func(b resolve.Binding) bool {
@@ -180,6 +184,10 @@ func (c *completer) items() []CompletionItem {
 			}
 		}
 		return append(out, c.names(c.scope(anc), func(b resolve.Binding) bool {
+			if b.Node != nil && (c.c.IsFragment(b.Node) || c.c.IsMacro(b.Node) && len(c.c.On(b.Node)) > 0) {
+				// Only the fragments and macros whose on lists this body.
+				return n != nil && c.c.Lands(n, b.Node)
+			}
 			return b.Local != nil || b.Node != nil && (c.c.IsKind(b.Node) || !c.isMeta(b.Node))
 		}, edit)...)
 	}
@@ -339,6 +347,10 @@ func (c *completer) enclosing(anc []*syntax.Node) *resolve.Node {
 			continue
 		}
 		if n := sites[a]; n != nil {
+			if n.Fragment != nil {
+				// A fragment's body, completed as a body of its on kinds.
+				return n.Fragment.Body
+			}
 			return n
 		}
 	}
@@ -399,7 +411,7 @@ func (c *completer) item(name string, b resolve.Binding, edit func(string) *Text
 		if k := c.c.KindOf(n); k != nil {
 			it.Detail = k.Name
 			switch k.Name {
-			case "func", "task", "op", "macro":
+			case "func", "task", "op", "macro", "fragment":
 				it.Kind = ciFunction
 			case "section":
 				it.Kind = ciModule
@@ -416,8 +428,9 @@ func (c *completer) item(name string, b resolve.Binding, edit func(string) *Text
 }
 
 // pathItems completes a dotted path: the children of what its head names,
-// or the names in scope when it has no dot yet.
-func (c *completer) pathItems(anc []*syntax.Node, path string, edit func(string) *TextEdit) []CompletionItem {
+// or the names in scope when it has no dot yet. At the start of a member
+// of body, a fragment or a macro with an on is offered only where it lands.
+func (c *completer) pathItems(anc []*syntax.Node, path string, body *resolve.Node, edit func(string) *TextEdit) []CompletionItem {
 	sc := c.scope(anc)
 	segs := strings.Split(path, ".")
 	if len(segs) <= 1 {
@@ -427,23 +440,39 @@ func (c *completer) pathItems(anc []*syntax.Node, path string, edit func(string)
 	if sc == nil {
 		return nil
 	}
-	b := sc.Lookup(segs[0], c.f, -1)
-	n := b.Node
-	for _, sg := range segs[1:] {
-		if n == nil {
-			break
+	// Every node the path reaches: a name may be bound more than once, as
+	// an imported package's root and the package it mounts.
+	var ns []*resolve.Node
+	sc.Each(segs[0], c.f, -1, func(b resolve.Binding) bool {
+		n := b.Node
+		for _, sg := range segs[1:] {
+			if n == nil {
+				break
+			}
+			n = n.Child(sg)
 		}
-		n = n.Child(sg)
-	}
-	if n == nil {
+		if n != nil {
+			ns = append(ns, n)
+		}
+		return true
+	})
+	if len(ns) == 0 {
 		return nil
 	}
 	var out []CompletionItem
-	for _, ch := range n.AllChildren() {
-		if ch.Name != "" {
-			out = append(out, c.item(ch.Name, resolve.Binding{Node: ch}, edit))
+	seen := map[string]bool{}
+	for _, n := range ns {
+		for _, ch := range n.AllChildren() {
+			if ch.Name != "" && !seen[ch.Name] {
+				seen[ch.Name] = true
+				if body != nil && (c.c.IsFragment(ch) || c.c.IsMacro(ch) && len(c.c.On(ch)) > 0) && !c.c.Lands(body, ch) {
+					continue
+				}
+				out = append(out, c.item(ch.Name, resolve.Binding{Node: ch}, edit))
+			}
 		}
 	}
+	n := ns[0]
 	for _, fd := range c.c.Fields(n) {
 		if n.Child(fd.Name) == nil {
 			out = append(out, CompletionItem{Label: fd.Name, Kind: ciField, Detail: fd.TypeName(), TextEdit: edit(fd.Name), SortText: "1"})

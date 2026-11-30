@@ -148,12 +148,16 @@ func (c *Checker) packageKind(n *resolve.Node) *resolve.Node {
 
 // Placed reports whether an invocation of a fragment or macro stands in a
 // body whose kind its `on` lists; a macro without `on` stands anywhere.
-func (c *Checker) Placed(inv, d *resolve.Node) bool {
+func (c *Checker) Placed(inv, d *resolve.Node) bool { return c.Lands(inv.Parent, d) }
+
+// Lands reports whether a fragment or macro may be invoked in a body: the
+// body's kind is one its `on` lists, as completion offers it.
+func (c *Checker) Lands(body, d *resolve.Node) bool {
 	on := c.On(d)
 	if len(on) == 0 {
 		return !c.IsFragment(d)
 	}
-	kinds := c.bodyKinds(inv.Parent)
+	kinds := c.bodyKinds(body)
 	if len(kinds) == 0 {
 		return false
 	}

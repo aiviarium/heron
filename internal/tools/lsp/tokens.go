@@ -193,6 +193,9 @@ func classify(t *syntax.Token, parent *syntax.Node, c *types.Checker, sites map[
 		return tokenType("modifier"), mods
 	}
 	if k := c.KindOf(n); k != nil {
+		if t := highlightToken(c, k); t >= 0 {
+			return t, mods
+		}
 		switch k.Name {
 		case "func", "task", "op", "macro", "hook":
 			return tokenType("function"), mods
@@ -204,4 +207,34 @@ func classify(t *syntax.Token, parent *syntax.Node, c *types.Checker, sites map[
 		return tokenType("enumMember"), mods
 	}
 	return tokenType("property"), mods
+}
+
+// highlightToken is the token class a kind's @highlight gives its nodes,
+// as std/schema gives fragments theirs, or -1.
+func highlightToken(c *types.Checker, k *resolve.Node) int {
+	for _, a := range k.Annotations {
+		if a.N == nil || a.N.Kind != syntax.Annotation {
+			continue
+		}
+		an := ast.Annotation{N: a.N}
+		if d := c.Refs[an.Path().N]; d == nil || !types.IsStd(d, "schema", "schema.highlight") {
+			continue
+		}
+		for _, x := range an.Args().Args() {
+			var e ast.Expr
+			switch x := x.(type) {
+			case ast.NamedArg:
+				e = x.Expr()
+			case ast.PositionalArg:
+				e = x.Expr()
+			}
+			if e == nil {
+				continue
+			}
+			if s, ok := resolve.StringValue(e.Syntax()); ok {
+				return tokenType(s)
+			}
+		}
+	}
+	return -1
 }

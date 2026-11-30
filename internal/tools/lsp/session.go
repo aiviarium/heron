@@ -640,7 +640,7 @@ func treeHas(r *check.Result, id resolve.FileID) bool {
 			return true
 		}
 	}
-	for _, f := range r.Tree.Templates {
+	for _, f := range append(append([]*resolve.File(nil), r.Tree.Templates...), r.Tree.Fragments...) {
 		if f.ID == id {
 			return true
 		}
@@ -664,7 +664,7 @@ func treeFiles(t *resolve.Tree) []resolve.FileID {
 				out = append(out, f.ID)
 			}
 		}
-		for _, f := range t.Templates {
+		for _, f := range append(append([]*resolve.File(nil), t.Templates...), t.Fragments...) {
 			out = append(out, f.ID)
 		}
 		for _, p := range t.Imports {
