@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/aiviarium/heron/internal/core/ast"
+	"github.com/aiviarium/heron/internal/core/bind"
 	"github.com/aiviarium/heron/internal/core/check"
 	"github.com/aiviarium/heron/internal/core/diag"
 	"github.com/aiviarium/heron/internal/core/resolve"
@@ -87,12 +88,12 @@ func Load(entryPath string) (*API, error) {
 	c := res.Checker
 	var server *resolve.Node
 	res.Tree.Walk(func(n *resolve.Node) {
-		if n.Name == "spec_server" && server == nil && c.KindOf(n) != nil && c.KindOf(n).Name == "api" {
+		if n.Name == "spec_server" && server == nil && c.KindOf(n) != nil && c.KindOf(n).Name == "service" {
 			server = n
 		}
 	})
 	if server == nil {
-		return nil, fmt.Errorf("no spec_server api in the tree")
+		return nil, fmt.Errorf("no spec_server service in the tree")
 	}
 	apiDir := filepath.Dir(string(server.Decl.File.ID))
 	emits := func(n *resolve.Node) bool {
@@ -116,15 +117,18 @@ func Load(entryPath string) (*API, error) {
 		}
 		a.Records = append(a.Records, r)
 	})
+	// The routes are the entries of the service's HTTP binding, and its
+	// sockets those of its WebSocket binding.
+	set := bind.All(res.Tree, c)
 	basePath := ""
-	for _, an := range (ast.Declare{N: server.Decl.N}).Annotations() {
-		if resolve.PathText(an.Path().N) != "http" {
-			continue
-		}
-		for _, arg := range an.Args().Args() {
-			if na, ok := arg.(ast.NamedArg); ok && na.Ident().Text == "base_path" {
-				basePath, _ = resolve.StringValue(na.Expr().Syntax())
-			}
+	var routes, sockets *bind.Binding
+	for _, b := range set.OfService(server) {
+		switch {
+		case b.Transport == "http" && routes == nil:
+			routes = b
+			basePath = b.Args.String(-1, "base_path")
+		case b.Transport == "ws" && sockets == nil:
+			sockets = b
 		}
 	}
 	baseID := server.Decl.File.ID
@@ -133,7 +137,14 @@ func Load(entryPath string) (*API, error) {
 		if !emits(n) {
 			continue
 		}
-		op, err := opOf(n, basePath)
+		var route, socket *bind.Entry
+		if routes != nil {
+			route = routes.Entry(n)
+		}
+		if sockets != nil {
+			socket = sockets.Entry(n)
+		}
+		op, err := opOf(n, route, socket, basePath)
 		if err != nil {
 			return nil, err
 		}
@@ -147,41 +158,36 @@ func Load(entryPath string) (*API, error) {
 	return a, nil
 }
 
-func opOf(n *resolve.Node, basePath string) (*Op, error) {
+func opOf(n *resolve.Node, route, socket *bind.Entry, basePath string) (*Op, error) {
 	d := ast.Declare{N: n.Decl.N}
 	op := &Op{Name: n.Name, Doc: docOf(n)}
-	for _, an := range d.Annotations() {
-		name := resolve.PathText(an.Path().N)
-		if name != "http" && name != "ws" {
-			continue
-		}
-		for _, arg := range an.Args().Args() {
-			if pa, ok := arg.(ast.PositionalArg); ok {
-				op.Path, _ = resolve.StringValue(pa.Expr().Syntax())
-			}
-		}
-		if name == "ws" {
-			op.Socket = true
-			continue
-		}
-		for _, fl := range an.Flags().Idents() {
-			op.Method = strings.ToUpper(fl.Text)
+	switch {
+	case route != nil:
+		op.Method = strings.ToUpper(route.Kind)
+		op.Path = route.Args.String(0, "path")
+	case socket != nil:
+		op.Socket = true
+		op.Path = socket.Args.String(0, "path")
+		if op.Path == "" {
+			op.Path = socket.Binding.Args.String(-1, "path")
 		}
 	}
 	if op.Path == "" || (!op.Socket && op.Method == "") {
-		return nil, fmt.Errorf("op %s has no @http<method>(path) or @ws(path)", n.Name)
+		return nil, fmt.Errorf("call %s has no route in the HTTP binding or message in the WebSocket binding", n.Name)
 	}
 	op.Path = basePath + op.Path
 	for _, p := range d.Params().Params() {
 		pr := Param{Name: p.Ident().Text, Type: refOf(p.Type(), p.Question() != nil)}
-		for _, an := range p.Annotations() {
-			switch w := resolve.PathText(an.Path().N); w {
-			case "body", "query", "path", "header":
-				pr.In = w
+		if route != nil {
+			if pl := route.Place[pr.Name]; pl != nil {
+				switch pl.Kind {
+				case "body", "query", "path", "header":
+					pr.In = pl.Kind
+				}
 			}
 		}
 		if pr.In == "" && !op.Socket {
-			return nil, fmt.Errorf("op %s: param %s says neither @body, @query, @path nor @header", n.Name, pr.Name)
+			return nil, fmt.Errorf("call %s: its route places %s neither with body(), query(), path() nor header()", n.Name, pr.Name)
 		}
 		op.Params = append(op.Params, pr)
 	}
