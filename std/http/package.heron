@@ -14,7 +14,7 @@ http: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
     service: Ref(types.service),
     base_path?: String,
     encodings?: List(Ref(apis.encoding)),
-  ): kind(entries_from = service) {
+  ): kind(layer = Layer.CONTRACT, entries_from = service) {
     accept(binding = types.call, kind = route)
     accept(binding = types.notification, kind = route)
     accept(kind = apis.server)

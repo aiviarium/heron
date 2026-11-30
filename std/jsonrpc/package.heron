@@ -37,7 +37,7 @@ jsonrpc: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
     encoding?: Ref(apis.encoding),
     params?: ParamStructure,
     batch?: Bool,
-  ): kind(entries_from = service) {
+  ): kind(layer = Layer.CONTRACT, entries_from = service) {
     accept(binding = types.call, kind = method)
     accept(binding = types.notification, kind = notification)
     accept(kind = apis.server)

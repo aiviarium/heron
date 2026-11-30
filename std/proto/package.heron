@@ -54,7 +54,7 @@ proto: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
     package: String,
     protocols?: List(Protocol),
     name?: String,
-  ): kind(entries_from = service) {
+  ): kind(layer = Layer.CONTRACT, entries_from = service) {
     accept(binding = types.call, kind = method)
     accept(kind = apis.server)
     accept(kind = code)

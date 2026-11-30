@@ -34,7 +34,7 @@ sparrow: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
   /// `service(…)` blocks bind contract services to the facet's services,
   /// and its statements number what the order would otherwise number.
   @icon("radio")
-  facet(name: String, version?: String, id?: Int): kind {
+  facet(name: String, version?: String, id?: Int): kind(layer = Layer.CONTRACT) {
     accept(kind = service)
     accept(kind = apis.server)
     accept(kind = code)
@@ -51,7 +51,7 @@ sparrow: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
   /// lowest free one from 0 where it's left out. Each entry is named after
   /// a call, as `get_parcel = method<idempotent>(0)`, or a notification, as
   /// `log_scan = notification()`.
-  service(service: Ref(types.service), name?: String, id?: Int): kind(entries_from = service) {
+  service(service: Ref(types.service), name?: String, id?: Int): kind(layer = Layer.CONTRACT, entries_from = service) {
     accept(binding = types.call, kind = method)
     accept(binding = types.notification, kind = notification)
   }

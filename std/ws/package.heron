@@ -6,7 +6,7 @@ ws: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
   /// Opens a socket at a path for a service: each entry, named after a call
   /// or notification, as `watch = message()`, is a message type on it.
   @icon("radio")
-  socket(service: Ref(types.service), path?: String): kind(entries_from = service) {
+  socket(service: Ref(types.service), path?: String): kind(layer = Layer.CONTRACT, entries_from = service) {
     accept(binding = types.call, kind = message)
     accept(binding = types.notification, kind = message)
     accept(kind = apis.server)
