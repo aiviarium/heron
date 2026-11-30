@@ -3,6 +3,7 @@ package docs
 import (
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/aiviarium/heron/internal/core/ast"
 	"github.com/aiviarium/heron/internal/core/icon"
@@ -19,9 +20,10 @@ import (
 
 // schemaPkg is one package of the schema reference.
 type schemaPkg struct {
-	name string        // the import name, as "std/spec", or the tree's own package's
-	node *resolve.Node // its package node, or nil for the tree's root
-	id   string        // its anchor on the landing page
+	name  string        // the import name, as "std/spec", or the tree's own package's
+	major int           // the major version it's imported at, 0 for the tree's own
+	node  *resolve.Node // its package node, or nil for the tree's root
+	id    string        // its anchor on the landing page
 
 	kinds, annotations, flags, categories, fragments []*resolve.Node
 }
@@ -44,7 +46,42 @@ type schemaRef struct {
 	links map[*resolve.Node][]*resolve.Node
 	// shared are the names more than one package's annotations carry.
 	shared map[string]bool
+	// byKey maps a standard declaration's file and path to the one the
+	// reference lists: a standard package the site names but the tree
+	// doesn't import is loaded apart from the tree, so a declaration can
+	// be reached as two nodes.
+	byKey map[string]*resolve.Node
 }
+
+// stdKey is a standard declaration's file and path, or "".
+func stdKey(n *resolve.Node) string {
+	if n == nil || n.Decl.File == nil || !n.Decl.File.ID.IsStd() {
+		return ""
+	}
+	return string(n.Decl.File.ID) + "#" + n.Path()
+}
+
+// canon is the node the reference lists for a declaration: itself, or the
+// same standard declaration as the reference loaded it.
+func (sr *schemaRef) canon(n *resolve.Node) *resolve.Node {
+	if n == nil {
+		return nil
+	}
+	if _, ok := sr.pkgOf[n]; ok {
+		return n
+	}
+	if k := stdKey(n); k != "" {
+		if x := sr.byKey[k]; x != nil {
+			return x
+		}
+	}
+	return n
+}
+
+func (sr *schemaRef) membersOf(n *resolve.Node) []*resolve.Node { return sr.members[sr.canon(n)] }
+func (sr *schemaRef) holdersOf(n *resolve.Node) []*resolve.Node { return sr.holders[sr.canon(n)] }
+func (sr *schemaRef) directOf(n *resolve.Node) []*resolve.Node  { return sr.direct[sr.canon(n)] }
+func (sr *schemaRef) pkgFor(n *resolve.Node) *schemaPkg         { return sr.pkgOf[sr.canon(n)] }
 
 // schemaPagePrefix starts the file of every page of the schema reference.
 const schemaPagePrefix = "_schema"
@@ -64,9 +101,11 @@ func (s *Site) importsSchema() bool {
 	return false
 }
 
-// schemaPackages are the packages the tree sees that declare a kind, an
-// annotation, a flag or a category: its own first, then the core, then its
-// imports, each once.
+// schemaPackages are the packages of the schema reference that declare a
+// kind, an annotation, a flag or a category: the tree's own first, with
+// the imported packages the site documents as areas, then the imported
+// packages the site block's schema names, the core first, then the
+// standard packages it names that the tree doesn't import, each once.
 func (s *Site) schemaPackages() []*schemaPkg {
 	if s.Config.NoReference {
 		return nil
@@ -116,12 +155,14 @@ func (s *Site) schemaPackages() []*schemaPkg {
 	}
 	// The tree's own: each package node it declares, then its root.
 	var ownPkgs []*resolve.Node
+	isOwn := map[*resolve.Node]bool{}
 	s.walk(func(n *resolve.Node) {
 		if s.own(n) && n.Name != "" && c.IsPackage(n) {
 			ownPkgs = append(ownPkgs, n)
 		}
 	})
 	for _, n := range ownPkgs {
+		isOwn[n] = true
 		p := &schemaPkg{name: n.Name, node: n, id: Anchor(n)}
 		collect(p, n, 0)
 		add(p)
@@ -139,17 +180,109 @@ func (s *Site) schemaPackages() []*schemaPkg {
 	// The core first: std/core, then std/spec.
 	sort.SliceStable(pkgs, func(i, j int) bool { return coreRank(pkgs[i].Name) < coreRank(pkgs[j].Name) })
 	pkgs = append(pkgs, s.Tree.Imports...)
+	// A standard package the schema names is listed at the major the tree
+	// imports, or loaded at its newest where the tree doesn't import it:
+	// never at two majors.
+	var stdNamed []string
+	for _, spec := range resolve.StdImports() {
+		if name, _, _ := strings.Cut(spec, "@"); s.schemaNamed(name) {
+			stdNamed = append(stdNamed, spec)
+		}
+	}
 	named := map[string]bool{}
+	var listed []*resolve.Package
 	for _, pk := range pkgs {
-		if pk == nil || pk.Node == nil || named[pk.Name] || seen[pk.Node] {
+		if pk == nil || pk.Node == nil || named[pk.Name] || seen[pk.Node] || isOwn[pk.Node] {
+			continue
+		}
+		if s.documentsPackage(pk.Node) {
+			// The package the site presents, or one an area is on, is the
+			// site's own.
+			named[pk.Name] = true
+			p := &schemaPkg{name: pk.Name, major: pk.Major, node: pk.Node, id: Anchor(pk.Node)}
+			collect(p, pk.Node, 0)
+			add(p)
+			continue
+		}
+		if !s.schemaNamed(pk.Name) {
 			continue
 		}
 		named[pk.Name] = true
-		p := &schemaPkg{name: pk.Name, node: pk.Node, id: Anchor(pk.Node)}
+		listed = append(listed, pk)
+	}
+	for _, spec := range stdNamed {
+		name, _, _ := strings.Cut(spec, "@")
+		if named[name] {
+			continue
+		}
+		if pk := loadStd(spec); pk != nil && pk.Node != nil {
+			named[name] = true
+			listed = append(listed, pk)
+		}
+	}
+	for _, pk := range listed {
+		if seen[pk.Node] {
+			continue
+		}
+		p := &schemaPkg{name: pk.Name, major: pk.Major, node: pk.Node, id: Anchor(pk.Node)}
 		collect(p, pk.Node, 0)
 		add(p)
 	}
 	return out
+}
+
+// schemaNamed reports whether the site block's schema names an imported
+// package: by its import path, or by a prefix ending in "*".
+func (s *Site) schemaNamed(name string) bool {
+	for _, pat := range s.Config.Schema {
+		pat, _, _ = strings.Cut(pat, "@")
+		if pre, ok := strings.CutSuffix(pat, "*"); ok {
+			if strings.HasPrefix(name, pre) {
+				return true
+			}
+		} else if pat == name {
+			return true
+		}
+	}
+	return false
+}
+
+// documentsPackage reports whether a package node is one the site
+// documents: the subject's, or one an area of the site is in.
+func (s *Site) documentsPackage(n *resolve.Node) bool {
+	for _, r := range s.importedRoots {
+		for x := r; x != nil; x = x.Parent {
+			if x == n {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// stdPackages loads the standard packages a site names but its tree
+// doesn't import, once for every site: they're embedded, so they never
+// change while heron runs.
+var stdPackages = struct {
+	sync.Mutex
+	r    *resolve.Resolver
+	pkgs map[string]*resolve.Package
+}{pkgs: map[string]*resolve.Package{}}
+
+// loadStd resolves a standard package by its import string, as
+// "std/http@2", or returns nil.
+func loadStd(spec string) *resolve.Package {
+	stdPackages.Lock()
+	defer stdPackages.Unlock()
+	if p, ok := stdPackages.pkgs[spec]; ok {
+		return p
+	}
+	if stdPackages.r == nil {
+		stdPackages.r = resolve.New(resolve.NewLoader())
+	}
+	p, _ := stdPackages.r.Package(spec)
+	stdPackages.pkgs[spec] = p
+	return p
 }
 
 func coreRank(name string) int {
@@ -165,10 +298,10 @@ func coreRank(name string) int {
 // buildSchema adds the schema reference's pages to the Reference area,
 // when the tree imports std/schema.
 func (s *Site) buildSchema(ref *Area) []NavGroup {
-	if !s.importsSchema() {
+	if !s.importsSchema() && len(s.Config.Schema) == 0 {
 		return nil
 	}
-	sr := &schemaRef{pkgOf: map[*resolve.Node]*schemaPkg{}, pages: map[*resolve.Node]*Page{}, pageOf: map[*Page]*resolve.Node{}, shared: map[string]bool{},
+	sr := &schemaRef{pkgOf: map[*resolve.Node]*schemaPkg{}, pages: map[*resolve.Node]*Page{}, pageOf: map[*Page]*resolve.Node{}, shared: map[string]bool{}, byKey: map[string]*resolve.Node{},
 		direct: map[*resolve.Node][]*resolve.Node{}, holders: map[*resolve.Node][]*resolve.Node{}, members: map[*resolve.Node][]*resolve.Node{}}
 	sr.pkgs = s.schemaPackages()
 	if len(sr.pkgs) == 0 {
@@ -227,22 +360,27 @@ func (s *Site) buildSchema(ref *Area) []NavGroup {
 			groups = append(groups, g)
 		}
 	}
+	for n := range sr.pkgOf {
+		if k := stdKey(n); k != "" {
+			sr.byKey[k] = n
+		}
+	}
 	// What accepts what.
 	for _, p := range sr.pkgs {
 		for _, k := range p.kinds {
-			for _, cat := range s.Checker.Categories(k) {
-				sr.members[cat] = appendOnce(sr.members[cat], k)
+			for _, cat := range s.schemaCats(k) {
+				sr.members[sr.canon(cat)] = appendOnce(sr.membersOf(cat), k)
 			}
 		}
 	}
 	for _, p := range sr.pkgs {
 		for _, k := range p.kinds {
-			for _, a := range s.Checker.AcceptEntries(k) {
+			for _, a := range s.schemaAccepts(k) {
 				switch {
 				case a.Kind != nil:
-					sr.direct[a.Kind] = appendOnce(sr.direct[a.Kind], k)
+					sr.direct[sr.canon(a.Kind)] = appendOnce(sr.directOf(a.Kind), k)
 				case a.Category != nil:
-					sr.holders[a.Category] = appendOnce(sr.holders[a.Category], k)
+					sr.holders[sr.canon(a.Category)] = appendOnce(sr.holdersOf(a.Category), k)
 				}
 			}
 		}
@@ -269,6 +407,7 @@ func (s *Site) schemaURL(n *resolve.Node) string {
 	if sr == nil || n == nil {
 		return ""
 	}
+	n = sr.canon(n)
 	if p := sr.pages[n]; p != nil {
 		return s.href(p.File)
 	}
@@ -280,7 +419,7 @@ func (s *Site) schemaURL(n *resolve.Node) string {
 
 // kindIcon is a kind's own icon, or the icon of the kind it extends.
 func (s *Site) kindIcon(k *resolve.Node, class string) string {
-	for x, i := k, 0; x != nil && i < 8; x, i = s.Checker.Extends(x), i+1 {
+	for x, i := k, 0; x != nil && i < 8; x, i = s.schemaExtends(x), i+1 {
 		if name, _, ok := icon.Mark(s.Checker, x); ok {
 			return s.namedIcon(name, class)
 		}
@@ -324,7 +463,7 @@ func (s *Site) writtenName(n *resolve.Node) string {
 	switch {
 	case s.Checker.IsAnnotation(n):
 		if sr := s.schema; sr != nil && sr.shared[n.Name] {
-			if p := sr.pkgOf[n]; p != nil && p.node != nil && !s.own(n) {
+			if p := sr.pkgFor(n); p != nil && p.node != nil && !s.own(n) {
 				q := p.name
 				if i := strings.LastIndexByte(q, '/'); i >= 0 {
 					q = q[i+1:]
@@ -352,7 +491,7 @@ func (s *Site) schemaLink(n *resolve.Node) string {
 // layerOf is a kind's layer, its own or the one of the kind it extends,
 // as written after the enum's name, or "".
 func (s *Site) layerOf(k *resolve.Node) string {
-	for x, i := k, 0; x != nil && i < 8; x, i = s.Checker.Extends(x), i+1 {
+	for x, i := k, 0; x != nil && i < 8; x, i = s.schemaExtends(x), i+1 {
 		if e := types.DeclNamedArg(x, "layer"); e != nil {
 			t := strings.TrimSpace(e.Syntax().Text())
 			if j := strings.LastIndexByte(t, '.'); j >= 0 {
@@ -389,9 +528,9 @@ func flagDefault(f *resolve.Node) bool {
 // categories it joins that some kind accepts.
 func (s *Site) holdersOf(k *resolve.Node) (kinds, cats []*resolve.Node) {
 	sr := s.schema
-	kinds = sr.direct[k]
-	for _, c := range s.Checker.Categories(k) {
-		if len(sr.holders[c]) > 0 {
+	kinds = sr.directOf(k)
+	for _, c := range s.schemaCats(k) {
+		if len(sr.holdersOf(c)) > 0 {
 			cats = append(cats, c)
 		}
 	}
@@ -412,12 +551,12 @@ type holdGroup struct {
 // text it reads.
 func (s *Site) holdsOf(k *resolve.Node) (groups []holdGroup, modes []string) {
 	sr := s.schema
-	entries := s.Checker.AcceptEntries(k)
+	entries := s.schemaAccepts(k)
 	inGroup := map[*resolve.Node]int{}
 	for _, a := range entries {
 		if a.Category != nil {
 			g := holdGroup{cat: a.Category, catMax: a.Max, max: map[*resolve.Node]int{}}
-			for _, m := range sr.members[a.Category] {
+			for _, m := range sr.membersOf(a.Category) {
 				g.kinds = append(g.kinds, m)
 				if _, ok := inGroup[m]; !ok {
 					inGroup[m] = len(groups)
@@ -491,7 +630,7 @@ func (s *Site) schemaLinks(n *resolve.Node) []*resolve.Node {
 	if sr.links == nil {
 		sr.links = map[*resolve.Node][]*resolve.Node{}
 		for p, target := range s.Checker.Refs {
-			if _, ok := sr.pkgOf[target]; !ok || !inLink(p) {
+			if sr.pkgFor(target) == nil || !inLink(p) {
 				continue
 			}
 			owner := s.owner(p)
@@ -612,4 +751,41 @@ func inLink(p *syntax.Node) bool {
 		}
 	}
 	return false
+}
+
+// schemaCats are the categories a kind joins, as the reference lists them.
+func (s *Site) schemaCats(k *resolve.Node) []*resolve.Node {
+	cs := s.Checker.Categories(k)
+	if s.schema == nil {
+		return cs
+	}
+	out := make([]*resolve.Node, len(cs))
+	for i, c := range cs {
+		out[i] = s.schema.canon(c)
+	}
+	return out
+}
+
+// schemaAccepts are the entries of a kind's body, their kinds and
+// categories as the reference lists them.
+func (s *Site) schemaAccepts(k *resolve.Node) []types.AcceptEntry {
+	es := s.Checker.AcceptEntries(k)
+	if s.schema == nil {
+		return es
+	}
+	out := make([]types.AcceptEntry, len(es))
+	for i, e := range es {
+		e.Kind, e.Category = s.schema.canon(e.Kind), s.schema.canon(e.Category)
+		out[i] = e
+	}
+	return out
+}
+
+// schemaExtends is the kind a kind extends, as the reference lists it.
+func (s *Site) schemaExtends(k *resolve.Node) *resolve.Node {
+	x := s.Checker.Extends(k)
+	if s.schema == nil {
+		return x
+	}
+	return s.schema.canon(x)
 }

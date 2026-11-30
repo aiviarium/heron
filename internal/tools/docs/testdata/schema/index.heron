@@ -97,3 +97,8 @@ Mode: enum {
   STRICT: Self
   LAX: Self
 }
+
+// The schema reference lists the standard packages beside the tree's own.
+site {
+  schema = ["std/*"]
+}

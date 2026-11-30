@@ -231,3 +231,83 @@ func TestGapsAndContractCoverage(t *testing.T) {
 		}
 	}
 }
+
+// groupTree groups areas under entries of the top bar: Learn a tab of its
+// own, Docs a group of one area, Specification a group of two, one of
+// them an area of two nodes with its own title and icon.
+const groupTree = `import("std/doc@1", "std/site@1")
+
+@icon("graduation-cap")
+learn: section {
+  | Start here.
+}
+
+guide: section {
+  | How to use it.
+}
+
+@icon("braces")
+language: section {
+  | The language, part by part.
+}
+
+core: section {
+  | The core protocol.
+
+  framing: section {
+    | Frames.
+  }
+}
+
+wire: section {
+  | The wire format.
+}
+
+site {
+  area(learn)
+  group("Docs") {
+    area(guide)
+  }
+  group("Specification") {
+    area(language)
+    area(core, wire) {
+      title = "Core protocol"
+      icon = "layers"
+    }
+  }
+}
+`
+
+// A group is one entry of the top bar, at the place of its first area,
+// opening to its areas with their icon and first sentence, current where
+// the page is in one of them; a group the lens keeps one area of is a tab
+// titled as the group; an area of several nodes lists each node's page
+// with the pages below it, titled and marked as the area says.
+func TestSiteGroups(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"index.heron": groupTree})
+	_, f := lensFiles(t, filepath.Join(dir, "index.heron"))
+	core := f["core.framing.html"]
+	tabs := tabsRe.FindString(core)
+	mustHave(t, "tabs", tabs,
+		`<a href="learn.html">Learn</a>`,
+		`<a href="guide.html">Docs</a>`,
+		`<details class="tab-menu" data-current><summary>Specification</summary><ul>`,
+		`<a href="language.html"><span class="tab-menu-title">`, `Language</span><span class="tab-menu-text">The language, part by part.</span>`,
+		`<a href="core.html" aria-current="true"><span class="tab-menu-title">`, `Core protocol</span><span class="tab-menu-text">The core protocol.</span>`)
+	if i, j, k := strings.Index(tabs, ">Learn<"), strings.Index(tabs, ">Docs<"), strings.Index(tabs, ">Specification<"); i > j || j > k {
+		t.Errorf("the top bar doesn't keep the site block's order:\n%s", tabs)
+	}
+	if !strings.Contains(tabs, `<path d="m12.83 2.18`) {
+		t.Errorf("the area of several nodes doesn't show the icon it names:\n%s", tabs)
+	}
+	nav := navTree(core)
+	mustHave(t, "core nav", nav, `href="core.html"`, `href="core.framing.html" aria-current="page"`, `href="wire.html"`)
+	mustNotHave(t, "core nav", nav, `href="language.html"`, `href="learn.html"`)
+	if !strings.Contains(nav, `<details class="nav-branch" data-key="core.html" open><summary><a href="core.html"`) {
+		t.Errorf("an area of several nodes doesn't keep each node's page as a branch:\n%s", nav)
+	}
+	mustHave(t, "narrow", narrowRe.FindString(core), `<a href="language.html">Language</a>`, `<a href="core.html" aria-current="true">Core protocol</a>`, `<a href="guide.html">Docs</a>`)
+	lang := tabsRe.FindString(f["language.html"])
+	mustHave(t, "language tabs", lang, `<a href="language.html" aria-current="true"><span class="tab-menu-title">`)
+	mustNotHave(t, "learn tabs", tabsRe.FindString(f["learn.html"]), `data-current`)
+}

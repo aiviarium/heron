@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -166,7 +167,7 @@ func TestKindPage(t *testing.T) {
 // the rendered tab is the renderer's own view, inert.
 func TestGeneratedExamples(t *testing.T) {
 	t.Parallel()
-	s := site(t, entries["spec"])
+	s := site(t, entries["site"])
 	shown := 0
 	for _, p := range s.schema.pkgs {
 		for _, k := range p.kinds {
@@ -182,7 +183,7 @@ func TestGeneratedExamples(t *testing.T) {
 				}
 				d := filepath.Join(dir, strings.ReplaceAll(form.file, ".", "_"))
 				os.MkdirAll(d, 0o755)
-				idx := "import(\"std/doc@1\", \"std/site@1\", \"std/grammar@1\", \"std/types@1\", \"std/schema@1\")\n\n"
+				idx := ex.imports
 				if form.file == "index.heron" {
 					idx += form.src + "\n"
 				} else {
@@ -360,7 +361,11 @@ func TestBrandMarks(t *testing.T) {
 func TestOverloadedKindPage(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	src := `import("std/schema@1", "std/types@1", "std/doc@1", "std/proto@1", "std/sparrow@1", "std/jsonrpc@1")
+	src := `import("std/schema@1", "std/types@1", "std/doc@1", "std/proto@1", "std/sparrow@1", "std/jsonrpc@1", "std/site@1")
+
+site {
+  schema = ["std/*"]
+}
 
 /// A request the store can't serve.
 StoreError: error(400) {
@@ -387,5 +392,47 @@ StoreError: error(400) {
 	}
 	if p := mainOf(f["_schema.proto.status.html"]); !strings.Contains(p, `<h1 class="page-title">@proto.status</h1>`) && !strings.Contains(f["_schema.proto.status.html"], `@proto.status</h1>`) {
 		t.Error("proto's status page isn't titled @proto.status")
+	}
+}
+
+// The schema reference lists the tree's own packages, and of the packages
+// it imports only those the site block's schema names, by import path or
+// by a prefix ending in `*`; a standard package named but not imported is
+// listed at its newest major, one the tree imports at the major it
+// imports, never at both.
+func TestSchemaPackagesNamed(t *testing.T) {
+	t.Parallel()
+	groups := func(schema string) []string {
+		dir := t.TempDir()
+		src := `import("std/schema@1", "std/doc@1", "std/site@1", "std/types@1")
+
+ui: package(version = "1.0") {
+  /// A screen.
+  panel: kind {
+    accept(prose)
+  }
+}
+` + schema
+		if err := os.WriteFile(filepath.Join(dir, "index.heron"), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s := site(t, filepath.Join(dir, "index.heron"))
+		var out []string
+		if s.schema != nil {
+			for _, p := range s.schema.pkgs {
+				out = append(out, p.name+"@"+strconv.Itoa(p.major))
+			}
+		}
+		return out
+	}
+	for _, c := range []struct{ schema, want string }{
+		{"", "ui@0"},
+		{"site {\n  reference = false\n  schema = [\"std/*\"]\n}\n", ""},
+		{"site {\n  schema = [\"std/doc\", \"std/ht*\"]\n}\n", "ui@0 std/doc@1 std/http@2"},
+		{"site {\n  schema = [\"std/types\", \"std/sparrow\"]\n}\n", "ui@0 std/types@1 std/sparrow@2"},
+	} {
+		if got := strings.Join(groups(c.schema), " "); got != c.want {
+			t.Errorf("%q: the reference lists %q, want %q", c.schema, got, c.want)
+		}
 	}
 }

@@ -61,7 +61,7 @@ guide: section {
 		`&lt;b&gt;$`,
 		`<em>first</em>`,
 		`$literal`,
-		`{&#34;limit&#34;: &#34;$limit&#34;}`,
+		`<span class="tk-name">&#34;limit&#34;</span><span class="tk-punct">:</span> <span class="tk-str">&#34;$limit&#34;</span>`,
 	} {
 		if !strings.Contains(f.HTML, want) {
 			t.Errorf("guide lacks %q:\n%s", want, f.HTML)

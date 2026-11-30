@@ -265,8 +265,16 @@ func (c *Ctx) sparrowSignatureHTML(sm *rpc.SparrowMethod) string {
 // and its flags.
 func (s *Site) sparrowFacts(sm *rpc.SparrowMethod) []string {
 	f := sm.Service.Facet
+	name := `<code>` + esc(f.Name) + `</code>`
+	if f.Node() != nil && s.pageOf[f.Node()] != nil {
+		name = s.linkHTML(f.Node(), name, "")
+	}
+	id := ` <span class="mark">` + esc(label("docs.label.facet_id")) + ` <code>` + strconv.FormatUint(f.ID, 10) + `</code></span>`
+	if f.Interface {
+		id = ` <span class="mark"><code>sparrow.interface</code></span>`
+	}
 	facts := []string{
-		`<dt>` + esc(label("docs.label.facet")) + `</dt><dd><code>` + esc(f.Name) + `</code> <span class="mark">` + esc(label("docs.label.facet_id")) + ` <code>` + strconv.FormatUint(f.ID, 10) + `</code></span></dd>`,
+		`<dt>` + esc(label("docs.label.facet")) + `</dt><dd>` + name + id + `</dd>`,
 		`<dt>` + esc(label("docs.label.method_id")) + `</dt><dd><code>` + strconv.FormatUint(sm.ID, 10) + `</code></dd>`,
 	}
 	if fl := sm.FlagNames(); len(fl) > 0 {
@@ -2042,7 +2050,15 @@ func (s *Site) bindingFacts(api *resolve.Node, b string) []string {
 			return nil
 		}
 		f := svc.Facet
-		facts = append(facts, `<dt>`+esc(label("docs.label.facet"))+`</dt><dd><code class="rpc-service">`+esc(f.Name)+`</code><button type="button" class="icon-btn copy" data-island="copy" data-copy="`+attr(f.Name)+`" aria-label="`+attr(label("docs.action.copy"))+`">`+iconCopy+`</button> <span class="mark">`+esc(label("docs.label.facet_id"))+` <code>`+strconv.FormatUint(f.ID, 10)+`</code></span></dd>`)
+		id := ` <span class="mark">` + esc(label("docs.label.facet_id")) + ` <code>` + strconv.FormatUint(f.ID, 10) + `</code></span>`
+		if f.Interface {
+			id = ` <span class="mark"><code>sparrow.interface</code></span>`
+		}
+		name := `<code class="rpc-service">` + esc(f.Name) + `</code>`
+		if f.Node() != nil && s.pageOf[f.Node()] != nil {
+			name = s.linkHTML(f.Node(), name, "")
+		}
+		facts = append(facts, `<dt>`+esc(label("docs.label.facet"))+`</dt><dd>`+name+`<button type="button" class="icon-btn copy" data-island="copy" data-copy="`+attr(f.Name)+`" aria-label="`+attr(label("docs.action.copy"))+`">`+iconCopy+`</button>`+id+`</dd>`)
 		facts = append(facts, `<dt>`+esc(label("docs.label.version"))+`</dt><dd><code>`+esc(f.Version)+`</code></dd>`)
 		facts = append(facts, `<dt>`+esc(label("docs.label.service"))+`</dt><dd><code>`+esc(svc.Name)+`</code> <span class="mark">`+esc(label("docs.label.service_id"))+` <code>`+strconv.FormatUint(svc.ID, 10)+`</code></span></dd>`)
 		if len(f.Retired) > 0 {
@@ -2053,7 +2069,11 @@ func (s *Site) bindingFacts(api *resolve.Node, b string) []string {
 			facts = append(facts, `<dt>`+esc(label("docs.label.retired"))+`</dt><dd>`+strings.Join(rs, " ")+`</dd>`)
 		}
 		if h := f.HashHex(); h != "" {
-			facts = append(facts, `<dt>`+esc(label("docs.label.facet_hash"))+`</dt><dd><code class="rpc-hash" title="`+attr(h)+`">`+esc(h[:18])+`…</code><button type="button" class="icon-btn copy" data-island="copy" data-copy="`+attr(h)+`" aria-label="`+attr(label("docs.action.copy"))+`">`+iconCopy+`</button></dd>`)
+			key := "docs.label.facet_hash"
+			if f.Interface {
+				key = "docs.label.interface_hash"
+			}
+			facts = append(facts, `<dt>`+esc(label(key))+`</dt><dd><code class="rpc-hash" title="`+attr(h)+`">`+esc(h[:18])+`…</code><button type="button" class="icon-btn copy" data-island="copy" data-copy="`+attr(h)+`" aria-label="`+attr(label("docs.action.copy"))+`">`+iconCopy+`</button></dd>`)
 		}
 	}
 	return facts

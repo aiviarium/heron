@@ -333,7 +333,8 @@ func rawAliases(n *resolve.Node) []string {
 func renderLabelled(key string) RenderFunc {
 	return func(c *Ctx) error {
 		n := c.Node
-		c.W(`<aside class="callout" id="`, attr(Anchor(n)), `"><div class="label">`, esc(label(key)), `</div>`)
+		// The class names the kind's label, as callout-guidance.
+		c.W(`<aside class="callout callout-`, attr(key[strings.LastIndex(key, ".")+1:]), `" id="`, attr(Anchor(n)), `"><div class="label">`, esc(label(key)), `</div>`)
 		if ts := c.Site.targets(n); len(ts) > 0 {
 			c.targetsLine(ts)
 		}

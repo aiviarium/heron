@@ -359,12 +359,15 @@ func (m *Model) SparrowInterfaceByName(name string) *SparrowFacet {
 	return nil
 }
 
-// SparrowServiceOf returns the first Sparrow service of a service, or nil.
+// SparrowServiceOf returns the first Sparrow service of a service: a
+// facet's, else an interface's; or nil.
 func (m *Model) SparrowServiceOf(api *resolve.Node) *SparrowService {
-	for _, f := range m.Facets {
-		for _, s := range f.Services {
-			if s.API == api {
-				return s
+	for _, fs := range [][]*SparrowFacet{m.Facets, m.Interfaces} {
+		for _, f := range fs {
+			for _, s := range f.Services {
+				if s.API == api {
+					return s
+				}
 			}
 		}
 	}

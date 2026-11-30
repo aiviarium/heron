@@ -2,6 +2,8 @@ package docs
 
 import (
 	"fmt"
+	"io/fs"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -9,17 +11,22 @@ import (
 )
 
 // bundleTheme bundles a theme's stylesheets or scripts, in order, into one
-// file named out, with what they import and the files they reference,
+// file named out, with what they import (a relative entry is relative to
+// dir) and the files they reference,
 // which are returned beside it under their hashed names.
 func bundleTheme(spec, dir, out string, entries []string, css bool) ([]byte, []Asset, error) {
 	var stdin strings.Builder
 	loader := api.LoaderJS
 	for _, e := range entries {
+		e = filepath.ToSlash(e)
+		if !filepath.IsAbs(e) && !strings.HasPrefix(e, themeNamespace+":") {
+			e = "./" + e
+		}
 		if css {
-			fmt.Fprintf(&stdin, "@import %q;\n", "./"+filepath.ToSlash(e))
+			fmt.Fprintf(&stdin, "@import %q;\n", e)
 			loader = api.LoaderCSS
 		} else {
-			fmt.Fprintf(&stdin, "import %q;\n", "./"+filepath.ToSlash(e))
+			fmt.Fprintf(&stdin, "import %q;\n", e)
 		}
 	}
 	files := map[string]api.Loader{}
@@ -40,6 +47,7 @@ func bundleTheme(spec, dir, out string, entries []string, css bool) ([]byte, []A
 		LegalComments:     api.LegalCommentsEndOfFile,
 		Write:             false,
 		LogLevel:          api.LogLevelSilent,
+		Plugins:           []api.Plugin{builtinThemePlugin},
 	})
 	if len(r.Errors) > 0 {
 		m := r.Errors[0]
@@ -64,3 +72,35 @@ func bundleTheme(spec, dir, out string, entries []string, css bool) ([]byte, []A
 	}
 	return main, assets, nil
 }
+
+// themeNamespace is the bundler's namespace for the files of the themes
+// Heron ships, as "heron-theme:flair/flair.css".
+const themeNamespace = "heron-theme"
+
+// builtinThemePlugin reads the files of the themes Heron ships, and the
+// files they import, from builtinThemes.
+var builtinThemePlugin = api.Plugin{Name: "heron-theme", Setup: func(b api.PluginBuild) {
+	b.OnResolve(api.OnResolveOptions{Filter: "^" + themeNamespace + ":"}, func(a api.OnResolveArgs) (api.OnResolveResult, error) {
+		return api.OnResolveResult{Path: strings.TrimPrefix(a.Path, themeNamespace+":"), Namespace: themeNamespace}, nil
+	})
+	b.OnResolve(api.OnResolveOptions{Filter: ".*", Namespace: themeNamespace}, func(a api.OnResolveArgs) (api.OnResolveResult, error) {
+		return api.OnResolveResult{Path: path.Join(path.Dir(a.Importer), a.Path), Namespace: themeNamespace}, nil
+	})
+	b.OnLoad(api.OnLoadOptions{Filter: ".*", Namespace: themeNamespace}, func(a api.OnLoadArgs) (api.OnLoadResult, error) {
+		name, rel, _ := strings.Cut(a.Path, "/")
+		fsys := builtinThemes[name]
+		if fsys == nil {
+			return api.OnLoadResult{}, fmt.Errorf("no theme %s", name)
+		}
+		b, err := fs.ReadFile(fsys, rel)
+		if err != nil {
+			return api.OnLoadResult{}, err
+		}
+		text := string(b)
+		loader := api.LoaderCSS
+		if !strings.HasSuffix(rel, ".css") {
+			loader = api.LoaderJS
+		}
+		return api.OnLoadResult{Contents: &text, Loader: loader}, nil
+	})
+}}

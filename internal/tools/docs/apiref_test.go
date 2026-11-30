@@ -20,7 +20,7 @@ func TestAPILanding(t *testing.T) {
 		`<span class="op-line">Returns one note, with the time it last changed.</span>`,
 		`<span class="op-line">Lists every note.</span>`,
 		`<span class="badge badge-deprecated">Deprecated</span>`,
-		`id="kite.store_api.types"`, `href="kite.Note.html"`, `kite.note_locked"`)
+		`id="kite.store_api.types"`, `href="kite.Note.html"`, `href="kite.note_locked.html"`)
 }
 
 // An op page links what it realizes by name, marks deprecation, shows an

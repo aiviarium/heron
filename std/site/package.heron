@@ -4,9 +4,10 @@ import("std/schema@1", "std/types@2", "std/doc@1", "std/grammar@1")
 site: package(version = "1.0", requires = ["std/doc@1"]) {
   /// The site generator's configuration.
   config: kind {
-    /// The theme package: `npm:<name>@<major>`, found in node_modules, or
-    /// a folder such as "./theme". Its tokens, fonts, logo and CSS go in a
-    /// `theme` layer after the built-in theme.
+    /// The theme package: `npm:<name>@<major>`, found in node_modules, a
+    /// folder such as "./theme", or "heron:flair", the theme Heron ships.
+    /// Its tokens, fonts, logo and CSS go in a `theme` layer after the
+    /// built-in theme, after those of the theme it extends.
     theme?: String
     /// How many levels of sections get pages of their own; 2 unless set.
     /// Components, commands, use cases and screens get pages at any
@@ -28,10 +29,17 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
     image?: String
     /// Whether the site writes the schema reference; true unless set.
     reference?: Bool
+    /// The imported packages the schema reference lists beside the tree's
+    /// own, by import path, as "std/doc", or by a prefix ending in `*`, as
+    /// "std/*". A standard package named here is listed at its newest major
+    /// even where the tree doesn't import it. Unset, the reference lists
+    /// the tree's own packages alone.
+    schema?: List(String)
     accept(kind = layout)
     accept(kind = slot)
     accept(kind = lens)
     accept(kind = area)
+    accept(kind = group)
     accept(kind = mount)
     /// The lenses the site builds, in the order the lens switcher lists
     /// them: the default one at the site's root and the others under their
@@ -115,10 +123,15 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
   /// the folder `path` of this one, and shown as a card on the home page.
   mount(path: String, entry: String): kind
 
-  /// A top-level node of the tree that gets a site area of its own, with
-  /// its own navigation; its title and icon come from the node's @display
-  /// and @icon.
-  area(node: Ref(Any)): kind
+  /// A top-level node of the tree, or several, that get a site area of
+  /// their own, with its own navigation; its title and icon come from the
+  /// first node's @display and @icon unless the area sets them.
+  area(node: Ref(Any), more<variadic>: Ref(Any)): kind {
+    /// The area's title, in place of its first node's display name.
+    title?: String
+    /// The name of the area's icon, in place of its first node's @icon.
+    icon?: String
+  }
 
   /// Where an area is offered: as a tab in the top bar (the default), or
   /// in the area switcher at the top of the sidebar, which lists the
@@ -126,6 +139,14 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
   /// prose.
   tab: flag(on = [area], group = "placement")
   menu: flag(on = [area], group = "placement")
+
+  /// An entry of the top bar, among the tabs where the site block writes
+  /// it, that opens a menu of its areas, each with its icon, its title and
+  /// the first sentence of its first node's prose. A group of one area is a
+  /// tab of that area, titled `title`.
+  group(title: String): kind {
+    accept(kind = area)
+  }
 
   /// What a lens is written as.
   LensFormat: enum {

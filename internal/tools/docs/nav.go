@@ -21,14 +21,20 @@ func (s *Site) arrangeAreas(docs, ref *Area) {
 	docs.Pages = s.dropAPIScopes(docs.Pages, ref)
 	var declared []*Area
 	for _, d := range s.Config.Areas {
-		a := &Area{Key: "area:" + d.Node.Path(), Title: displayName(s, d.Node), Node: d.Node, Menu: d.Menu}
+		title := d.Title
+		if title == "" {
+			title = displayName(s, d.Node)
+		}
+		a := &Area{Key: "area:" + d.Node.Path(), Title: title, Node: d.Node, Nodes: d.Nodes, Icon: d.Icon, Menu: d.Menu && d.Group == nil, Group: d.Group}
 		declared = append(declared, a)
 	}
 	areaOf := func(n *resolve.Node) *Area {
 		for x := n; x != nil; x = x.Parent {
 			for _, a := range declared {
-				if a.Node == x {
-					return a
+				for _, y := range a.Nodes {
+					if y == x {
+						return a
+					}
 				}
 			}
 		}
@@ -50,9 +56,11 @@ func (s *Site) arrangeAreas(docs, ref *Area) {
 		}
 		move(p)
 		a.Pages = append(a.Pages, p)
-		if p.Node == a.Node {
+		if p.Node == a.Node && len(a.Nodes) == 1 {
 			// The area's own page opens its navigation, and the pages
-			// below it are the area's top-level entries.
+			// below it are the area's top-level entries. An area of
+			// several nodes lists their pages as its entries, each with
+			// the pages below it.
 			a.Pages = append(a.Pages, p.Children...)
 			p.Children = nil
 		}
@@ -182,7 +190,7 @@ func (s *Site) homeTiles(c *Ctx) {
 	}
 	var cards []*Page
 	for _, p := range area.Pages {
-		if p != primary && p != s.Home && (area.Node == nil || p.Node != area.Node) {
+		if p != primary && p != s.Home && (area.Node == nil || len(area.Nodes) > 1 || p.Node != area.Node) {
 			cards = append(cards, p)
 		}
 	}

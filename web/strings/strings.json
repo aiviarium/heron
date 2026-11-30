@@ -26,6 +26,7 @@
       "types": "Types",
       "errors": "Errors",
       "formats": "Formats",
+      "bindings": "Bindings",
       "part_api": "API",
       "part_schema": "Schema",
       "part_cli": "CLI"
@@ -65,7 +66,14 @@
       "severity": "Severity",
       "message": "Message",
       "reported_by": "Reported by",
-      "specified_in": "Specified in"
+      "specified_in": "Specified in",
+      "id": "Id",
+      "method": "Method",
+      "kind": "Kind",
+      "members": "Members",
+      "error": "Error",
+      "call": "Call",
+      "entry": "Entry"
     },
     "direction": {
       "client": "Client to server",
@@ -118,7 +126,11 @@
       "input": "Input",
       "output": "Output",
       "sites": "Sites",
-      "negotiation": "Content negotiation"
+      "negotiation": "Content negotiation",
+      "sigils": "Sigils",
+      "codes": "Error codes",
+      "gateway": "HTTP gateway",
+      "calls": "Calls"
     },
     "label": {
       "base_path": "Base path",
@@ -253,7 +265,14 @@
       "message": "Message",
       "negotiation_corner": "Content-Type, then Accept",
       "no_body": "No body",
-      "from_member": "from {member}"
+      "from_member": "from {member}",
+      "case": "Case",
+      "interface_hash": "Interface hash",
+      "released": "Released",
+      "annotations": "Annotations",
+      "method_annotations": "Method annotations",
+      "contract": "Contract",
+      "removed": "Removed"
     },
     "lang": {
       "curl": "cURL",
@@ -436,6 +455,11 @@
       "example": "Example",
       "path": "Path",
       "value": "Value"
+    },
+    "sigil": {
+      "enum_value": "Enum value",
+      "error": "Error",
+      "symbol": "Symbol"
     }
   }
 }

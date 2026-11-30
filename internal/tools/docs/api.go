@@ -883,7 +883,12 @@ func renderOp(c *Ctx) error {
 	// The bindings that expose it, by name.
 	var bnames []string
 	for _, e := range s.rpc().Bindings.EntriesOf(n) {
-		bnames = append(bnames, `<code>`+esc(e.Binding.Name())+`</code>`)
+		kind := e.Binding.Kind
+		if e.Binding.Facet != nil {
+			kind = e.Binding.Facet.Kind
+		}
+		name := s.linkHTML(e.Binding.Named(), `<code>`+esc(e.Binding.Name())+`</code>`, "")
+		bnames = append(bnames, name+` <span class="mark"><code>`+esc(kind)+`</code></span>`)
 	}
 	if len(bnames) > 0 {
 		facts = append(facts, `<dt>`+esc(label("docs.label.bindings"))+`</dt><dd>`+strings.Join(bnames, ", ")+`</dd>`)
@@ -1551,7 +1556,17 @@ func (s *Site) apiTypes(api *resolve.Node) []*resolve.Node {
 			add(u, depth)
 		}
 		t := x.decl
-		if t == nil || seen[t] || !s.own(t) || !s.isTypeDecl(t) || depth > 6 {
+		if t == nil || seen[t] || !s.own(t) || depth > 6 {
+			return
+		}
+		if s.isAlias(t) {
+			// An alias, and the type it names.
+			seen[t] = true
+			out = append(out, t)
+			add(s.readTypeExpr(t.Value, t.ValueSite, nil), depth+1)
+			return
+		}
+		if !s.isTypeDecl(t) {
 			return
 		}
 		seen[t] = true
