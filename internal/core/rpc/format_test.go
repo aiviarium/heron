@@ -205,7 +205,7 @@ func TestFormatRules(t *testing.T) {
 	head := "import(\"std/types@2\", \"std/apis@2\", \"std/cbor@1\", \"std/json@1\")\n"
 	cases := []struct{ name, src, want string }{
 		{"unmappable", "f: format(cbor.codec, T)\nI: interface {\n  x: Int\n}\nT: type {\n  s: Stream(Int)\n}\n",
-			"Stream(Int) has no form in cbor.codec, which f is written in: a stream is a call's parameter or result, not a value"},
+			"Stream(Int) has no form in cbor.codec, which f is written in: a stream is only ever a call's parameter or result"},
 		{"json keys", "f: format(json.codec, T)\nT: type {\n  m: Map(Bytes, Int)\n}\n",
 			"Map(Bytes, Int) has no form in json.codec, which f is written in: a JSON object's keys are texts"},
 		{"untagged", "f: format(cbor.codec, U) {\n  U: union<untagged>(A, B)\n  @cbor.array\n  A: type {\n    kind: Literal(1)\n    x: Int\n  }\n  @cbor.array\n  B: type {\n    kind: Literal(1)\n    y: Int\n  }\n}\n",

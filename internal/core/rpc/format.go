@@ -220,11 +220,7 @@ func (f *Format) named(t Type) bool {
 		return false
 	}
 	if isStd(d) {
-		switch t.Name {
-		case "Duration", "Money", "Result":
-			return true
-		}
-		return false
+		return t.Name == "Result"
 	}
 	if isAlias(d) {
 		return true
@@ -316,7 +312,7 @@ func (f *Format) ref(t Type) string {
 		}
 		return "{ * " + k + " => " + f.ref(t.Args[1]) + " }"
 	case "Stream":
-		return f.fail(t, "a stream is a call's parameter or result, not a value")
+		return f.fail(t, "a stream is only ever a call's parameter or result")
 	case "Patch":
 		return f.fail(t, "write the type with its members optional")
 	case "Literal":
@@ -371,6 +367,12 @@ func (f *Format) ref(t Type) string {
 			if f.cbor() {
 				return "#6.37(bstr)"
 			}
+			return "tstr"
+		case "Duration":
+			// Milliseconds, as Sparrow writes a duration.
+			return "int"
+		case "Money":
+			// The amount and currency as text, as "40.00 EUR".
 			return "tstr"
 		}
 	}
