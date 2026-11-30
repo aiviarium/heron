@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/aiviarium/heron/internal/core/ast"
+	"github.com/aiviarium/heron/internal/core/bind"
 	"github.com/aiviarium/heron/internal/core/registry"
 	"github.com/aiviarium/heron/internal/core/resolve"
 	"github.com/aiviarium/heron/internal/core/syntax"
@@ -44,6 +45,8 @@ type Machine struct {
 	// site is the invocation a macro is expanding at, while it does: a
 	// reference written into its source is written as a path from there.
 	site *resolve.Site
+	// binds are the tree's bindings, read on the first call through one.
+	binds *bind.Set
 }
 
 // New returns a machine for a checked tree.
@@ -378,6 +381,9 @@ func (m *Machine) callNode(ctx context.Context, n *resolve.Node, args callArgs, 
 		return m.construct(n, args)
 	}
 	if m.isOp(n) {
+		return m.callOp(ctx, n, args, at)
+	}
+	if _, e := m.entryOf(n); e != nil {
 		return m.callOp(ctx, n, args, at)
 	}
 	kind := m.kindName(n)

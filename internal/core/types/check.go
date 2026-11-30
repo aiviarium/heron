@@ -1132,7 +1132,11 @@ func (c *Checker) entryValue(e ast.Expr, f Field, sc *resolve.Scope, file *resol
 	want := func(x *resolve.Node) bool {
 		return c.IsKind(x) && (f.Value == nil || c.Fits(x, []*resolve.Node{f.Value}) || c.IsKindOrExtends(x, f.Value))
 	}
-	d, pe, args, flags := c.kindCallee(e, want, sc, file)
+	var home *resolve.Node
+	if f.Value != nil {
+		home = f.Value.Parent
+	}
+	d, pe, args, flags := c.kindCallee(e, want, home, sc, file)
 	if pe == nil {
 		c.expr(e, sc, file, nil)
 		return
@@ -1166,7 +1170,11 @@ func (c *Checker) entryValue(e ast.Expr, f Field, sc *resolve.Scope, file *resol
 		if !ok {
 			return false
 		}
-		k := c.lookupPath(sc, file, off(pe.N), resolve.PathSegs(pe.Path().N), c.IsKind)
+		segs := resolve.PathSegs(pe.Path().N)
+		k := c.lookupPath(sc, file, off(pe.N), segs, c.IsKind)
+		if (k == nil || !c.IsKind(k)) && len(segs) == 1 && d.Parent != nil {
+			k = d.Parent.Child(segs[0])
+		}
 		return k != nil && c.IsKind(k)
 	}
 	var own []ast.Arg
@@ -1209,7 +1217,7 @@ func (c *Checker) entryValue(e ast.Expr, f Field, sc *resolve.Scope, file *resol
 func (c *Checker) placement(e ast.Expr, entry *resolve.Node, sc *resolve.Scope, file *resolve.File) {
 	pkg := entry.Parent
 	want := func(x *resolve.Node) bool { return c.IsKind(x) && (pkg == nil || x.Parent == pkg) }
-	d, pe, args, flags := c.kindCallee(e, want, sc, file)
+	d, pe, args, flags := c.kindCallee(e, want, pkg, sc, file)
 	if pe == nil {
 		c.expr(e, sc, file, nil)
 		return
@@ -1233,8 +1241,10 @@ func (c *Checker) placement(e ast.Expr, entry *resolve.Node, sc *resolve.Scope, 
 }
 
 // kindCallee reads a kind written called or bare, as `get("/x")` or
-// `method`, and resolves it, preferring a declaration want takes.
-func (c *Checker) kindCallee(e ast.Expr, want func(*resolve.Node) bool, sc *resolve.Scope, file *resolve.File) (*resolve.Node, *ast.PathExpr, ast.Args, ast.Flags) {
+// `method`, and resolves it, preferring a declaration want takes; a name
+// written alone that nothing in scope declares is looked up in home, the
+// package of the binding kind, too.
+func (c *Checker) kindCallee(e ast.Expr, want func(*resolve.Node) bool, home *resolve.Node, sc *resolve.Scope, file *resolve.File) (*resolve.Node, *ast.PathExpr, ast.Args, ast.Flags) {
 	var callee ast.Expr
 	var args ast.Args
 	var flags ast.Flags
@@ -1250,9 +1260,16 @@ func (c *Checker) kindCallee(e ast.Expr, want func(*resolve.Node) bool, sc *reso
 	if !ok {
 		return nil, nil, args, flags
 	}
-	if d := c.lookupPath(sc, file, off(pe.N), resolve.PathSegs(pe.Path().N), want); d != nil && want(d) {
+	segs := resolve.PathSegs(pe.Path().N)
+	if d := c.lookupPath(sc, file, off(pe.N), segs, want); d != nil && want(d) {
 		c.Refs[pe.Path().N] = d
 		return d, &pe, args, flags
+	}
+	if home != nil && len(segs) == 1 {
+		if d := home.Child(segs[0]); d != nil && want(d) {
+			c.Refs[pe.Path().N] = d
+			return d, &pe, args, flags
+		}
 	}
 	return c.pathRef(pe.Path().N, sc, file, nil), &pe, args, flags
 }

@@ -11,10 +11,12 @@ import (
 // declaration they implement, such as "site.config"; a later registration
 // under the same path replaces the earlier one.
 
-// Transport implements std/apis' Transport interface for an op's requests.
+// Transport implements std/apis' Transport interface for the requests of
+// the calls a binding exposes: Send gets the binding's path, the call's
+// and the arguments by parameter name.
 type Transport struct {
 	Path string
-	Send func(ctx context.Context, op string, request any) (any, error)
+	Send func(ctx context.Context, binding, call string, request any) (any, error)
 }
 
 // GeneratedFile is one file a generation adapter writes, relative to the
