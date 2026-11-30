@@ -16,7 +16,7 @@ checker are tested against the spec's `example` nodes.
 
 ## Building from the spec
 
-A change starts from behaviour the spec states, at the version `heron.lock` pins. Whoever
+A change starts from behaviour the spec states, on aiviarium/specs `main` or the branch the change is paired with. Whoever
 builds it decides no design, such as syntax, a standard package's kinds and funcs, a
 behaviour or the scope. When building needs a behaviour the spec doesn't state, that's a
 finding for the spec's authors, as the spec's guide says. The change waits for a spec
@@ -95,9 +95,11 @@ The root `index.heron` imports the spec by its Git address,
 import = ["std/impl@1", "git+https://github.com/aiviarium/specs//heron/spec@v0"]
 ```
 
-and `heron.lock` pins it at a commit. Between releases the pin may be the branch `main`,
-with the exact commit and checksum. A release needs the pin at a tag. Install the spec
-before anything checks:
+and `heron.lock` pins it at a commit. The pin moves at releases, to a tag; between them
+it's left alone. CI doesn't read it: it checks a branch against the aiviarium/specs branch
+of the same name, when there is one, and otherwise against `main`. A change that needs a
+spec change pushes a branch of the same name to both repositories, and both pull requests
+are merged together, heron first. Install the spec before anything checks:
 
 ```bash
 scripts/spec-setup.sh            # heron run setup: installs the pinned spec under .heron/packages/
@@ -143,7 +145,7 @@ stands.
 A pull request is ready when:
 
 - `scripts/ci.sh` passes.
-- Behaviour that changed has a test, and the spec at the pinned version states it.
+- Behaviour that changed has a test, and the spec states it.
 - The docs that describe the change are updated in the same pull request.
 - The pull request links its issue and stays within it.
 

@@ -5,10 +5,11 @@
 # scripts/spec-setup.sh reads it and runs `scripts/ci.sh <lane>`. The `ci`
 # job passes when every lane did: it's the status to require.
 #
-# The spec: aiviarium/specs checked out at the commit heron.lock pins,
-# linked in through HERON_SPECS_DIR, so CI doesn't depend on the lock's tag
-# being on GitHub. Run it by hand with spec = install to take the lock-based
-# path instead (`heron run setup` fetches the pinned tag from git).
+# The spec: aiviarium/specs at the branch of the same name, when there is
+# one, so a code change is checked against the spec change it implements,
+# otherwise main, linked in through HERON_SPECS_DIR. heron.lock's pin isn't
+# read: it moves at releases. Run it by hand with spec = install to take the
+# lock-based path instead (`heron run setup` fetches the pinned tag from git).
 #
 # Caches: each lane keeps its own Go build cache, saved when a commit
 # changes Go code (the key hashes go.sum and every .go file) and otherwise
@@ -79,20 +80,23 @@ jobs:
         with:
           path: heron
 
-      - name: The spec commit heron.lock pins
+      - name: The specs branch to check against
         id: lock
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
-          line=$(grep '"github.com/aiviarium/specs/heron/spec"' heron/heron.lock)
-          commit=$(sed -E 's/.*commit = "([0-9a-f]{40})".*/\1/' <<<"$line")
-          [ ${#commit} = 40 ] || { echo "no commit for the spec in heron.lock" >&2; exit 1; }
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "aiviarium/specs at $commit"
+          ref=main
+          if [ "$BRANCH" != main ] && git ls-remote --exit-code --heads https://github.com/aiviarium/specs "refs/heads/$BRANCH" >/dev/null; then
+            ref=$BRANCH
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "aiviarium/specs at $ref"
           echo "playwright=$(node -p 'require("./heron/web/package.json").devDependencies.playwright')" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         if: inputs.spec != 'install'
         with:
           repository: aiviarium/specs
-          ref: ${{ steps.lock.outputs.commit }}
+          ref: ${{ steps.lock.outputs.ref }}
           path: specs
 
       # The Go build cache is the lane's own (see above), not setup-go's,
