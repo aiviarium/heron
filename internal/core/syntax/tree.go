@@ -84,6 +84,31 @@ func (n *Node) write(b *strings.Builder) {
 	}
 }
 
+// Clone returns a deep copy of n with the same spans, its tokens copied
+// too, so the copy's nodes are keys of their own. The copy keeps n's
+// parent, so walking up from it reaches what n is in.
+func (n *Node) Clone() *Node {
+	c := n.clone()
+	c.Parent = n.Parent
+	return c
+}
+
+func (n *Node) clone() *Node {
+	c := &Node{Kind: n.Kind, start: n.start, end: n.end, Children: make([]Elem, len(n.Children))}
+	for i, ch := range n.Children {
+		switch ch := ch.(type) {
+		case *Token:
+			t := *ch
+			c.Children[i] = &t
+		case *Node:
+			x := ch.clone()
+			x.Parent = c
+			c.Children[i] = x
+		}
+	}
+	return c
+}
+
 // Tokens calls f for every token under n, in order.
 func (n *Node) Tokens(f func(*Token)) {
 	for _, c := range n.Children {

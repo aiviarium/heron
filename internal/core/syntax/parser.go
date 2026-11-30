@@ -13,6 +13,13 @@ const TemplateSuffix = ".macro.heron"
 // IsTemplate reports whether a file name is a template file's.
 func IsTemplate(name string) bool { return strings.HasSuffix(name, TemplateSuffix) }
 
+// FragmentSuffix ends the name of a fragment file: plain Heron, the body of
+// the fragment whose source names it.
+const FragmentSuffix = ".fragment.heron"
+
+// IsFragmentFile reports whether a file name is a fragment file's.
+func IsFragmentFile(name string) bool { return strings.HasSuffix(name, FragmentSuffix) }
+
 // Parse parses a Heron file. A name ending in ".heron.md" is a prose file.
 // A template file, ending in ".macro.heron", is structure whose inserts
 // may stand where a name, a segment of one or a value does, as

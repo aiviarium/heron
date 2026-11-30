@@ -5,7 +5,7 @@
 // The primitive types, such as String and List, are built into the binary.
 import("std/schema@1", "std/types@1")
 
-core: package(version = "1.0") {
+core: package(version = "1.1") {
   /// A parameter that takes any number of positional arguments or one list.
   variadic: flag
 
@@ -40,9 +40,12 @@ core: package(version = "1.0") {
 
   /// Produces source from a template: an `=` template, a `do` body that
   /// emits it, or the template file `source` names, relative to the
-  /// declaring file, the whole file its template.
-  macro(source?: String): kind {
+  /// declaring file, the whole file its template. `on` and `expects` work
+  /// as for a fragment, so an invocation is checked before it expands.
+  @highlight(token = "macro")
+  macro(on?: List(Ref(kind)), source?: String): kind {
     accept(code)
+    accept(kind = expects)
   }
 
   /// Something run on purpose, by path, with its params as options.

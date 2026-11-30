@@ -23,11 +23,13 @@ type Expansion struct {
 }
 
 // Expanded is one invocation's expansion: the source the macro produced,
-// or why it produced none.
+// or why it produced none, or, with Fragment set, the fragment whose body
+// it adds.
 type Expanded struct {
 	Inv, Macro *Node
 	Src        string
 	Err        error
+	Fragment   *Node
 }
 
 // maxExpansionDepth bounds macros that produce invocations of macros.
@@ -35,12 +37,11 @@ const maxExpansionDepth = 32
 
 // expand adds what each macro invocation in the tree's bodies produces to
 // the body that invokes it, parsed as if it had been written there, at the
-// invocation's place, before anything checks the body. Produced source may
-// invoke macros in turn; those expand next.
+// invocation's place, before anything checks the body, and what each
+// fragment invocation declares, bound to its arguments. Produced source and
+// fragments may invoke macros and fragments in turn; those expand next.
+// Without the check stage's Expand, fragments expand and macros don't.
 func (b *builder) expand() {
-	if b.r.Expand == nil {
-		return
-	}
 	tried := map[*Node]bool{}
 	for depth := 0; ; depth++ {
 		var invs []*Node
@@ -53,17 +54,39 @@ func (b *builder) expand() {
 		if len(invs) == 0 {
 			return
 		}
-		out := b.r.Expand(b.t, invs)
+		var out []Expanded
+		if b.r.Expand != nil {
+			out = b.r.Expand(b.t, invs)
+		} else {
+			for _, inv := range invs {
+				if fr := FragmentOf(inv); fr != nil {
+					out = append(out, Expanded{Inv: inv, Fragment: fr})
+				}
+			}
+		}
 		if len(out) == 0 {
 			return
 		}
 		if depth == maxExpansionDepth {
 			e := out[0]
+			if e.Fragment != nil {
+				b.errAt(e.Inv.Decl, "fragment", "fragment %s invokes fragments or macros more than %d deep", e.Fragment.Name, maxExpansionDepth)
+				return
+			}
 			b.errAt(e.Inv.Decl, "macro", "macro %s produces invocations of macros more than %d deep", e.Macro.Name, maxExpansionDepth)
 			return
 		}
+		// Fragments first, so a macro's output lands among the members
+		// fragments added before it.
 		for _, e := range out {
-			b.expandOne(e)
+			if e.Fragment != nil {
+				b.expandFragment(e.Inv, e.Fragment)
+			}
+		}
+		for _, e := range out {
+			if e.Fragment == nil {
+				b.expandOne(e)
+			}
 		}
 	}
 }

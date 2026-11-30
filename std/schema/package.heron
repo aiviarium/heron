@@ -58,6 +58,22 @@ schema: package(version = "1.1") {
     accept(kind = accept)
   }
 
+  /// A piece of tree, written as tree, that adds its members to the body that
+  /// invokes it. Declared only in a package body. `on` lists the kinds whose
+  /// bodies may invoke it, and its body is checked as a body of each of them.
+  /// Its parameters are in scope as typed names, and `context` names the
+  /// invoking node. A body too long to write inline lives in the fragment
+  /// file `source` names, relative to the declaring file.
+  @highlight(token = "macro")
+  fragment(on: List(Ref(kind)), source?: String): kind {
+    accept(structure)
+  }
+
+  /// Inside a fragment or macro: members the invoking node must already have,
+  /// by path from `context`, with the kind or type each must be, or a
+  /// fragment whose members each must have.
+  expects(members<variadic>: Any): kind
+
   /// An embedded language and the grammar to inject.
   language(grammar: String, env?: Env): kind
 

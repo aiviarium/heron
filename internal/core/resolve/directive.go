@@ -113,6 +113,10 @@ func (b *builder) directivesAllowed(site Site, name string, sc *Scope) bool {
 	if sc.directives {
 		return true
 	}
+	if fr := sc.InFragment(); fr != nil {
+		b.errAt(site, "directive", "%s stands only in a file body, and the body of fragment %s isn't one, its fragment file included: write it where the fragment is declared", name, fr.Name)
+		return false
+	}
 	b.errAt(site, "directive", "%s stands only in a file body: at a file's root, in a package's body or in a scoped body such as refunds.{ … }", name)
 	return false
 }

@@ -137,7 +137,7 @@ func (s *Session) checkTree(t *resolve.Tree) *Result {
 	res.Diags = append(res.Diags, lds...)
 	// Icon marks name icons a package declares (std/site).
 	res.Diags = append(res.Diags, icon.Check(t, c)...)
-	res.Diags = t.MapDiags(res.Diags).Sort()
+	res.Diags = resolve.DropDeclared(t.MapDiags(res.Diags)).Sort()
 	return res
 }
 
@@ -157,6 +157,7 @@ func interfaceHash(t *resolve.Tree) [32]byte {
 			}
 			seen[p] = true
 			files = append(files, p.Tree.Files...)
+			files = append(files, p.Tree.Fragments...)
 			pkgs(p.Tree)
 		}
 	}
@@ -168,6 +169,7 @@ func interfaceHash(t *resolve.Tree) [32]byte {
 	// template file is what it produces from.
 	files = append(files, t.Expansions...)
 	files = append(files, t.Templates...)
+	files = append(files, t.Fragments...)
 	for _, f := range files {
 		h.Write([]byte(f.ID))
 		h.Write([]byte{0})
@@ -229,6 +231,10 @@ func nodeKey(n *resolve.Node, iface [32]byte) [32]byte {
 			}
 		}
 		site(n.ValueSite)
+		if n.Use != nil {
+			// What an invocation added depends on its arguments too.
+			site(n.Use.Inv.Decl)
+		}
 		if deep {
 			for _, c := range n.Children {
 				walk(c, true)

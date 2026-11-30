@@ -138,6 +138,12 @@ func (c *Checker) checkLinkPath(path *syntax.Node, sc *resolve.Scope, file *reso
 	if len(segs) == 0 {
 		return
 	}
+	if b := sc.Lookup(segs[0], file, -1); b.Local != nil && b.Local.Param && sc.InFragment() != nil {
+		// A fragment's parameter, its context or an expected member: the
+		// node it names is known at each invocation, where it's bound.
+		c.LocalUses[b.Local]++
+		return
+	}
 	t, cands := c.linkTarget(sc, file, segs)
 	switch {
 	case t != nil:

@@ -120,6 +120,10 @@ func (r *Resolver) resolveTree(entry FileID, core []string, self *Package, ctx *
 		t.Diags.Errorf(string(entry), 0, 0, "template-file", "%s is a template file: only a macro's source names it, and it's never a tree's entry point", filepath.Base(string(entry)))
 		return t
 	}
+	if syntax.IsFragmentFile(string(entry)) {
+		t.Diags.Errorf(string(entry), 0, 0, "fragment-file", "%s is a fragment file: only a fragment's source names it, and it's checked with the package that declares the fragment", filepath.Base(string(entry)))
+		return t
+	}
 	b.file(f, t.Root, outer)
 	b.expand()
 	useCaseSteps(t)
@@ -184,6 +188,10 @@ func (b *builder) member(f *File, m ast.Member, target *Node, sc *Scope) {
 		if n != nil {
 			body := b.bodyScope(f, n, sc, m.Params())
 			body.directives = isPackageNode(n)
+			if IsFragmentType(m.Type()) {
+				b.fragment(f, n, m, body, site)
+				return
+			}
 			b.body(f, m.Body(), n, body)
 			b.macroSource(n, m.Type(), site)
 		}
@@ -238,7 +246,7 @@ func (b *builder) member(f *File, m ast.Member, target *Node, sc *Scope) {
 		n := b.walk(target, segs, site, ShapeScoped)
 		n.Sites = append(n.Sites, site)
 		b.attach(n, site)
-		body := &Scope{Parent: sc, Node: n, File: f, directives: true}
+		body := &Scope{Parent: sc, Node: n, File: f, directives: sc.InFragment() == nil}
 		n.Body = body
 		b.members(f, m.StructBody().Members(), n, body)
 	case ast.Set:
@@ -524,8 +532,9 @@ func (b *builder) includes(site Site, entries []stringAt, target *Node, sc *Scop
 				b.errAt(ent.site, "include", "%v", err)
 			}
 			for _, id := range ids {
-				// A template file is its macro's, never the tree's.
-				if syntax.IsTemplate(string(id)) {
+				// A template or fragment file is its macro's or its
+				// fragment's, never the tree's.
+				if syntax.IsTemplate(string(id)) || syntax.IsFragmentFile(string(id)) {
 					continue
 				}
 				if strings.HasSuffix(string(id), ".heron") || strings.HasSuffix(string(id), ".heron.md") {
@@ -548,6 +557,10 @@ func (b *builder) includes(site Site, entries []stringAt, target *Node, sc *Scop
 		}
 		if syntax.IsTemplate(string(id)) {
 			b.errAt(ent.site, "template-file", "%s is a template file: only a macro's source names it, and it's never included", s)
+			continue
+		}
+		if syntax.IsFragmentFile(string(id)) {
+			b.errAt(ent.site, "fragment-file", "%s is a fragment file: only a fragment's source names it, and it's never included", s)
 			continue
 		}
 		list = append(list, inc{id: id, site: ent.site})
@@ -827,7 +840,7 @@ func (b *builder) pkg(spec string, from *File, site Site) *Package {
 	for _, f := range t.Files {
 		hashes[f.ID] = f.Hash
 	}
-	for _, f := range t.Templates {
+	for _, f := range append(append([]*File(nil), t.Templates...), t.Fragments...) {
 		hashes[f.ID] = f.Hash
 	}
 	for _, q := range t.Imports {
@@ -837,7 +850,7 @@ func (b *builder) pkg(spec string, from *File, site Site) *Package {
 		for _, f := range q.Tree.Files {
 			hashes[f.ID] = f.Hash
 		}
-		for _, f := range q.Tree.Templates {
+		for _, f := range append(append([]*File(nil), q.Tree.Templates...), q.Tree.Fragments...) {
 			hashes[f.ID] = f.Hash
 		}
 	}

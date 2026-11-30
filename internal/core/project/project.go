@@ -58,7 +58,9 @@ func Own(t *resolve.Tree, f func(*resolve.Node) bool) {
 	var walk func(n *resolve.Node)
 	walk = func(n *resolve.Node) {
 		for _, ch := range n.Children {
-			if ch.Shape == resolve.ShapeMounted || ch.Decl.File != nil && ch.Decl.File.ID.IsStd() {
+			// A node a fragment added is the tree's own, wherever the
+			// fragment is declared.
+			if ch.Shape == resolve.ShapeMounted || ch.Decl.File != nil && ch.Decl.File.ID.IsStd() && ch.Use == nil {
 				continue
 			}
 			if f(ch) {
