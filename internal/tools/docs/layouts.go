@@ -132,3 +132,84 @@ func slug(s string) string {
 	}
 	return string(b)
 }
+
+// referenceLanding is the Reference's own page: each of its parts, the
+// API, the schema and the commands, under a heading where it has more than
+// one, and each group of a part as a tile linking to its first page. A
+// group that is a node's, as a service's, shows the first sentence of its
+// prose; a group that gathers pages, as Errors or Bindings, names the
+// first of them. A group whose pages sit below a page already listed, as a
+// schema package's kinds below the Schema landing, is named on that page's
+// tile instead.
+func (s *Site) referenceLanding(c *Ctx) error {
+	type tile struct {
+		part, title string
+		first       *Page
+		names       []string
+	}
+	var tiles []*tile
+	byPage := map[*Page]*tile{}
+	for _, g := range c.Page.Area.Groups {
+		first := g.Head
+		var pages []*Page
+		for _, ps := range [][]*Page{g.Pages, g.Types, g.Errors} {
+			pages = append(pages, ps...)
+		}
+		if first == nil && len(pages) > 0 {
+			first = pages[0]
+		}
+		if first == nil {
+			continue
+		}
+		if first.Parent != nil && byPage[first.Parent] != nil {
+			if g.Title != "" {
+				t := byPage[first.Parent]
+				t.names = append(t.names, g.Title)
+			}
+			continue
+		}
+		t := &tile{part: g.Part, title: g.Title, first: first}
+		if t.title == "" {
+			t.title = first.Title
+		}
+		if t.title != first.Title {
+			for _, q := range pages {
+				t.names = append(t.names, q.Title)
+			}
+		}
+		byPage[first] = t
+		tiles = append(tiles, t)
+	}
+	part, open := "", false
+	for _, t := range tiles {
+		if !open || t.part != part {
+			if open {
+				c.W(`</div>`)
+			}
+			if t.part != "" {
+				c.Heading(c.Level+1, "part-"+slug(t.part), t.part, "")
+			}
+			c.W(`<div class="tiles reference-parts">`)
+			part, open = t.part, true
+		}
+		c.W(`<a class="tile" href="`, attr(s.href(t.first.File)), `"><span class="tile-title">`, s.ownIcon(t.first.Node), esc(t.title), `</span>`)
+		text := ""
+		if len(t.names) > 0 {
+			names := t.names
+			if len(names) > 4 {
+				names = append(append([]string(nil), names[:4]...), "…")
+			}
+			text = esc(strings.Join(names, ", "))
+		} else if t.first.Node != nil {
+			text = firstSentence(inlineParagraph(s.proseHTML(t.first.Node)))
+		}
+		if text != "" {
+			c.W(`<span class="tile-text">`, text, `</span>`)
+		}
+		c.W(`</a>`)
+	}
+	if open {
+		c.W(`</div>`)
+	}
+	return nil
+}

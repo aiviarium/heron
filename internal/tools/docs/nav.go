@@ -90,6 +90,10 @@ func (s *Site) arrangeAreas(docs, ref *Area) {
 		s.Areas = append(s.Areas, docs)
 	}
 	if len(ref.Groups) > 0 {
+		// The Reference opens at a page of its own that lists its parts,
+		// not at its first group's first page.
+		ref.Landing = &Page{File: "_reference.html", Title: ref.Title, Layout: "reference", Area: ref, icon: s.namedIcon(siteIcons["reference"], "icon")}
+		s.Pages = append(s.Pages, ref.Landing)
 		s.Areas = append(s.Areas, ref)
 	}
 	// The home page and the site's pages are the first area's.

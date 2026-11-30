@@ -55,9 +55,27 @@ func TestReferenceParts(t *testing.T) {
 	if i, j := strings.Index(nav, `nav-part">API`), strings.Index(nav, `nav-part">Schema`); i < 0 || j < i {
 		t.Error("the API part doesn't come before the Schema part")
 	}
-	if !refLinkRe.MatchString(nav) || !strings.Contains(nav, `<li><a href="Mode.html" aria-current="true">`) {
-		t.Error("the sidebar's site group doesn't link the Reference's first page as current")
+	if !refLinkRe.MatchString(nav) || !strings.Contains(nav, `<li><a href="_reference.html" aria-current="true">`) {
+		t.Error("the sidebar's site group doesn't link the Reference's landing page as current")
 	}
+	// The Reference opens at a page of its own: its parts under their
+	// headings, each group a tile linking its first page; every other page
+	// of the Reference links it from its breadcrumb.
+	landing := f["_reference.html"]
+	if landing == "" {
+		t.Fatal("the Reference has no landing page")
+	}
+	main := mainOf(landing)
+	mustHave(t, "reference landing", main, `<h1 class="page-title">`, `Reference</h1>`, `id="part-api"`, `id="part-schema"`, `<div class="tiles reference-parts">`, `href="Mode.html"`, `href="_schema.html"`)
+	mustNotHave(t, "reference landing", main, `href="_schema.ui.panel.html"`)
+	// A gathering group names its pages; the Schema tile names the packages
+	// its page lists.
+	mustHave(t, "reference landing", main, `Types</span><span class="tile-text">Mode, Port, Server, Tls</span>`, `Schema</span><span class="tile-text">ui, std/core, std/spec, std/schema, …</span>`)
+	if i, j := strings.Index(main, `id="part-api"`), strings.Index(main, `id="part-schema"`); i < 0 || j < i {
+		t.Error("the landing page doesn't list the API before the Schema")
+	}
+	mustHave(t, "reference landing nav", regexp.MustCompile(`(?s)<nav class="sidebar".*?</nav>`).FindString(landing), `<li><a href="_reference.html" aria-current="true">`)
+	mustHave(t, "reference crumb", f["Server.html"], `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="_reference.html">Reference</a></li></ol></nav>`)
 	if strings.Contains(f["Server.html"], `<nav class="tabs"`) {
 		t.Error("the Reference is offered as a tab of the top bar")
 	}

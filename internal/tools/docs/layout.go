@@ -35,6 +35,8 @@ func (s *Site) PageFragment(p *Page) (*Fragment, error) {
 		err = s.gapsPage(c)
 	case "releases":
 		err = s.releasesPage(c)
+	case "reference":
+		err = s.referenceLanding(c)
 	case "home", "hero":
 		err = s.home(c)
 	case "changelog":
@@ -232,8 +234,12 @@ func (s *Site) document(p *Page, f *Fragment) string {
 			b.WriteString(`<li><a href="` + attr(s.href(c.File)) + `">` + esc(c.Title) + `</a></li>`)
 		}
 		b.WriteString(`</ol></nav>`)
-	} else if p.Area != nil && p != s.Home && len(s.Areas) > 1 && !s.isSitePage(p) && p.Area.Key == "reference" {
-		b.WriteString(`<nav class="crumbs" aria-label="` + attr(label("docs.label.breadcrumb")) + `"><ol><li>` + esc(p.Area.Title) + `</li></ol></nav>`)
+	} else if p.Area != nil && p != s.Home && len(s.Areas) > 1 && !s.isSitePage(p) && p.Area.Key == "reference" && p != p.Area.Landing {
+		crumb := esc(p.Area.Title)
+		if l := p.Area.Landing; l != nil {
+			crumb = `<a href="` + attr(s.href(l.File)) + `">` + crumb + `</a>`
+		}
+		b.WriteString(`<nav class="crumbs" aria-label="` + attr(label("docs.label.breadcrumb")) + `"><ol><li>` + crumb + `</li></ol></nav>`)
 	}
 	if l := s.lockup(p.Title); !hero && p == s.Home && l != "" {
 		b.WriteString(`<h1 class="page-title has-lockup">` + l + `</h1>`)
@@ -355,6 +361,9 @@ func (s *Site) lensSwitch(b *strings.Builder, p *Page) {
 }
 
 func (s *Site) firstPage(a *Area) *Page {
+	if a.Landing != nil {
+		return a.Landing
+	}
 	if len(a.Pages) > 0 {
 		return a.Pages[0]
 	}

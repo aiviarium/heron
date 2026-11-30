@@ -106,9 +106,12 @@ type Area struct {
 	// Menu is set for an area the docs block offers in the switcher.
 	Menu bool
 	// Group is the `group(…)` whose menu offers the area, or nil.
-	Group  *GroupDecl
-	Pages  []*Page // top-level navigation entries
-	Groups []NavGroup
+	Group *GroupDecl
+	// Landing is the area's own first page, listing its parts, as the
+	// Reference's; nil for an area that opens at its first entry.
+	Landing *Page
+	Pages   []*Page // top-level navigation entries
+	Groups  []NavGroup
 }
 
 // NavGroup is a labelled group of navigation entries.
@@ -686,6 +689,9 @@ func (s *Site) buildPages() {
 				order = append(order, p)
 				flat(p.Children)
 			}
+		}
+		if a.Landing != nil {
+			flat([]*Page{a.Landing})
 		}
 		flat(a.Pages)
 		for _, g := range a.Groups {
