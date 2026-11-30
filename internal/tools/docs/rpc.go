@@ -274,18 +274,18 @@ func (s *Site) sparrowFacts(sm *rpc.SparrowMethod) []string {
 		id = ` <span class="mark"><code>sparrow.interface</code></span>`
 	}
 	facts := []string{
-		`<dt>` + esc(label("docs.label.facet")) + `</dt><dd>` + name + id + `</dd>`,
-		`<dt>` + esc(label("docs.label.method_id")) + `</dt><dd><code>` + strconv.FormatUint(sm.ID, 10) + `</code></dd>`,
+		`<div class="fact"><dt>` + esc(label("docs.label.facet")) + `</dt><dd>` + name + id + `</dd></div>`,
+		`<div class="fact"><dt>` + esc(label("docs.label.method_id")) + `</dt><dd><code>` + strconv.FormatUint(sm.ID, 10) + `</code></dd></div>`,
 	}
 	if fl := sm.FlagNames(); len(fl) > 0 {
 		var cs []string
 		for _, x := range fl {
 			cs = append(cs, `<code>`+esc(x)+`</code>`)
 		}
-		facts = append(facts, `<dt>`+esc(label("docs.label.flags"))+`</dt><dd>`+strings.Join(cs, " ")+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.flags"))+`</dt><dd>`+strings.Join(cs, " ")+`</dd></div>`)
 	}
 	if p := sm.GatewayPath(); p != "" {
-		facts = append(facts, `<dt>`+esc(label("docs.label.gateway"))+`</dt><dd><span class="method m-post">POST</span> <code class="path">`+esc(p)+`</code></dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.gateway"))+`</dt><dd><span class="method m-post">POST</span> <code class="path">`+esc(p)+`</code></dd></div>`)
 	}
 	return facts
 }
@@ -361,10 +361,10 @@ func (s *Site) rpcFacts(op *resolve.Node) []string {
 	}
 	var facts []string
 	if me.Idempotency != "" {
-		facts = append(facts, `<dt>`+esc(label("docs.label.idempotency"))+`</dt><dd><code>`+esc(me.Idempotency)+`</code></dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.idempotency"))+`</dt><dd><code>`+esc(me.Idempotency)+`</code></dd></div>`)
 	}
 	if me.Timeout != "" {
-		facts = append(facts, `<dt>`+esc(label("docs.label.timeout"))+`</dt><dd><code>`+esc(me.Timeout)+`</code></dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.timeout"))+`</dt><dd><code>`+esc(me.Timeout)+`</code></dd></div>`)
 	}
 	return facts
 }
@@ -2034,21 +2034,21 @@ func (s *Site) bindingFacts(api *resolve.Node, b string) []string {
 		if svc == nil {
 			return nil
 		}
-		facts = append(facts, `<dt>`+esc(label("docs.label.service"))+`</dt><dd><code class="rpc-service">`+esc(svc.FullName())+`</code><button type="button" class="icon-btn copy" data-island="copy" data-copy="`+attr(svc.FullName())+`" aria-label="`+attr(label("docs.action.copy"))+`">`+iconCopy+`</button></dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.service"))+`</dt><dd><code class="rpc-service">`+esc(svc.FullName())+`</code><button type="button" class="icon-btn copy" data-island="copy" data-copy="`+attr(svc.FullName())+`" aria-label="`+attr(label("docs.action.copy"))+`">`+iconCopy+`</button></dd></div>`)
 		var ps []string
 		for _, p := range svc.Protocols {
 			ps = append(ps, `<span class="rpc-protocol">`+esc(label("docs.protocol."+p))+`</span>`)
 		}
-		facts = append(facts, `<dt>`+esc(label("docs.label.protocols"))+`</dt><dd>`+strings.Join(ps, " ")+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.protocols"))+`</dt><dd>`+strings.Join(ps, " ")+`</dd></div>`)
 	case bindJSONRPC:
 		j := m.JSONAPIOf(api)
 		if j == nil {
 			return nil
 		}
-		facts = append(facts, `<dt>`+esc(label("docs.label.framing"))+`</dt><dd>`+esc(label("docs.framing."+j.Framing))+`</dd>`)
-		facts = append(facts, `<dt>`+esc(label("docs.label.encoding"))+`</dt><dd>`+esc(label("docs.encoding."+j.Encoding))+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.framing"))+`</dt><dd>`+esc(label("docs.framing."+j.Framing))+`</dd></div>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.encoding"))+`</dt><dd>`+esc(label("docs.encoding."+j.Encoding))+`</dd></div>`)
 		if j.Batch {
-			facts = append(facts, `<dt>`+esc(label("docs.label.batch"))+`</dt><dd>`+esc(label("docs.label.batches"))+`</dd>`)
+			facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.batch"))+`</dt><dd>`+esc(label("docs.label.batches"))+`</dd></div>`)
 		}
 	case bindSparrow:
 		svc := m.SparrowServiceOf(api)
@@ -2064,22 +2064,22 @@ func (s *Site) bindingFacts(api *resolve.Node, b string) []string {
 		if f.Node() != nil && s.pageOf[f.Node()] != nil {
 			name = s.linkHTML(f.Node(), name, "")
 		}
-		facts = append(facts, `<dt>`+esc(label("docs.label.facet"))+`</dt><dd>`+name+`<button type="button" class="icon-btn copy" data-island="copy" data-copy="`+attr(f.Name)+`" aria-label="`+attr(label("docs.action.copy"))+`">`+iconCopy+`</button>`+id+`</dd>`)
-		facts = append(facts, `<dt>`+esc(label("docs.label.version"))+`</dt><dd><code>`+esc(f.Version)+`</code></dd>`)
-		facts = append(facts, `<dt>`+esc(label("docs.label.service"))+`</dt><dd><code>`+esc(svc.Name)+`</code> <span class="mark">`+esc(label("docs.label.service_id"))+` <code>`+strconv.FormatUint(svc.ID, 10)+`</code></span></dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.facet"))+`</dt><dd>`+name+`<button type="button" class="icon-btn copy" data-island="copy" data-copy="`+attr(f.Name)+`" aria-label="`+attr(label("docs.action.copy"))+`">`+iconCopy+`</button>`+id+`</dd></div>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.version"))+`</dt><dd><code>`+esc(f.Version)+`</code></dd></div>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.service"))+`</dt><dd><code>`+esc(svc.Name)+`</code> <span class="mark">`+esc(label("docs.label.service_id"))+` <code>`+strconv.FormatUint(svc.ID, 10)+`</code></span></dd></div>`)
 		if len(f.Retired) > 0 {
 			var rs []string
 			for _, r := range f.Retired {
 				rs = append(rs, `<code>`+esc(r.Space.String())+` `+strconv.FormatUint(r.ID, 10)+`</code>`)
 			}
-			facts = append(facts, `<dt>`+esc(label("docs.label.retired"))+`</dt><dd>`+strings.Join(rs, " ")+`</dd>`)
+			facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.retired"))+`</dt><dd>`+strings.Join(rs, " ")+`</dd></div>`)
 		}
 		if h := f.HashHex(); h != "" {
 			key := "docs.label.facet_hash"
 			if f.Interface {
 				key = "docs.label.interface_hash"
 			}
-			facts = append(facts, `<dt>`+esc(label(key))+`</dt><dd><code class="rpc-hash" title="`+attr(h)+`">`+esc(h[:18])+`…</code><button type="button" class="icon-btn copy" data-island="copy" data-copy="`+attr(h)+`" aria-label="`+attr(label("docs.action.copy"))+`">`+iconCopy+`</button></dd>`)
+			facts = append(facts, `<div class="fact"><dt>`+esc(label(key))+`</dt><dd><code class="rpc-hash" title="`+attr(h)+`">`+esc(h[:18])+`…</code><button type="button" class="icon-btn copy" data-island="copy" data-copy="`+attr(h)+`" aria-label="`+attr(label("docs.action.copy"))+`">`+iconCopy+`</button></dd></div>`)
 		}
 	}
 	return facts
@@ -2094,7 +2094,7 @@ func (s *Site) serverFacts(api *resolve.Node) []string {
 	if len(urls) == 0 {
 		return nil
 	}
-	return []string{`<dt>` + esc(label("docs.label.servers")) + `</dt><dd>` + strings.Join(urls, " ") + `</dd>`}
+	return []string{`<div class="fact"><dt>` + esc(label("docs.label.servers")) + `</dt><dd>` + strings.Join(urls, " ") + `</dd></div>`}
 }
 
 // --- the type page ---

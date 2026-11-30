@@ -28,7 +28,7 @@ func renderFormat(c *Ctx) error {
 	c.Prose(n)
 	var facts []string
 	if f != nil && f.Codec != nil {
-		facts = append(facts, `<dt>`+esc(label("docs.label.encoding"))+`</dt><dd><code>`+esc(f.Encoding+"."+f.Codec.Name)+`</code></dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.encoding"))+`</dt><dd><code>`+esc(f.Encoding+"."+f.Codec.Name)+`</code></dd></div>`)
 	}
 	if f != nil && len(f.Roots) > 0 {
 		var ls []string
@@ -40,7 +40,7 @@ func renderFormat(c *Ctx) error {
 			}
 			ls = append(ls, `<code>`+esc(text)+`</code>`)
 		}
-		facts = append(facts, `<dt>`+esc(label("docs.label.roots"))+`</dt><dd>`+strings.Join(ls, ", ")+`</dd>`)
+		facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.roots"))+`</dt><dd>`+strings.Join(ls, ", ")+`</dd></div>`)
 	}
 	if f != nil {
 		var ss []string
@@ -50,7 +50,7 @@ func renderFormat(c *Ctx) error {
 			}
 		}
 		if len(ss) > 0 {
-			facts = append(facts, `<dt>`+esc(label("docs.label.statements"))+`</dt><dd>`+strings.Join(ss, ", ")+`</dd>`)
+			facts = append(facts, `<div class="fact"><dt>`+esc(label("docs.label.statements"))+`</dt><dd>`+strings.Join(ss, ", ")+`</dd></div>`)
 		}
 	}
 	if len(facts) > 0 {
