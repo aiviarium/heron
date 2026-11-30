@@ -511,6 +511,23 @@ function expand() {
   }
 }
 
+/** The menus that open in place, a group's in the top bar and the area
+ * switcher: one open at a time, closed by a click outside or Escape. */
+function menus() {
+  const sel = "details.tab-menu, details.area-switch"
+  const close = (except?: Element | null) => {
+    for (const d of $$<HTMLDetailsElement>(sel)) if (d.open && d !== except) d.open = false
+  }
+  document.addEventListener("click", (e) => close((e.target as Element).closest?.(sel)))
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return
+    const open = $$<HTMLDetailsElement>(sel).find((d) => d.open)
+    if (!open) return
+    open.open = false
+    open.querySelector<HTMLElement>("summary")?.focus()
+  })
+}
+
 function leave() {
   for (const f of teardown) f()
   teardown = []
@@ -519,6 +536,7 @@ function leave() {
 /** What stays for the whole visit: search, the keyboard, moving in place. */
 function start() {
   navEscape()
+  menus()
   if (document.querySelector("[data-island=search]")) mount(() => <Search />, false)
   page()
   inPlace(page, leave)

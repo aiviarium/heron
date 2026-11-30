@@ -75,10 +75,28 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .logo .mark { color: var(--h-accent); }
 /* The site areas: quiet links, the current one's name in the project colour. */
 .tabs { display: flex; align-self: stretch; gap: 2px; margin-left: var(--h-space-3); }
-.tabs a { display: inline-flex; align-items: center; padding: 0 10px; color: var(--h-text-secondary); font-weight: var(--h-font-weight-medium); transition: color var(--h-motion-fast) var(--h-motion-ease); }
-.tabs a:hover { color: var(--h-text); }
-.tabs a[aria-current] { color: var(--h-accent); }
-.tabs a:focus-visible { outline-offset: -4px; }
+.tabs > a { display: inline-flex; align-items: center; padding: 0 10px; color: var(--h-text-secondary); font-weight: var(--h-font-weight-medium); transition: color var(--h-motion-fast) var(--h-motion-ease); }
+.tabs > a:hover { color: var(--h-text); }
+.tabs > a[aria-current] { color: var(--h-accent); }
+.tabs > a:focus-visible { outline-offset: -4px; }
+/* A group's entry: its title, opening to its areas, each with its icon
+   and first sentence, as the area switcher lists them. */
+.tab-menu { position: relative; display: flex; }
+.tab-menu > summary { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--h-text-secondary); font-weight: var(--h-font-weight-medium); cursor: pointer; list-style: none; transition: color var(--h-motion-fast) var(--h-motion-ease); }
+.tab-menu > summary::-webkit-details-marker { display: none; }
+.tab-menu > summary::after { content: ""; width: 10px; height: 10px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 4l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.3'/%3E%3C/svg%3E") no-repeat center; transition: transform var(--h-motion-fast) var(--h-motion-ease); }
+.tab-menu[open] > summary::after { transform: rotate(180deg); }
+.tab-menu > summary:hover, .tab-menu[open] > summary { color: var(--h-text); }
+.tab-menu[data-current] > summary { color: var(--h-accent); }
+.tab-menu > summary:focus-visible { outline-offset: -4px; }
+.tab-menu ul { position: absolute; left: 0; top: calc(100% - 4px); z-index: 45; width: max-content; min-width: 220px; max-width: 340px; margin: 0; padding: var(--h-space-1); list-style: none; background: var(--h-bg-raised); border: 1px solid var(--h-border); border-radius: var(--h-radius-overlay); box-shadow: var(--h-shadow-overlay); }
+.tab-menu li a { display: block; padding: var(--h-space-2); border-radius: var(--h-radius-control); color: var(--h-text-secondary); }
+.tab-menu li a:hover { background: var(--h-bg-highlight); }
+.tab-menu li a[aria-current] .tab-menu-title, .tab-menu li a[aria-current] .tab-menu-title > .icon { color: var(--h-accent); }
+.tab-menu-title { display: flex; align-items: center; gap: var(--h-space-2); font-weight: var(--h-font-weight-medium); color: var(--h-text); }
+.tab-menu-title > .icon { width: 14px; height: 14px; color: var(--h-text-secondary); }
+.tab-menu-text { display: block; margin-top: 2px; padding-left: calc(14px + var(--h-space-2)); font-size: var(--h-font-size-ui); line-height: 18px; color: var(--h-text-secondary); }
+.tab-menu-text code { font-size: 0.86em; }
 /* The lens switch: the same page in another lens. */
 /* The lenses: a segmented control, its frame visible at rest and the
    current lens raised in it. */

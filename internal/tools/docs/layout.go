@@ -293,11 +293,15 @@ func (s *Site) topbar(b *strings.Builder, p *Page) {
 	if tabs := s.tabs(p); len(tabs) > 1 {
 		b.WriteString(`<nav class="tabs" aria-label="` + attr(label("docs.label.sections")) + `">`)
 		for _, t := range tabs {
+			if len(t.items) > 0 {
+				s.tabMenu(b, t)
+				continue
+			}
 			cur := ""
 			if t.cur {
 				cur = ` aria-current="true"`
 			}
-			b.WriteString(`<a href="` + attr(s.href(t.first.File)) + `"` + cur + `>` + esc(t.area.Title) + `</a>`)
+			b.WriteString(`<a href="` + attr(s.href(t.first.File)) + `"` + cur + `>` + esc(t.title) + `</a>`)
 		}
 		b.WriteString(`</nav>`)
 	}
@@ -363,20 +367,26 @@ func (s *Site) firstPage(a *Area) *Page {
 }
 
 // tab is an entry of the top bar's tabs: an area, current when the page
-// is in it, linking to its first page.
+// is in it, linking to its first page; or a group's menu, its items the
+// group's areas, current when one of them is.
 type tab struct {
 	area  *Area
+	title string
 	first *Page
 	cur   bool
+	items []tab
 }
 
 // tabs are the top bar's tabs: one per area in the site's order, but the
-// Reference, which the sidebar's site group links, and the areas of the
-// area switcher, which share one tab at the place of the first of them,
-// titled as the one the page is in, else as the first.
+// Reference, which the sidebar's site group links, the areas of the area
+// switcher, which share one tab at the place of the first of them,
+// titled as the one the page is in, else as the first, and the areas of a
+// group, which share one menu at the place of the first of them, or a tab
+// titled as the group where the lens keeps one of them alone.
 func (s *Site) tabs(p *Page) []tab {
 	var out []tab
 	menu := false
+	groups := map[*GroupDecl]int{}
 	for _, a := range s.Areas {
 		if a.Key == "reference" {
 			continue
@@ -394,9 +404,62 @@ func (s *Site) tabs(p *Page) []tab {
 		if f == nil {
 			continue
 		}
-		out = append(out, tab{area: a, first: f, cur: p.Area == a})
+		t := tab{area: a, title: a.Title, first: f, cur: p.Area == a}
+		if g := a.Group; g != nil {
+			i, ok := groups[g]
+			if !ok {
+				i = len(out)
+				groups[g] = i
+				out = append(out, tab{title: g.Title})
+			}
+			out[i].items = append(out[i].items, t)
+			out[i].cur = out[i].cur || t.cur
+			continue
+		}
+		out = append(out, t)
+	}
+	for i, t := range out {
+		if len(t.items) == 1 {
+			one := t.items[0]
+			one.title = t.title
+			out[i] = one
+		}
 	}
 	return out
+}
+
+// tabMenu writes a group's entry of the top bar: its title, opening to
+// each of its areas with its icon, its title and the first sentence of
+// its first node's prose, each a plain link that works without a script.
+func (s *Site) tabMenu(b *strings.Builder, t tab) {
+	cur := ""
+	if t.cur {
+		cur = ` data-current`
+	}
+	b.WriteString(`<details class="tab-menu"` + cur + `><summary>` + esc(t.title) + `</summary><ul>`)
+	for _, x := range t.items {
+		cur := ""
+		if x.cur {
+			cur = ` aria-current="true"`
+		}
+		b.WriteString(`<li><a href="` + attr(s.href(x.first.File)) + `"` + cur + `><span class="tab-menu-title">` + s.areaIcon(x.area) + esc(x.title) + `</span>`)
+		if t := firstSentence(inlineParagraph(s.proseHTML(x.area.Node))); t != "" {
+			b.WriteString(`<span class="tab-menu-text">` + t + `</span>`)
+		}
+		b.WriteString(`</a></li>`)
+	}
+	b.WriteString(`</ul></details>`)
+}
+
+// areaIcon is the icon an area shows: the one it names, or its first
+// node's own.
+func (s *Site) areaIcon(a *Area) string {
+	if a.Icon != "" {
+		if ic := s.namedIcon(a.Icon, "icon"); ic != "" {
+			return ic
+		}
+	}
+	return s.ownIcon(a.Node)
 }
 
 // referenceArea is the site's Reference area, nil when it has none or
@@ -441,13 +504,13 @@ func (s *Site) areaSwitch(b *strings.Builder, a *Area) {
 	if !a.Menu || len(areas) == 0 {
 		return
 	}
-	b.WriteString(`<details class="area-switch"><summary aria-label="` + attr(label("docs.label.area")) + `"><span class="area-switch-cur">` + s.ownIcon(a.Node) + `<span class="t">` + esc(a.Title) + `</span></span></summary><ul>`)
+	b.WriteString(`<details class="area-switch"><summary aria-label="` + attr(label("docs.label.area")) + `"><span class="area-switch-cur">` + s.areaIcon(a) + `<span class="t">` + esc(a.Title) + `</span></span></summary><ul>`)
 	for _, x := range areas {
 		cur := ""
 		if x == a {
 			cur = ` aria-current="true"`
 		}
-		b.WriteString(`<li><a href="` + attr(s.href(s.firstPage(x).File)) + `"` + cur + `><span class="area-switch-title">` + s.ownIcon(x.Node) + esc(x.Title) + `</span>`)
+		b.WriteString(`<li><a href="` + attr(s.href(s.firstPage(x).File)) + `"` + cur + `><span class="area-switch-title">` + s.areaIcon(x) + esc(x.Title) + `</span>`)
 		if t := firstSentence(inlineParagraph(s.proseHTML(x.Node))); t != "" {
 			b.WriteString(`<span class="area-switch-text">` + t + `</span>`)
 		}
@@ -467,12 +530,20 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 	if tabs := s.tabs(p); len(tabs) > 1 {
 		// On narrow screens the tabs move into the sidebar.
 		b.WriteString(`<div class="nav-areas">`)
+		var entries []tab
 		for _, t := range tabs {
+			if len(t.items) > 0 {
+				entries = append(entries, t.items...)
+			} else {
+				entries = append(entries, t)
+			}
+		}
+		for _, t := range entries {
 			cur := ""
 			if t.cur {
 				cur = ` aria-current="true"`
 			}
-			b.WriteString(`<a href="` + attr(s.href(t.first.File)) + `"` + cur + `>` + esc(t.area.Title) + `</a>`)
+			b.WriteString(`<a href="` + attr(s.href(t.first.File)) + `"` + cur + `>` + esc(t.title) + `</a>`)
 		}
 		b.WriteString(`</div>`)
 	}

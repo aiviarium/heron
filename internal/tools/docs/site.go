@@ -94,11 +94,16 @@ type Page struct {
 type Area struct {
 	Key   string // "docs", "reference", or "area:" and the node's path
 	Title string
-	// Node is the top-level node an `area(…)` of the docs block names;
-	// nil for Docs and Reference.
-	Node *resolve.Node
+	// Node is the first top-level node an `area(…)` of the docs block
+	// names, and Nodes every one, Node first; nil for Docs and Reference.
+	Node  *resolve.Node
+	Nodes []*resolve.Node
+	// Icon is the name of the icon the area sets, or "" for its node's.
+	Icon string
 	// Menu is set for an area the docs block offers in the switcher.
-	Menu   bool
+	Menu bool
+	// Group is the `group(…)` whose menu offers the area, or nil.
+	Group  *GroupDecl
 	Pages  []*Page // top-level navigation entries
 	Groups []NavGroup
 }
@@ -347,10 +352,13 @@ func (s *Site) importedAreas() {
 		}
 	}
 	for _, a := range s.Config.Areas {
-		if n := imported(a.Node); n != nil {
-			a.Node = n
-			named = append(named, n)
+		for i, x := range a.Nodes {
+			if n := imported(x); n != nil {
+				a.Nodes[i] = n
+				named = append(named, n)
+			}
 		}
+		a.Node = a.Nodes[0]
 	}
 	for _, n := range named {
 		nested := false

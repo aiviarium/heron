@@ -51,12 +51,25 @@ type MountDecl struct {
 	Path, Entry string
 }
 
-// AreaDecl is an `area(node)` of the docs block: a top-level node with a
-// site area of its own, offered as a tab in the top bar or, with
-// `<menu>`, in the area switcher at the top of the sidebar.
+// AreaDecl is an `area(node, more…)` of the docs block: top-level nodes
+// with a site area of their own, offered as a tab in the top bar, in the
+// menu of the `group(…)` it's in, or, with `<menu>`, in the area switcher
+// at the top of the sidebar.
 type AreaDecl struct {
-	Node *resolve.Node
-	Menu bool
+	// Node is the first node it names, and Nodes every one, Node first.
+	Node  *resolve.Node
+	Nodes []*resolve.Node
+	Menu  bool
+	// Title and Icon are the area's own `title` and `icon`, or "".
+	Title, Icon string
+	// Group is the `group(…)` it's written in, or nil.
+	Group *GroupDecl
+}
+
+// GroupDecl is a `group(title)` of the docs block: an entry of the top bar
+// that opens a menu of the areas written in it.
+type GroupDecl struct {
+	Title string
 }
 
 // Slot is a `slot(name, of?)` of the docs block: components a place shows.
@@ -148,15 +161,20 @@ func (s *Site) readConfig() {
 				}
 			}
 		case s.kindPath(c) == "site.area":
-			e := namedArg(kindArgs(c), "node")
-			if e == nil {
-				e = positionalArg(kindArgs(c), 0)
+			if a := s.readArea(c); a != nil {
+				s.Config.Areas = append(s.Config.Areas, a)
 			}
-			if e == nil {
-				continue
-			}
-			if t := s.refTarget(e.Syntax(), c.Decl); t != nil {
-				s.Config.Areas = append(s.Config.Areas, &AreaDecl{Node: t, Menu: hasFlagName(kindFlags(c), "menu")})
+		case s.kindPath(c) == "site.group":
+			title, _ := argString(kindArgs(c), 0, "title")
+			g := &GroupDecl{Title: title}
+			for _, ch := range c.Children {
+				if s.kindPath(ch) != "site.area" {
+					continue
+				}
+				if a := s.readArea(ch); a != nil {
+					a.Group = g
+					s.Config.Areas = append(s.Config.Areas, a)
+				}
 			}
 		case s.kindPath(c) == "site.mount":
 			args := kindArgs(c)
@@ -180,6 +198,56 @@ func (s *Site) readConfig() {
 			s.Config.Slots = append(s.Config.Slots, sl)
 		}
 	}
+}
+
+// readArea reads an `area(node, more…)` of the docs block, or returns nil
+// when it names no node.
+func (s *Site) readArea(c *resolve.Node) *AreaDecl {
+	args := kindArgs(c)
+	a := &AreaDecl{Menu: hasFlagName(kindFlags(c), "menu")}
+	add := func(e ast.Expr) {
+		if e == nil {
+			return
+		}
+		if t := s.refTarget(e.Syntax(), c.Decl); t != nil {
+			a.Nodes = append(a.Nodes, t)
+		}
+	}
+	add(namedArg(args, "node"))
+	if args.N != nil {
+		for _, x := range args.Args() {
+			switch x := x.(type) {
+			case ast.PositionalArg:
+				add(x.Expr())
+			case ast.NamedArg:
+				if id := x.Ident(); id != nil && id.Text == "more" {
+					if arr, ok := x.Expr().(ast.ArrayExpr); ok {
+						for _, e := range arr.Exprs() {
+							add(e)
+						}
+					} else {
+						add(x.Expr())
+					}
+				}
+			}
+		}
+	}
+	if len(a.Nodes) == 0 {
+		return nil
+	}
+	a.Node = a.Nodes[0]
+	for _, ch := range c.Children {
+		if ch.Value == nil {
+			continue
+		}
+		switch ch.Name {
+		case "title":
+			a.Title, _ = resolve.StringValue(ch.Value.Syntax())
+		case "icon":
+			a.Icon, _ = resolve.StringValue(ch.Value.Syntax())
+		}
+	}
+	return a
 }
 
 // layoutOf returns the layout a section's page takes: its own from the
