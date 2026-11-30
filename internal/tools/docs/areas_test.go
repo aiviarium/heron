@@ -135,7 +135,12 @@ func TestAPIScopesAndNavIcons(t *testing.T) {
 		}
 	}
 	scope := f["explore/store_api.html"]
-	mustHave(t, "api scope tabs", tabsRe.FindString(scope), `aria-current="true">Reference</a>`)
+	if strings.Contains(tabsRe.FindString(scope), `>Reference</a>`) {
+		t.Error("api scope: the Reference is a tab of the top bar")
+	}
+	if !refLinkRe.MatchString(sidebarRe.FindString(scope)) {
+		t.Error("api scope: the sidebar's site group doesn't link the Reference as current")
+	}
 	mustHave(t, "reference nav", sidebarRe.FindString(scope), `href="store_api.store.html"`)
 }
 

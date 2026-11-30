@@ -186,6 +186,8 @@ kbd { display: inline-block; font-size: var(--h-font-size-label); color: var(--h
 /* The current page: a faint tint of the project colour, its text and icon in it. */
 .nav a[aria-current="page"] { color: var(--h-accent); background: color-mix(in srgb, var(--h-accent) 10%, transparent); font-weight: var(--h-font-weight-medium); }
 .nav a[aria-current="page"]:hover { background: color-mix(in srgb, var(--h-accent) 14%, transparent); }
+/* The Reference link, on any page of the Reference: in the project colour, as a current tab. */
+.nav-site a[aria-current="true"], .nav-site a[aria-current="true"] > .icon { color: var(--h-accent); }
 /* The tree: a branch's label navigates, the chevron beside it opens and
    closes it in place; children hang off a faint guide. */
 .nav-branch > summary { display: flex; align-items: center; list-style: none; border-radius: var(--h-radius-control); cursor: pointer; }

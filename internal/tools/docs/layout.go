@@ -363,12 +363,16 @@ type tab struct {
 }
 
 // tabs are the top bar's tabs: one per area in the site's order, but the
-// areas of the area switcher, which share one tab at the place of the
-// first of them, titled as the one the page is in, else as the first.
+// Reference, which the sidebar's site group links, and the areas of the
+// area switcher, which share one tab at the place of the first of them,
+// titled as the one the page is in, else as the first.
 func (s *Site) tabs(p *Page) []tab {
 	var out []tab
 	menu := false
 	for _, a := range s.Areas {
+		if a.Key == "reference" {
+			continue
+		}
 		if a.Menu {
 			if menu {
 				continue
@@ -385,6 +389,17 @@ func (s *Site) tabs(p *Page) []tab {
 		out = append(out, tab{area: a, first: f, cur: p.Area == a})
 	}
 	return out
+}
+
+// referenceArea is the site's Reference area, nil when it has none or
+// the area has no page.
+func (s *Site) referenceArea() *Area {
+	for _, a := range s.Areas {
+		if a.Key == "reference" && s.firstPage(a) != nil {
+			return a
+		}
+	}
+	return nil
 }
 
 // menuAreas are the areas of the area switcher.
@@ -584,10 +599,19 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 		}
 		b.WriteString(`</div>`)
 	}
-	if len(s.sitePages) > 0 {
-		// The pages of the whole site close every area's navigation.
+	ref := s.referenceArea()
+	if len(s.sitePages) > 0 || ref != nil {
+		// The Reference and the pages of the whole site close every
+		// area's navigation.
 		b.WriteString(`<div class="nav-group nav-site"><ul class="nav">`)
-		pad := s.anyNavIcon(s.sitePages)
+		pad := ref != nil || s.anyNavIcon(s.sitePages)
+		if ref != nil {
+			cur := ""
+			if a == ref && !s.isSitePage(p) {
+				cur = ` aria-current="true"`
+			}
+			b.WriteString(`<li><a href="` + attr(s.href(s.firstPage(ref).File)) + `"` + cur + `>` + s.namedIcon(siteIcons["reference"], "icon") + `<span class="t">` + esc(ref.Title) + `</span></a></li>`)
+		}
 		for _, q := range s.sitePages {
 			item(q, pad)
 		}

@@ -55,6 +55,7 @@ func (s *Site) ownIcon(n *resolve.Node) string {
 
 // siteIcons are the icons of the site's own pages, by their layouts.
 var siteIcons = map[string]string{
+	"reference":   "library",
 	"features":    "puzzle",
 	"diagnostics": "circle-alert",
 	"glossary":    "book-a",
