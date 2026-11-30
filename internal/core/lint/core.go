@@ -392,6 +392,7 @@ func importSite(f *resolve.File) resolve.Site {
 			if resolve.PathText(m.Path().N) == "import" {
 				return resolve.Site{File: f, N: m.N}
 			}
+		default:
 		}
 	}
 	return resolve.Site{File: f}

@@ -439,6 +439,7 @@ func readEntry(c *types.Checker, b *Binding, n *resolve.Node) *Entry {
 	case ast.PathExpr:
 		e.Kind = calleeName(x)
 		e.Args = Args{Named: map[string]ast.Expr{}, Site: site}
+	default:
 	}
 	return e
 }
@@ -488,6 +489,7 @@ func isKindCall(c *types.Checker, e ast.Expr) bool {
 		return calleeKind(c, x.Callee()) != nil || calleeName(x.Callee()) != ""
 	case ast.PathExpr:
 		return calleeKind(c, x) != nil
+	default:
 	}
 	return false
 }
@@ -502,6 +504,7 @@ func readPlacement(e ast.Expr, site resolve.Site) *Placement {
 	case ast.PathExpr:
 		p.Kind = calleeName(x)
 		p.Args = Args{Named: map[string]ast.Expr{}, Site: p.Site}
+	default:
 	}
 	return p
 }

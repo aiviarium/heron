@@ -1222,6 +1222,7 @@ func (c *Checker) entryValue(e ast.Expr, f Field, sc *resolve.Scope, file *resol
 			callee = x.Callee()
 		case ast.PathExpr:
 			callee = x
+		default:
 		}
 		pe, ok := callee.(ast.PathExpr)
 		if !ok {

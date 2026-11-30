@@ -98,6 +98,7 @@ func (b *builder) fragment(f *File, n *Node, m ast.Declare, params *Scope, site 
 		fr.Members = body.Members()
 	case ast.ProseBlock:
 		fr.Members = []ast.Member{body}
+	default:
 	}
 	if src := b.fragmentSource(n, m.Type(), site); src != nil {
 		if m.Body() != nil && m.Body().Syntax() != nil {
