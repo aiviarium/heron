@@ -521,7 +521,7 @@ func (s *Session) documentSymbols(params json.RawMessage) (any, error) {
 				kind = symInterface
 			case c.IsType(ch):
 				kind = symStruct
-			case detail == "func" || detail == "task" || detail == "op":
+			case detail == "func" || detail == "task" || detail == "op" || detail == "call" || detail == "notification":
 				kind = symFunction
 			case ch.Shape == resolve.ShapeValue:
 				kind = symProperty

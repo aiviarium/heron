@@ -194,9 +194,9 @@ func classify(t *syntax.Token, parent *syntax.Node, c *types.Checker, sites map[
 	}
 	if k := c.KindOf(n); k != nil {
 		switch k.Name {
-		case "func", "task", "op", "macro", "hook":
+		case "func", "task", "op", "call", "notification", "macro", "hook":
 			return tokenType("function"), mods
-		case "section", "package", "api":
+		case "section", "package", "api", "service":
 			return tokenType("namespace"), mods
 		}
 	}

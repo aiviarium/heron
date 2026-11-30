@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/aiviarium/heron/internal/core/ast"
+	"github.com/aiviarium/heron/internal/core/bind"
 	"github.com/aiviarium/heron/internal/core/diag"
 	"github.com/aiviarium/heron/internal/core/registry"
 	"github.com/aiviarium/heron/internal/core/resolve"
@@ -25,6 +26,7 @@ func Register(r *registry.Registry) {
 		{Name: "repeated-import", Summary: "an import that an enclosing scope already makes", Run: wrap(repeatedImport)},
 		{Name: "rpc-code", Summary: "a JSON-RPC code in the reserved range", Run: wrap(rpcCodes)},
 		{Name: "redundant-code", Summary: "an override of an error's code that sets the code its status derives", Run: wrap(redundantCodes)},
+		{Name: "contract-migration", Summary: "std/types@1's api and op, and the annotations that bound them to transports, with a fix that moves them to service, call and binding kinds", Run: wrap(contractMigration)},
 		{Name: "sparrow-id", Summary: "a Sparrow TypeId or method id left to the order it's reached in, while others of its facet are written", Run: wrap(sparrowIDs)},
 	} {
 		r.MustAddLint(l)
@@ -42,11 +44,55 @@ func rpcCodes(in *Input) {
 	}
 }
 
-// redundantCodes reports an override annotation of an error's code,
-// @proto.status, @sparrow.status, @jsonrpc.code or @exit, that sets the
-// code its status derives, with a fix that removes it.
+// redundantCodes reports an override of an error's code that sets the
+// code its status derives, with a fix that removes it: a binding's code(…)
+// statement, or @exit.
 func redundantCodes(in *Input) {
 	c := in.Checker
+	set := bind.All(in.Tree, c)
+	type code struct {
+		transport string
+		*bind.Stmt
+	}
+	var stmts []code
+	for _, b := range set.Bindings {
+		for _, s := range b.StmtsOf("code") {
+			stmts = append(stmts, code{b.Transport, s})
+		}
+	}
+	for _, f := range set.Facets {
+		for _, s := range f.StmtsOf("code") {
+			stmts = append(stmts, code{f.Transport, s})
+		}
+	}
+	for _, st := range stmts {
+		if st.Target == nil || !c.IsError(st.Target) || st.Node.Decl.File == nil {
+			continue
+		}
+		status := c.ErrorStatus(st.Target)
+		if status == "" {
+			continue
+		}
+		v := bind.Variant(st.Rest.Get(0, "code"))
+		var derived string
+		switch st.transport {
+		case "proto":
+			derived = rpc.GRPCCode(status)
+		case "sparrow":
+			derived = rpc.SparrowCodeName(status)
+		case "jsonrpc":
+			if d, ok := rpc.JSONRPCCode(status); ok {
+				derived = fmt.Sprint(d)
+			}
+		}
+		if derived == "" || derived != v {
+			continue
+		}
+		site := st.Site()
+		s, e := site.Span()
+		fix := diag.Fix{Title: "Remove the statement", Edits: []diag.Edit{{File: string(site.File.ID), Start: s, End: lineEnd(site.File.Src, e)}}}
+		in.ReportFix(st.Node, site.File, s, e, diag.Warning, fmt.Sprintf("this sets %s, the code %s's status derives; leave it out", v, st.Target.Name), []diag.Fix{fix})
+	}
 	eachNode(in, func(n *resolve.Node) {
 		if !c.IsError(n) {
 			return
@@ -85,7 +131,7 @@ func redundantCodes(in *Input) {
 				v = v[i+1:] // a variant written Code.NOT_FOUND
 			}
 			switch pkg := d.Parent.Name; {
-			case d.Name == "status" && (pkg == "proto" || pkg == "sparrow"), d.Name == "code" && pkg == "jsonrpc", d.Name == "exit" && pkg == "spec":
+			case d.Name == "exit" && pkg == "spec":
 				os = append(os, override{site: s, name: "@" + pkg + "." + d.Name, set: v})
 			}
 		}
@@ -95,14 +141,6 @@ func redundantCodes(in *Input) {
 		for _, o := range os {
 			var derived string
 			switch o.name {
-			case "@proto.status":
-				derived = rpc.GRPCCode(status)
-			case "@sparrow.status":
-				derived = rpc.SparrowCodeName(status)
-			case "@jsonrpc.code":
-				if d, ok := rpc.JSONRPCCode(status); ok {
-					derived = fmt.Sprint(d)
-				}
 			case "@spec.exit":
 				o.name = "@exit"
 				if d, ok := rpc.ExitCode(status); ok {
@@ -113,21 +151,25 @@ func redundantCodes(in *Input) {
 				continue
 			}
 			s, e := o.site.Span()
-			src := o.site.File.Src
-			end := e
-			for end < len(src) && (src[end] == ' ' || src[end] == '\t') {
-				end++
-			}
-			if end < len(src) && src[end] == '\n' {
-				end++
-				for end < len(src) && (src[end] == ' ' || src[end] == '\t') {
-					end++
-				}
-			}
-			fix := diag.Fix{Title: "Remove " + o.name, Edits: []diag.Edit{{File: string(o.site.File.ID), Start: s, End: end}}}
+			fix := diag.Fix{Title: "Remove " + o.name, Edits: []diag.Edit{{File: string(o.site.File.ID), Start: s, End: lineEnd(o.site.File.Src, e)}}}
 			in.ReportFix(n, o.site.File, s, e, diag.Warning, fmt.Sprintf("%s sets %s, the code %s's status derives; leave it out", o.name, o.set, n.Name), []diag.Fix{fix})
 		}
 	})
+}
+
+// lineEnd extends a removal past the rest of its line, and the next
+// line's indentation, so the next line takes its place.
+func lineEnd(src string, end int) int {
+	for end < len(src) && (src[end] == ' ' || src[end] == '\t') {
+		end++
+	}
+	if end < len(src) && src[end] == '\n' {
+		end++
+		for end < len(src) && (src[end] == ' ' || src[end] == '\t') {
+			end++
+		}
+	}
+	return end
 }
 
 // sparrowIDs reports the TypeIds and method ids of a Sparrow facet left to
@@ -292,7 +334,7 @@ func exampleParams(in *Input) {
 		}
 		var op *resolve.Node
 		for a := n.Parent; a != nil; a = a.Parent {
-			if ak := c.KindOf(a); ak != nil && types.IsStd(ak, "types", "types.op") {
+			if ak := c.KindOf(a); ak != nil && (types.IsStd(ak, "types", "types.call") || types.IsStd(ak, "types", "types.notification") || types.IsStd(ak, "types", "types.op")) {
 				op = a
 				break
 			}

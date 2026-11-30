@@ -399,7 +399,7 @@ func (c *completer) item(name string, b resolve.Binding, edit func(string) *Text
 		if k := c.c.KindOf(n); k != nil {
 			it.Detail = k.Name
 			switch k.Name {
-			case "func", "task", "op", "macro":
+			case "func", "task", "op", "call", "notification", "macro":
 				it.Kind = ciFunction
 			case "section":
 				it.Kind = ciModule
