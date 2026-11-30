@@ -140,7 +140,7 @@ func TestAgentExportOfSpec(t *testing.T) {
 	}
 	for _, want := range []string{
 		"### rule language.apis.sparrow.numbering.tombstones",
-		"must: The checker must report tombstone still present where the contract still has the field",
+		"still present where the contract still has the field, no member to follow",
 		"by [system.checker](system.md#system.checker)",
 		"## Specification",
 		"## Terms used here",
