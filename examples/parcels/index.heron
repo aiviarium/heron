@@ -137,25 +137,24 @@ parcels_rpc: jsonrpc.binding(parcels) {
   code(RouteUnavailable, -32011)
 }
 
-parcels_sparrow: sparrow.facet("acme.parcels", version = "1.0.0", id = 16) {
+parcels_sparrow: sparrow.facet("acme.parcels", version = "1.0.0", case = camel) {
   server("https://parcels.example.com")
+  gateway("/sparrow/call")
 
   service(parcels) {
-    get_parcel = method<idempotent>(0)
-    create_label = method<idempotent>(1)
-    watch_parcel = method<shared>(2)
-    upload_scans = method(3)
-    navigate = method(4)
+    get_parcel = method<idempotent>()
+    create_label = method<idempotent>()
+    watch_parcel = method<shared>()
+    upload_scans = method()
+    navigate = method()
   }
 
-  tag(Parcel.id, 0)
-  tag(Parcel.status, 1)
-  tag(Parcel.weight_grams, 2)
-  tag(Parcel.destination, 4)
-  tag(Parcel.labels, 5)
-  reserved(Parcel, 3)
+  /// The volume went from the label after 1.0.0; its slot stays.
+  Parcel = struct {
+    removed(volume_cm3?: Int, after = weight_grams)
+  }
 
   // Sparrow answers InvalidAddress with a sigil of its own rather than
   // invalid_argument, so a client tells it from any other bad input.
-  sigil(InvalidAddress, 80)
+  sigil(InvalidAddress)
 }
