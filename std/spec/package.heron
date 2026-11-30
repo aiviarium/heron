@@ -318,8 +318,9 @@ spec: package(version = "1.1", requires = ["std/doc@1", "std/types@2"]) {
     accept(category = block)
   }
 
-  /// An entry of a surface that's no longer to be used.
-  deprecated: flag(on = [command, screen, region, types.call, types.notification, types.error])
+  /// An entry of a surface, or a member of a type, that's no longer to be
+  /// used. Over Sparrow a deprecated member is a field with flag 0x2.
+  deprecated: flag(on = [command, screen, region, types.call, types.notification, types.error, types.member])
 
   // --- Context for implementors ---
 

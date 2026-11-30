@@ -1596,8 +1596,16 @@ func (m *Model) finishSparrow() {
 	}
 }
 
-// isDeprecated reports a member carrying std/doc's @deprecated.
+// isDeprecated reports a member flagged <deprecated> (std/spec), or
+// carrying a @deprecated annotation.
 func isDeprecated(n *resolve.Node) bool {
+	if n.Decl.N != nil && n.Decl.N.Kind == syntax.Declare {
+		for _, t := range (ast.Declare{N: n.Decl.N}).Flags().Idents() {
+			if t.Text == "deprecated" {
+				return true
+			}
+		}
+	}
 	for _, s := range n.Annotations {
 		if s.N == nil || s.N.Kind != syntax.Annotation {
 			continue

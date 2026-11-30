@@ -416,6 +416,42 @@ f: sparrow.facet("acme.shop") {
 	}
 }
 
+// A member flagged <deprecated> is a field with flag 0x2, the drift
+// table's deprecated row.
+func TestSparrowDeprecatedField(t *testing.T) {
+	m, res := build(t, map[string]string{"index.heron": "import(\"std/types@2\", \"std/sparrow@2\", \"std/spec@1\")\n" + `
+shop: service {
+  get(id: String): call(Item)
+}
+
+Item: type {
+  name: String
+  label<deprecated>?: String
+}
+
+f: sparrow.facet("acme.shop") {
+  service(shop) {
+    get = method()
+  }
+}
+`})
+	if res.Diags.HasErrors() {
+		t.Fatalf("%s", diags(res))
+	}
+	f := m.Facets[0]
+	if f.Def == nil {
+		t.Fatalf("not built: %v", m.Diags)
+	}
+	item := sparrowType(t, f, "Item")
+	if sparrowField(t, item, "name").Deprecated || !sparrowField(t, item, "label").Deprecated {
+		t.Fatal("only label is deprecated")
+	}
+	d := f.Def.Type(item.ID)
+	if d.Fields[0].Flags&schema.FieldDeprecated != 0 || d.Fields[1].Flags&schema.FieldDeprecated == 0 {
+		t.Errorf("flags: %d, %d", d.Fields[0].Flags, d.Fields[1].Flags)
+	}
+}
+
 // What the checker reports about Sparrow facets and interfaces.
 func TestSparrowDiagnostics(t *testing.T) {
 	svc := "x: service {\n  a(): call\n}\n"
