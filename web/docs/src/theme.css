@@ -197,10 +197,10 @@ kbd { display: inline-block; font-size: var(--h-font-size-label); color: var(--h
 .nav-branch[open] > summary::after { transform: rotate(90deg); }
 .nav-branch > summary:hover::after { background-color: var(--h-bg-soft); }
 .nav-branch > ul { margin-top: 1px; }
-/* Under a label with an icon (or its blank slot), the guide hangs from the
-   icon's middle and the children's text starts a step in from the label's,
-   so each level reads as nested. */
-.nav-branch:has(> summary > a > .icon) > ul { margin-left: calc(var(--h-space-2) + 6.5px); padding-left: calc(var(--h-space-2) + 14px); }
+/* Under a label with an icon (or its blank slot), the children carry no
+   icon: their text starts where the label's does, after the icon's slot
+   and the gap, with no guide. */
+.nav-branch:has(> summary > a > .icon) > ul { margin-left: calc(14px + var(--h-space-2)); padding-left: 0; border-left: 0; }
 /* Opening and closing a branch is a click, never a text selection. */
 .nav-branch > summary { -webkit-user-select: none; user-select: none; }
 /* The branch the current page is in reads a step stronger than the rest. */
@@ -422,6 +422,11 @@ table.diag-index a.diag-message { text-decoration: none; }
 .callout-warning, .callout-open { background: color-mix(in srgb, var(--h-status-warn) 9%, transparent); }
 .callout-danger { background: color-mix(in srgb, var(--h-status-error) 9%, transparent); }
 .callout > .label { margin-bottom: var(--h-space-1); }
+/* Guidance is advice beside the spec: a rule in the project colour and a
+   faint tint of it, never a block of fill. */
+.callout-guidance { padding-block: var(--h-space-2); border-left: 2px solid var(--h-accent-line); border-radius: 0 var(--h-radius-card) var(--h-radius-card) 0; background: color-mix(in srgb, var(--h-accent) 4%, transparent); }
+/* Code inside a callout is a tint of the text, so it sits on the callout's tint, not as a solid chip. */
+.callout .prose :not(pre) > code { background: color-mix(in srgb, var(--h-text) 8%, transparent); }
 .callout .prose { font-size: var(--h-font-size-prose); line-height: var(--h-font-line-prose); }
 .owner { font-family: var(--h-font-mono); color: var(--h-text-secondary); margin-left: var(--h-space-1); }
 .field-prose { margin: var(--h-space-3) 0; }

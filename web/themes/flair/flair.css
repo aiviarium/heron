@@ -74,6 +74,7 @@ th { background: transparent; color: var(--h-text); font-weight: 600; border-bot
 th:first-child, td:first-child { padding-left: 0; }
 .goal-block { margin: 0; padding: 16px 0 4px; border-top: 1px solid var(--h-border); }
 .callout { border: 0; background: var(--flair-tint); }
+.callout-guidance { border-left: 2px solid var(--h-accent-line); background: color-mix(in srgb, var(--h-accent) 4%, transparent); }
 .callout-warning { background: color-mix(in srgb, var(--h-status-warn) 10%, transparent); }
 .callout-danger { background: color-mix(in srgb, var(--h-status-error) 10%, transparent); }
 .card-block { padding-top: 16px; border-top: 1px solid var(--h-border-faint); }
