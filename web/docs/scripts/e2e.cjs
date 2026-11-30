@@ -225,6 +225,32 @@ let url = (f) => "file://" + path.join(dir, f)
     if (b !== browser) await b.close()
   }))
 
+  // A link followed from the keyboard shows its page in place with the
+  // page column focused, as a load leaves it, and no focus ring around the
+  // column: the ring is for controls and links.
+  {
+    const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    await p.goto(served(linkTo))
+    await p.waitForFunction(() => document.documentElement.dataset.islands === "ready")
+    const h = await p.evaluate(() => {
+      const a = [...document.querySelectorAll(".sidebar a[href]")].find((a) => (a.checkVisibility ? a.checkVisibility() : a.offsetParent) && !a.getAttribute("aria-current") && !/^([a-z]+:|#)/.test(a.getAttribute("href")))
+      if (a) a.focus()
+      return a?.getAttribute("href")
+    })
+    if (h) {
+      const before = await p.evaluate(() => Number(document.documentElement.dataset.navs) || 0)
+      await p.keyboard.press("Enter")
+      await p.waitForFunction((n) => (Number(document.documentElement.dataset.navs) || 0) > n, before, { timeout: 15000 }).catch(() => {})
+      await p.waitForFunction(() => document.documentElement.dataset.islands === "ready", null, { timeout: 15000 })
+      const f = await p.evaluate(() => {
+        const a = document.activeElement
+        return { main: a?.id === "main", ring: a ? getComputedStyle(a).outlineStyle : "" }
+      })
+      if (f.main && f.ring !== "none") fail.push(`focus: following ${h} from the keyboard rings the page column (${f.ring})`)
+    }
+    await p.close()
+  }
+
   // Back and forward between pages shown in place: the page the URL names.
   {
     const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -386,20 +412,42 @@ let url = (f) => "file://" + path.join(dir, f)
       await p.reload()
       await p.waitForFunction(() => document.documentElement.dataset.islands === "ready")
       if (!(await p.evaluate((k) => document.querySelector(`.sidebar .nav-branch[data-key="${k}"]`).open, key))) fail.push(`nav tree: ${key} doesn't stay open on reload`)
-      // A branch's children line up with its label's text where the label
-      // shows an icon, and read as nested, right of it, where it doesn't.
+      // Sub-items show no icon, at any depth. With every branch open: a
+      // branch's children line up with its label's text where the label
+      // shows an icon (or its blank slot), and the guide runs down the
+      // middle of that icon; where the label shows none, as a sub-item's,
+      // the children read as nested, right of it, the guide between.
       // Clicking the chevron twice selects no text.
-      const nest = await p.evaluate((k) => {
-        const d = document.querySelector(`.sidebar .nav-branch[data-key="${k}"]`)
-        const left = (a) => (a.querySelector(".t") ?? a).getBoundingClientRect().left
-        const label = d.querySelector(":scope > summary > a")
-        const child = d.querySelector(":scope > ul > li > a, :scope > ul > li > details > summary > a")
-        // A child's own icon, where it shows one, stands where the text would.
-        const start = (a) => (a.querySelector(":scope > .icon") ?? a.querySelector(".t") ?? a).getBoundingClientRect().left
-        return child ? { by: (label.querySelector(":scope > .icon") ? start(child) : left(child)) - left(label), icon: !!label.querySelector(":scope > .icon") } : null
-      }, key)
-      if (nest !== null && nest.icon && Math.abs(nest.by) > 1) fail.push(`nav tree: the children of ${key} start ${nest.by}px from its label's text`)
-      if (nest !== null && !nest.icon && nest.by < 8) fail.push(`nav tree: the children of ${key} are indented ${nest.by}px from its label`)
+      const nest = await p.evaluate(() => {
+        const out = { icons: 0, bad: [] }
+        const tree = document.querySelector(".sidebar")
+        const shut = [...tree.querySelectorAll(".nav-branch:not([open])")]
+        shut.forEach((d) => (d.open = true))
+        out.icons = tree.querySelectorAll(".nav-branch > ul .icon, .nav-types .nav .icon").length
+        const left = (el) => el.getBoundingClientRect().left
+        for (const d of tree.querySelectorAll(".nav-branch")) {
+          const label = d.querySelector(":scope > summary > a")
+          const child = d.querySelector(":scope > ul > li > a, :scope > ul > li > details > summary > a")
+          if (!child) continue
+          const icon = label.querySelector(":scope > .icon")
+          const t = left(label.querySelector(".t") ?? label)
+          const ct = left(child.querySelector(".t") ?? child)
+          const ul = d.querySelector(":scope > ul")
+          const guide = left(ul) + parseFloat(getComputedStyle(ul).borderLeftWidth) / 2
+          if (icon) {
+            const mid = left(icon) + icon.getBoundingClientRect().width / 2
+            if (Math.abs(ct - t) > 1) out.bad.push(`the children of ${d.dataset.key} start ${ct - t}px from its label's text`)
+            if (Math.abs(guide - mid) > 1) out.bad.push(`the guide of ${d.dataset.key} is ${guide - mid}px from the middle of its icon`)
+          } else {
+            if (ct - t < 8) out.bad.push(`the children of ${d.dataset.key} are indented ${ct - t}px from its label`)
+            if (guide <= t || guide >= ct) out.bad.push(`the guide of ${d.dataset.key} isn't between its label's text and its children's`)
+          }
+        }
+        shut.forEach((d) => (d.open = false))
+        return out
+      })
+      if (nest.icons) fail.push(`nav tree: ${nest.icons} sub-items show an icon`)
+      for (const b of nest.bad) fail.push(`nav tree: ${b}`)
       const box2 = await p.locator(`.sidebar .nav-branch[data-key="${key}"] > summary`).boundingBox()
       await p.mouse.dblclick(box2.x + box2.width - 8, box2.y + box2.height / 2)
       const sel = await p.evaluate(() => String(getSelection()))

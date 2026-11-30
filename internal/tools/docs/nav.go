@@ -25,7 +25,7 @@ func (s *Site) arrangeAreas(docs, ref *Area) {
 		if title == "" {
 			title = displayName(s, d.Node)
 		}
-		a := &Area{Key: "area:" + d.Node.Path(), Title: title, Node: d.Node, Nodes: d.Nodes, Icon: d.Icon, Menu: d.Menu && d.Group == nil, Group: d.Group}
+		a := &Area{Key: "area:" + d.Node.Path(), Title: title, Node: d.Node, Nodes: d.Nodes, Icon: d.Icon, Description: d.Description, Menu: d.Menu && d.Group == nil, Group: d.Group}
 		declared = append(declared, a)
 	}
 	areaOf := func(n *resolve.Node) *Area {
@@ -90,6 +90,10 @@ func (s *Site) arrangeAreas(docs, ref *Area) {
 		s.Areas = append(s.Areas, docs)
 	}
 	if len(ref.Groups) > 0 {
+		// The Reference opens at a page of its own that lists its parts,
+		// not at its first group's first page.
+		ref.Landing = &Page{File: "_reference.html", Title: ref.Title, Layout: "reference", Area: ref, icon: s.namedIcon(siteIcons["reference"], "icon")}
+		s.Pages = append(s.Pages, ref.Landing)
 		s.Areas = append(s.Areas, ref)
 	}
 	// The home page and the site's pages are the first area's.

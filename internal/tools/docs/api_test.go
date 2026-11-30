@@ -126,6 +126,22 @@ func TestOpPageParts(t *testing.T) {
 	if h := page("refunds.note.html"); strings.Contains(h, `id="refunds.note.body"`) {
 		t.Error("a scalar parameter named body is shown as the request body")
 	}
+	// The service page's types list names its errors by their code names,
+	// as its types.
+	types := page("refunds.html")
+	if i := strings.Index(types, `<ul class="refs api-types">`); i < 0 {
+		t.Error("the service page lists no types")
+	} else {
+		list := types[i : i+strings.Index(types[i:], `</ul>`)]
+		for _, want := range []string{`<code class="t">Refund</code>`, `<code class="t">StoreError</code>`, `<code class="t">Invalid</code>`} {
+			if !strings.Contains(list, want) {
+				t.Errorf("the service page's types list lacks %s:\n%s", want, list)
+			}
+		}
+		if strings.Contains(list, `Store error`) {
+			t.Errorf("the service page's types list shows an error's display name:\n%s", list)
+		}
+	}
 }
 
 // An error of a data model gets a page in the reference beside the types:

@@ -100,10 +100,11 @@ errors: section {
 `
 
 // A folder that holds an api and no page but its errors' is listed in
-// the Reference alone; the navigation shows an icon an entry's node sets,
-// at any depth, and a site page's own, and never a kind's; a top-level
-// entry with none shows a neutral one; and the
-// gathered pages are never listed twice.
+// the Reference alone; the navigation's top level shows an icon an entry's
+// node sets, and a site page's own, and never a kind's; a top-level entry
+// with none shows a neutral one; a sub-item shows no icon, nor an icon's
+// space, even one its node sets; and the gathered pages are never listed
+// twice.
 func TestAPIScopesAndNavIcons(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "index.heron"), []byte(apiScopeTree), 0o644); err != nil {
@@ -119,11 +120,11 @@ func TestAPIScopesAndNavIcons(t *testing.T) {
 	for _, p := range []string{"contributor/guide.html", "explore/guide.html"} {
 		nav := navTree(f[p])
 		mustNotHave(t, p+" nav", nav, `href="store_api.html"`, `href="store_api.errors.html"`)
-		if !regexp.MustCompile(`<a href="guide.basics.html"[^>]*><svg`).MatchString(nav) {
-			t.Errorf("%s: an entry below the top level doesn't show the icon its node sets:\n%s", p, nav)
+		if !regexp.MustCompile(`<a href="guide.basics.html"[^>]*><span class="t">`).MatchString(nav) {
+			t.Errorf("%s: an entry below the top level shows the icon its node sets:\n%s", p, nav)
 		}
-		if !regexp.MustCompile(`<a href="guide.more.html"[^>]*><span class="icon nav-blank" aria-hidden="true"></span><span class="t">`).MatchString(nav) {
-			t.Errorf("%s: an entry without an icon beside one with an icon keeps no icon's space:\n%s", p, nav)
+		if !regexp.MustCompile(`<a href="guide.more.html"[^>]*><span class="t">`).MatchString(nav) {
+			t.Errorf("%s: an entry below the top level keeps an icon's space:\n%s", p, nav)
 		}
 		// files: its first path is the folded corner of the front page.
 		if !regexp.MustCompile(`<a href="guide.html"[^>]*><svg class="icon"[^>]*><path d="M20 7h-3a2 2 0 0 1-2-2V2" />`).MatchString(nav) {
@@ -234,7 +235,7 @@ func TestGapsAndContractCoverage(t *testing.T) {
 
 // groupTree groups areas under entries of the top bar: Learn a tab of its
 // own, Docs a group of one area, Specification a group of two, one of
-// them an area of two nodes with its own title and icon.
+// them an area of two nodes with its own title, icon and description.
 const groupTree = `import("std/doc@1", "std/site@1")
 
 @icon("graduation-cap")
@@ -273,15 +274,16 @@ site {
     area(core, wire) {
       title = "Core protocol"
       icon = "layers"
+      description = "Sessions, calls and the wire, under every profile."
     }
   }
 }
 `
 
 // A group is one entry of the top bar, at the place of its first area,
-// opening to its areas with their icon and first sentence, current where
-// the page is in one of them; a group the lens keeps one area of is a tab
-// titled as the group; an area of several nodes lists each node's page
+// opening to its areas with their icon and description, else their first
+// sentence, current where the page is in one of them; a group the lens
+// keeps one area of is a tab titled as the group; an area of several nodes lists each node's page
 // with the pages below it, titled and marked as the area says.
 func TestSiteGroups(t *testing.T) {
 	dir := writeFiles(t, map[string]string{"index.heron": groupTree})
@@ -293,7 +295,7 @@ func TestSiteGroups(t *testing.T) {
 		`<a href="guide.html">Docs</a>`,
 		`<details class="tab-menu" data-current><summary>Specification</summary><ul>`,
 		`<a href="language.html"><span class="tab-menu-title">`, `Language</span><span class="tab-menu-text">The language, part by part.</span>`,
-		`<a href="core.html" aria-current="true"><span class="tab-menu-title">`, `Core protocol</span><span class="tab-menu-text">The core protocol.</span>`)
+		`<a href="core.html" aria-current="true"><span class="tab-menu-title">`, `Core protocol</span><span class="tab-menu-text">Sessions, calls and the wire, under every profile.</span>`)
 	if i, j, k := strings.Index(tabs, ">Learn<"), strings.Index(tabs, ">Docs<"), strings.Index(tabs, ">Specification<"); i > j || j > k {
 		t.Errorf("the top bar doesn't keep the site block's order:\n%s", tabs)
 	}

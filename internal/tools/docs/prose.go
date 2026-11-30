@@ -167,8 +167,11 @@ func (s *Site) inlineHTML(n *resolve.Node) string {
 func (p *proseBuf) container(n *syntax.Node) {
 	if n.Kind == syntax.Tag {
 		if el := p.s.Tree.ElementNode(n); el != nil {
-			if n == p.site.N && p.site.Scope == el.Body {
-				// The element's own text: its content.
+			if n == p.site.N && p.site.Scope != nil && p.site.Scope.Node == el {
+				// The element's own text: its content. Its scope is the
+				// element's, though a block that adds to the node, as
+				// `guide { … }` beside `<section id="guide">`, gives the
+				// node a body of its own.
 				p.container(&syntax.Node{Kind: syntax.ProseBlock, Children: tagContent(n)})
 			}
 			// Otherwise a node of its own, rendered as one.

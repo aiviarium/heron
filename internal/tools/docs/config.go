@@ -60,8 +60,9 @@ type AreaDecl struct {
 	Node  *resolve.Node
 	Nodes []*resolve.Node
 	Menu  bool
-	// Title and Icon are the area's own `title` and `icon`, or "".
-	Title, Icon string
+	// Title, Icon and Description are the area's own `title`, `icon` and
+	// `description`, or "".
+	Title, Icon, Description string
 	// Group is the `group(…)` it's written in, or nil.
 	Group *GroupDecl
 }
@@ -245,6 +246,8 @@ func (s *Site) readArea(c *resolve.Node) *AreaDecl {
 			a.Title, _ = resolve.StringValue(ch.Value.Syntax())
 		case "icon":
 			a.Icon, _ = resolve.StringValue(ch.Value.Syntax())
+		case "description":
+			a.Description, _ = resolve.StringValue(ch.Value.Syntax())
 		}
 	}
 	return a

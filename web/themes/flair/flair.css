@@ -49,7 +49,8 @@ body::before {
 /* --- frame and navigation --- */
 .layout { padding: 0 28px; gap: 56px; }
 .sidebar { margin-right: 0; padding: 28px 12px 40px 0; }
-.nav a { min-height: 32px; padding-inline: 10px; }
+.nav { --h-nav-pad: 10px; }
+.nav a { min-height: 32px; }
 .nav a:hover { background: transparent; }
 .nav a[aria-current="page"] { background: var(--flair-tint); font-weight: 550; }
 .nav a[aria-current="page"]:hover { background: var(--flair-tint-strong); }

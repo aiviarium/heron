@@ -566,3 +566,36 @@ site {
 	mustHave(t, "format page", f["shop.item_file.html"], `id="shop.item_file.cddl"`)
 	mustHave(t, "binding page", f["shop.items_http.html"], `<dt>Binding</dt><dd><code>http.binding</code></dd>`)
 }
+
+// A call's JSON-RPC errors show each error's prose under its code, title
+// and data, as the HTTP responses do.
+func TestJSONRPCErrorProse(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@2", "std/jsonrpc@2")
+
+files: service {
+  @throws(NoFile)
+  source(request: SourceParams): call(String)
+}
+
+SourceParams: type { uri: String }
+
+files_rpc: jsonrpc.binding<all_calls>(files, framing = content_length) {
+  source = method("files/source", request = params())
+  code(NoFile, -32602)
+}
+
+NoFile: error(404, id = "files.NO_FILE") {
+  title = "no file {uri}"
+  uri: String
+  | Returned when the URI names no file.
+}
+`), 0o644)
+	_, f := lensFiles(t, filepath.Join(dir, "index.heron"))
+	h := f["files.source.html"]
+	i := strings.Index(h, `<div class="responses rpc-errors">`)
+	if i < 0 {
+		t.Fatalf("source shows no JSON-RPC errors:\n%s", h)
+	}
+	mustHave(t, "source", h[i:], `<code class="status err">-32602</code>`, `Returned when the URI names no file.`)
+}

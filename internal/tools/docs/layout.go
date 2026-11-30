@@ -35,6 +35,8 @@ func (s *Site) PageFragment(p *Page) (*Fragment, error) {
 		err = s.gapsPage(c)
 	case "releases":
 		err = s.releasesPage(c)
+	case "reference":
+		err = s.referenceLanding(c)
 	case "home", "hero":
 		err = s.home(c)
 	case "changelog":
@@ -232,8 +234,12 @@ func (s *Site) document(p *Page, f *Fragment) string {
 			b.WriteString(`<li><a href="` + attr(s.href(c.File)) + `">` + esc(c.Title) + `</a></li>`)
 		}
 		b.WriteString(`</ol></nav>`)
-	} else if p.Area != nil && p != s.Home && len(s.Areas) > 1 && !s.isSitePage(p) && p.Area.Key == "reference" {
-		b.WriteString(`<nav class="crumbs" aria-label="` + attr(label("docs.label.breadcrumb")) + `"><ol><li>` + esc(p.Area.Title) + `</li></ol></nav>`)
+	} else if p.Area != nil && p != s.Home && len(s.Areas) > 1 && !s.isSitePage(p) && p.Area.Key == "reference" && p != p.Area.Landing {
+		crumb := esc(p.Area.Title)
+		if l := p.Area.Landing; l != nil {
+			crumb = `<a href="` + attr(s.href(l.File)) + `">` + crumb + `</a>`
+		}
+		b.WriteString(`<nav class="crumbs" aria-label="` + attr(label("docs.label.breadcrumb")) + `"><ol><li>` + crumb + `</li></ol></nav>`)
 	}
 	if l := s.lockup(p.Title); !hero && p == s.Home && l != "" {
 		b.WriteString(`<h1 class="page-title has-lockup">` + l + `</h1>`)
@@ -355,6 +361,9 @@ func (s *Site) lensSwitch(b *strings.Builder, p *Page) {
 }
 
 func (s *Site) firstPage(a *Area) *Page {
+	if a.Landing != nil {
+		return a.Landing
+	}
 	if len(a.Pages) > 0 {
 		return a.Pages[0]
 	}
@@ -429,8 +438,9 @@ func (s *Site) tabs(p *Page) []tab {
 }
 
 // tabMenu writes a group's entry of the top bar: its title, opening to
-// each of its areas with its icon, its title and the first sentence of
-// its first node's prose, each a plain link that works without a script.
+// each of its areas with its icon, its title and its description, or the
+// first sentence of its first node's prose, each a plain link that works
+// without a script.
 func (s *Site) tabMenu(b *strings.Builder, t tab) {
 	cur := ""
 	if t.cur {
@@ -443,12 +453,24 @@ func (s *Site) tabMenu(b *strings.Builder, t tab) {
 			cur = ` aria-current="true"`
 		}
 		b.WriteString(`<li><a href="` + attr(s.href(x.first.File)) + `"` + cur + `><span class="tab-menu-title">` + s.areaIcon(x.area) + esc(x.title) + `</span>`)
-		if t := firstSentence(inlineParagraph(s.proseHTML(x.area.Node))); t != "" {
+		if t := s.areaText(x.area); t != "" {
 			b.WriteString(`<span class="tab-menu-text">` + t + `</span>`)
 		}
 		b.WriteString(`</a></li>`)
 	}
 	b.WriteString(`</ul></details>`)
+}
+
+// areaText is the sentence a menu describes an area by, as HTML: its own
+// `description`, or else the first sentence of its first node's prose.
+func (s *Site) areaText(a *Area) string {
+	if a.Description != "" {
+		return esc(a.Description)
+	}
+	if a.Node == nil {
+		return ""
+	}
+	return firstSentence(inlineParagraph(s.proseHTML(a.Node)))
 }
 
 // areaIcon is the icon an area shows: the one it names, or its first
@@ -511,7 +533,7 @@ func (s *Site) areaSwitch(b *strings.Builder, a *Area) {
 			cur = ` aria-current="true"`
 		}
 		b.WriteString(`<li><a href="` + attr(s.href(s.firstPage(x).File)) + `"` + cur + `><span class="area-switch-title">` + s.areaIcon(x) + esc(x.Title) + `</span>`)
-		if t := firstSentence(inlineParagraph(s.proseHTML(x.Node))); t != "" {
+		if t := s.areaText(x); t != "" {
 			b.WriteString(`<span class="area-switch-text">` + t + `</span>`)
 		}
 		b.WriteString(`</a></li>`)
@@ -549,8 +571,12 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 	}
 	// pad says whether an entry's list holds an entry with an icon, so
 	// an entry without one keeps an icon's space and the names line up.
-	var item func(q *Page, pad bool)
-	item = func(q *Page, pad bool) {
+	// sub says the entry is a sub-item: a branch's child, at any depth, or
+	// an entry of a group that opens. A sub-item never shows an icon; its
+	// text starts where its parent's does, and the guide runs down the
+	// column of the parent's icon.
+	var item func(q *Page, pad, sub bool)
+	item = func(q *Page, pad, sub bool) {
 		cur := ""
 		if q == p {
 			cur = ` aria-current="page"`
@@ -566,7 +592,7 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 			}
 			b.WriteString(`>` + esc(q.Method) + `</span>`)
 		}
-		if q.Layout != "op" {
+		if q.Layout != "op" && !sub {
 			if ic := s.navIcon(q); ic != "" {
 				b.WriteString(ic)
 			} else if ic := s.topNavIcon(q, a); ic != "" {
@@ -593,9 +619,8 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 			open = " open"
 		}
 		b.WriteString(`<li><details class="nav-branch" data-key="` + attr(q.File) + `"` + open + `><summary>` + link.String() + `</summary><ul>`)
-		kidsPad := s.anyNavIcon(q.Children)
 		for _, c := range q.Children {
-			item(c, kidsPad)
+			item(c, false, true)
 		}
 		b.WriteString(`</ul></details></li>`)
 	}
@@ -608,7 +633,7 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 			}
 		}
 		for _, q := range top {
-			item(q, true)
+			item(q, true, false)
 		}
 		b.WriteString(`</ul>`)
 	}
@@ -628,9 +653,8 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 				}
 			}
 			b.WriteString(`<div class="nav-group"><details class="nav-types nav-fold" data-key="fold:` + attr(g.Title) + `"` + open + `><summary>` + esc(g.Title) + `<span class="count">` + fmt.Sprint(len(g.Pages)) + `</span></summary><ul class="nav">`)
-			pad := s.anyNavIcon(g.Pages)
 			for _, q := range g.Pages {
-				item(q, pad)
+				item(q, false, true)
 			}
 			b.WriteString(`</ul></details></div>`)
 			continue
@@ -659,7 +683,7 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 		}
 		pad := s.anyNavIcon(listed)
 		for _, q := range listed {
-			item(q, pad)
+			item(q, pad, false)
 		}
 		b.WriteString(`</ul>`)
 		for _, fold := range []struct {
@@ -678,9 +702,8 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 				}
 			}
 			b.WriteString(`<details class="nav-types" data-key="` + fold.key + attr(fold.pages[0].File) + `"` + open + `><summary>` + esc(fold.title) + `<span class="count">` + fmt.Sprint(len(fold.pages)) + `</span></summary><ul class="nav">`)
-			pad := s.anyNavIcon(fold.pages)
 			for _, q := range fold.pages {
-				item(q, pad)
+				item(q, false, true)
 			}
 			b.WriteString(`</ul></details>`)
 		}
@@ -700,7 +723,7 @@ func (s *Site) sidebar(b *strings.Builder, p *Page) {
 			b.WriteString(`<li><a href="` + attr(s.href(s.firstPage(ref).File)) + `"` + cur + `>` + s.namedIcon(siteIcons["reference"], "icon") + `<span class="t">` + esc(ref.Title) + `</span></a></li>`)
 		}
 		for _, q := range s.sitePages {
-			item(q, pad)
+			item(q, pad, false)
 		}
 		b.WriteString(`</ul></div>`)
 	}

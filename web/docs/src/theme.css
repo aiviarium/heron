@@ -43,6 +43,10 @@ code, kbd, pre { font-family: var(--h-font-mono); font-size: var(--h-font-size-c
 button, select, input, textarea { font: inherit; color: inherit; }
 :focus { outline: none; }
 :focus-visible { outline: var(--h-size-focus) solid var(--h-accent); outline-offset: 2px; border-radius: var(--h-radius-mark); }
+/* A container focused by script, as the page column is after a page is
+   shown in place, takes focus so a screen reader and the next Tab start
+   there, but shows no ring: the ring is for controls and links. */
+:is(main, article, section, div, nav, aside, header, footer)[tabindex="-1"]:is(:focus, :focus-visible) { outline: none; }
 [hidden] { display: none !important; }
 ::selection { background: var(--h-accent-line); }
 
@@ -194,9 +198,16 @@ kbd { display: inline-block; font-size: var(--h-font-size-label); color: var(--h
 /* --- navigation --- */
 .nav-areas { display: none; }
 .nav, .nav ul { list-style: none; margin: 0; padding: 0; }
-.nav ul { margin-left: var(--h-space-3); padding-left: var(--h-space-2); border-left: 1px solid var(--h-border-faint); }
+/* An entry's inline padding: a theme sets it here, as the guides below
+   are placed from it. */
+.nav { --h-nav-pad: var(--h-space-2); }
+/* A branch's children carry no icon. Their guide runs down the middle of
+   the column the parent's icon stands in (or would, for a label without
+   one), and their text starts where the parent's text does after its icon
+   and the gap: one indent, the same at every depth. */
+.nav ul { margin-left: calc(var(--h-nav-pad) + 6.5px); padding-left: calc(14px + var(--h-space-2) - var(--h-nav-pad) - 7.5px); border-left: 1px solid var(--h-border-faint); }
 .nav a {
-  display: flex; align-items: center; gap: var(--h-space-2); min-height: var(--h-size-row); padding: 4px var(--h-space-2);
+  display: flex; align-items: center; gap: var(--h-space-2); min-height: var(--h-size-row); padding: 4px var(--h-nav-pad);
   border-radius: var(--h-radius-control); color: var(--h-text-secondary); line-height: 18px;
   transition: color var(--h-motion-fast) var(--h-motion-ease), background var(--h-motion-fast) var(--h-motion-ease);
 }
@@ -215,10 +226,6 @@ kbd { display: inline-block; font-size: var(--h-font-size-label); color: var(--h
 .nav-branch[open] > summary::after { transform: rotate(90deg); }
 .nav-branch > summary:hover::after { background-color: var(--h-bg-soft); }
 .nav-branch > ul { margin-top: 1px; }
-/* Under a label with an icon (or its blank slot), the children carry no
-   icon: their text starts where the label's does, after the icon's slot
-   and the gap, with no guide. */
-.nav-branch:has(> summary > a > .icon) > ul { margin-left: calc(14px + var(--h-space-2)); padding-left: 0; border-left: 0; }
 /* Opening and closing a branch is a click, never a text selection. */
 .nav-branch > summary { -webkit-user-select: none; user-select: none; }
 /* The branch the current page is in reads a step stronger than the rest. */
