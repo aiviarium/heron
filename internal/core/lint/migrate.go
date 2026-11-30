@@ -26,7 +26,7 @@ import (
 //     JSON-RPC or Sparrow and not gRPC, and a call answered with nothing
 //     otherwise, since gRPC and HTTP answer it;
 //   - the transport annotations go, and each api gets a binding per
-//     transport it was bound to, appended to its file: <api>_http,
+//     transport it was bound to, written after it: <api>_http,
 //     <api>_grpc, <api>_rpc, <api>_ws, and a facet per Sparrow facet,
 //     <api>_sparrow. Annotations on types, members and errors, such as
 //     @field(1) or @proto.status(NOT_FOUND), become statements of the first
@@ -80,13 +80,13 @@ func (a *mAnn) has(f string) bool {
 type migration struct {
 	c     *types.Checker
 	edits map[string][]diag.Edit
-	// appended holds the bindings each file gets, in order.
-	appended map[*resolve.File][]string
-	files    []*resolve.File
+	// appended holds the bindings written after each api, in order.
+	appended map[*resolve.Node][]string
+	anchors  []*resolve.Node
 	// stmts are the statements of types, members and errors, by
 	// transport, which the first binding of the transport takes.
 	stmts map[string][]string
-	// first is the index into appended[file] of the first binding of each
+	// first is the index into appended[api] of the first binding of each
 	// transport, to put the statements in.
 	first   map[string]firstAt
 	removed map[*syntax.Node]bool
@@ -96,8 +96,8 @@ type migration struct {
 }
 
 type firstAt struct {
-	file *resolve.File
-	i    int
+	api *resolve.Node
+	i   int
 }
 
 type finding struct {
@@ -241,7 +241,7 @@ func call(kind string, args []string) string { return kind + "(" + joinArgs(args
 // moves the tree to std/types@2 and binding kinds.
 func contractMigration(in *Input) {
 	c := in.Checker
-	mg := &migration{c: c, edits: map[string][]diag.Edit{}, appended: map[*resolve.File][]string{}, stmts: map[string][]string{}, first: map[string]firstAt{}, removed: map[*syntax.Node]bool{}}
+	mg := &migration{c: c, edits: map[string][]diag.Edit{}, appended: map[*resolve.Node][]string{}, stmts: map[string][]string{}, first: map[string]firstAt{}, removed: map[*syntax.Node]bool{}}
 	var apis, ops []*resolve.Node
 	var all []*resolve.Node
 	project.Own(in.Tree, func(n *resolve.Node) bool {
@@ -273,7 +273,7 @@ func contractMigration(in *Input) {
 	}
 	for _, name := range facetOrder {
 		f := facets[name]
-		mg.addBinding("sparrow", f.file, f.text())
+		mg.addBinding("sparrow", f.api, f.text())
 	}
 	// Annotations on types, members, enum values and errors.
 	for _, n := range all {
@@ -293,7 +293,7 @@ func contractMigration(in *Input) {
 		if !ok {
 			continue
 		}
-		b := mg.appended[at.file][at.i]
+		b := mg.appended[at.api][at.i]
 		i := strings.LastIndex(b, "}")
 		var body strings.Builder
 		if !strings.HasSuffix(strings.TrimRight(b[:i], " \n"), "{") {
@@ -302,18 +302,32 @@ func contractMigration(in *Input) {
 		for _, s := range ss {
 			body.WriteString("  " + s + "\n")
 		}
-		mg.appended[at.file][at.i] = strings.TrimRight(b[:i], " ") + body.String() + b[i:]
+		mg.appended[at.api][at.i] = strings.TrimRight(b[:i], " ") + body.String() + b[i:]
 	}
-	for _, f := range mg.files {
+	for _, api := range mg.anchors {
+		f := api.Decl.File
 		src := f.Src
+		start, end := api.Decl.N.Span()
+		ls := start
+		for ls > 0 && src[ls-1] != '\n' {
+			ls--
+		}
+		indent := ""
+		for i := ls; i < start && (src[i] == ' ' || src[i] == '\t'); i++ {
+			indent += string(src[i])
+		}
 		var b strings.Builder
-		if !strings.HasSuffix(src, "\n") {
+		for _, x := range mg.appended[api] {
 			b.WriteString("\n")
+			for _, line := range strings.Split(strings.TrimRight(x, "\n"), "\n") {
+				if line == "" {
+					b.WriteString("\n")
+				} else {
+					b.WriteString("\n" + indent + line)
+				}
+			}
 		}
-		for _, x := range mg.appended[f] {
-			b.WriteString("\n" + x)
-		}
-		mg.edit(f, len(src), len(src), b.String())
+		mg.edit(f, end, end, b.String())
 	}
 	var edits []diag.Edit
 	var files []string
@@ -462,19 +476,19 @@ func (mg *migration) kindSlot(n *resolve.Node, kind string, dropResult bool) {
 	mg.edit(f, s, e, out)
 }
 
-func (mg *migration) addBinding(transport string, f *resolve.File, text string) {
-	if _, ok := mg.appended[f]; !ok {
-		mg.files = append(mg.files, f)
+func (mg *migration) addBinding(transport string, api *resolve.Node, text string) {
+	if _, ok := mg.appended[api]; !ok {
+		mg.anchors = append(mg.anchors, api)
 	}
 	if _, ok := mg.first[transport]; !ok {
-		mg.first[transport] = firstAt{f, len(mg.appended[f])}
+		mg.first[transport] = firstAt{api, len(mg.appended[api])}
 	}
-	mg.appended[f] = append(mg.appended[f], text)
+	mg.appended[api] = append(mg.appended[api], text)
 }
 
 type facetMig struct {
 	name, version, id string
-	file              *resolve.File
+	api               *resolve.Node
 	node              string
 	services          []string
 	retired           []string
@@ -530,7 +544,6 @@ func block(head string, servers []string, entries []string) string {
 // annotations into bindings.
 func (mg *migration) api(api *resolve.Node, facets map[string]*facetMig, order *[]string) {
 	c := mg.c
-	f := api.Decl.File
 	mg.kindSlot(api, "service", false)
 	aas := annsOf(mg, api)
 	var servers []string
@@ -597,7 +610,7 @@ func (mg *migration) api(api *resolve.Node, facets map[string]*facetMig, order *
 				args = append(args, "base_path = "+bp)
 			}
 		}
-		mg.addBinding("http", f, block(api.Name+"_http: "+call("http.binding", args), servers, httpEntries))
+		mg.addBinding("http", api, block(api.Name+"_http: "+call("http.binding", args), servers, httpEntries))
 	}
 
 	// WebSocket.
@@ -617,7 +630,7 @@ func (mg *migration) api(api *resolve.Node, facets map[string]*facetMig, order *
 		if wsAPI != nil {
 			args = append(args, "path = "+wsAPI.arg(0, "path"))
 		}
-		mg.addBinding("ws", f, block(api.Name+"_ws: "+call("ws.socket", args), servers, wsEntries))
+		mg.addBinding("ws", api, block(api.Name+"_ws: "+call("ws.socket", args), servers, wsEntries))
 	}
 
 	// gRPC.
@@ -663,7 +676,7 @@ func (mg *migration) api(api *resolve.Node, facets map[string]*facetMig, order *
 				entries = append(entries, oi.op.Name+" = "+call("method", eargs))
 			}
 		}
-		mg.addBinding("proto", f, block(api.Name+"_grpc: "+call("proto.service<all_calls>", args), servers, entries))
+		mg.addBinding("proto", api, block(api.Name+"_grpc: "+call("proto.service<all_calls>", args), servers, entries))
 	}
 
 	// JSON-RPC.
@@ -710,7 +723,7 @@ func (mg *migration) api(api *resolve.Node, facets map[string]*facetMig, order *
 				mg.left = append(mg.left, ja)
 			}
 		}
-		mg.addBinding("jsonrpc", f, block(api.Name+"_rpc: "+call(head, args), servers, rpcEntries))
+		mg.addBinding("jsonrpc", api, block(api.Name+"_rpc: "+call(head, args), servers, rpcEntries))
 	}
 
 	// Sparrow.
@@ -721,7 +734,7 @@ func (mg *migration) api(api *resolve.Node, facets map[string]*facetMig, order *
 		}
 		fm := facets[name]
 		if fm == nil {
-			fm = &facetMig{name: name, file: f, node: api.Name + "_sparrow", servers: servers}
+			fm = &facetMig{name: name, api: api, node: api.Name + "_sparrow", servers: servers}
 			facets[name] = fm
 			*order = append(*order, name)
 		}

@@ -48,14 +48,16 @@ func TestOpPageOutcomes(t *testing.T) {
 // page, sent to the page's own origin.
 func TestServedTryIt(t *testing.T) {
 	dir := t.TempDir()
-	src := `import("std/types@1", "std/http@1")
+	src := `import("std/types@2", "std/http@2")
 
-@http(base_path = "/api/v1")
-spec_server: api {
-  @http<get>("/workspace")
-  workspace(): op(Workspace) {
+spec_server: service {
+  workspace(): call(Workspace) {
     | The workspace.
   }
+}
+
+spec_server_http: http.binding(spec_server, base_path = "/api/v1") {
+  workspace = get("/workspace")
 }
 
 Workspace: type {

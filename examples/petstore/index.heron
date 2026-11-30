@@ -4,7 +4,7 @@
 // repository is the root project, petstore, in projects.heron.
 import(
   "std/doc@1",
-  "std/types@1",
+  "std/types@2",
   "std/process@1",
   "std/json@1",
   "std/impl@1",

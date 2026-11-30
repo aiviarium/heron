@@ -10,7 +10,7 @@ import (
 // opSrc is an api with every part an op page shows: parameters in each
 // location, a cross-cutting annotation, errors from the op, its api and
 // the errors that extend one, and streams.
-const opSrc = `import("std/schema@1", "std/types@1", "std/http@1", "std/ws@1")
+const opSrc = `import("std/schema@1", "std/types@2", "std/http@2", "std/ws@2")
 
 limits: package(version = "1.0") {
   rate_limit(per_minute: Int): annotation(on = [types.api, types.op])
@@ -34,33 +34,41 @@ Conflict: error(StoreError, 409) {}
 
 Invalid: error(422) {}
 
-@http(base_path = "/v1")
 @limits.rate_limit(per_minute = 60)
 @throws(Invalid)
-refunds: api {
-  @http<post>("/refunds/:id")
+refunds: service {
   @limits.idempotent
   @throws(StoreError)
-  create(@path id: String, @query dry?: Bool, @header("Idempotency-Key") key: String, @body refund: Refund): op(Refund)
+  create(id: String, dry?: Bool, key: String, refund: Refund): call(Refund)
 
-  @http<get>("/refunds/:id/events")
-  watch(@path id: String): op(Stream(Event))
+  watch(id: String): call(Stream(Event))
 
-  @http<put>("/refunds/:id/note")
-  note(@path id: String, body: String): op(Refund)
+  note(id: String, body: String): call(Refund)
 
-  @ws("/chat")
-  chat(messages: Stream(Event)): op(Stream(Event))
+  chat(messages: Stream(Event)): call(Stream(Event))
 
-  @http<post>("/ping")
-  ping(): op
+  ping(): call
 }
 
-@ws("/live")
-live: api {
-  @ws("/live/talk")
-  talk(messages: Stream(Event)): op(Stream(Event))
-  hear(): op(Stream(Event))
+refunds_http: http.binding(refunds, base_path = "/v1") {
+  create = post("/refunds/:id", id = path(), dry = query(), key = header("Idempotency-Key"), refund = body())
+  watch = get("/refunds/:id/events", id = path())
+  note = put("/refunds/:id/note", id = path())
+  ping = post("/ping")
+}
+
+refunds_ws: ws.socket(refunds) {
+  chat = message(path = "/chat")
+}
+
+live: service {
+  talk(messages: Stream(Event)): call(Stream(Event))
+  hear(): call(Stream(Event))
+}
+
+live_ws: ws.socket(live, path = "/live") {
+  talk = message(path = "/live/talk")
+  hear = message()
 }
 `
 

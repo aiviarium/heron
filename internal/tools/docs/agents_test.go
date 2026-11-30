@@ -428,7 +428,7 @@ func TestAgentContractForms(t *testing.T) {
 		all += string(f.Content)
 	}
 	for _, want := range []string{
-		"### op parcels.get_parcel",
+		"### call parcels.get_parcel",
 		"```heron\nget_parcel(@path id: String, @header(\"Tenant\") tenant?: String): Parcel\n```",
 		"- HTTP GET `/v1/parcels/:id`",
 		"- gRPC `/acme.parcels.v1.ParcelsService/GetParcel` (unary)",

@@ -81,7 +81,7 @@ func (s *Site) apiBindings(api *resolve.Node) []string {
 
 func httpOr(s *Site, op *resolve.Node) bool {
 	m, _ := httpRoute(s, op)
-	return m != "" || wsRoute(op) != ""
+	return m != "" || wsRoute(s, op) != ""
 }
 
 func bindingTitle(b string) string {
@@ -1964,18 +1964,16 @@ func (s *Site) bindingFacts(api *resolve.Node, b string) []string {
 	return facts
 }
 
-// serverFacts are an api's server URLs, the same for every binding.
+// serverFacts are the server URLs of a service's bindings.
 func (s *Site) serverFacts(api *resolve.Node) []string {
-	var servers []string
-	for _, a := range annotationsNamed(api, "server") {
-		if u, ok := argString(a.Args(), 0, "url"); ok {
-			servers = append(servers, `<code>`+esc(u)+`</code>`)
-		}
+	var urls []string
+	for _, u := range servers(s, api) {
+		urls = append(urls, `<code>`+esc(u)+`</code>`)
 	}
-	if len(servers) == 0 {
+	if len(urls) == 0 {
 		return nil
 	}
-	return []string{`<dt>` + esc(label("docs.label.servers")) + `</dt><dd>` + strings.Join(servers, " ") + `</dd>`}
+	return []string{`<dt>` + esc(label("docs.label.servers")) + `</dt><dd>` + strings.Join(urls, " ") + `</dd>`}
 }
 
 // --- the type page ---

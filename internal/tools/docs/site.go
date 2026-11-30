@@ -264,6 +264,14 @@ func (s *Site) kindPath(n *resolve.Node) string {
 	if k := s.Checker.KindOf(n); k != nil {
 		p = k.Path()
 	}
+	// A service is laid out as an api was, and its calls and
+	// notifications as ops: the pages and the renderers are one for both.
+	switch p {
+	case "types.service":
+		p = "types.api"
+	case "types.call", "types.notification":
+		p = "types.op"
+	}
 	if s.kindPaths != nil {
 		s.kindPaths[n] = p
 	}
@@ -576,7 +584,7 @@ func (s *Site) buildPages() {
 				continue
 			}
 			m, _ := httpRoute(s, op)
-			if m == "" && wsRoute(op) != "" {
+			if m == "" && wsRoute(s, op) != "" {
 				m = "WS"
 			}
 			if m == "" {

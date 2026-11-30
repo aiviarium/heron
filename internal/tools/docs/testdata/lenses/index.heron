@@ -1,6 +1,6 @@
 // A small product spec with authored pages and every lens, for the lens
 // and authored-kind tests and the docs screenshots.
-import("std/schema@1", "std/doc@1", "std/types@1", "std/http@1", "std/site@1")
+import("std/schema@1", "std/doc@1", "std/types@2", "std/http@2", "std/site@1")
 
 kite: package(version = "1.4.0") {
   @lens(user)
@@ -162,11 +162,9 @@ kite: package(version = "1.4.0") {
   }
 
   /// The store's HTTP interface, which Kite syncs through.
-  @http(base_path = "/v1")
-  store_api: api {
-    @http<get>("/notes/:id")
+  store_api: service {
     @throws(NoteNotFound)
-    get_note(@path id: String): op(Note, gone_notes) {
+    get_note(id: String): call(Note, gone_notes) {
       | Returns one note, with the time it last changed.
 
       one_note: example {
@@ -175,16 +173,20 @@ kite: package(version = "1.4.0") {
       }
     }
 
-    @http<put>("/notes/:id")
     @throws(note_locked)
-    put_note(@path id: String, @body note: Note): op(Note) {
+    put_note(id: String, note: Note): call(Note) {
       | Writes one note, replacing the store's copy.
     }
 
-    @http<get>("/notes")
-    list_notes(): op<deprecated>(List(Note)) {
+    list_notes(): call<deprecated>(List(Note)) {
       | Lists every note. Use the sync log instead.
     }
+  }
+
+  store_api_http: http.binding(store_api, base_path = "/v1") {
+    get_note = get("/notes/:id", id = path())
+    put_note = put("/notes/:id", id = path(), note = body())
+    list_notes = get("/notes")
   }
 
   note_locked: error(423, id = "store.NOTE_LOCKED") {

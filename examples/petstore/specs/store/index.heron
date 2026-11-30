@@ -1,5 +1,5 @@
 // std/http is needed only here, so it stays in this subtree.
-import("std/http@1")
+import("std/http@2")
 
 include(
   "./model.heron",

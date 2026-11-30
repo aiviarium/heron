@@ -26,7 +26,7 @@ type opInfo struct {
 	examples         []opExample
 	crossCutting     []crossAnn
 	streamIn, stream bool
-	server           string // the api's first @server URL
+	server           string // the first server of its HTTP binding
 }
 
 type opParam struct {
@@ -64,18 +64,31 @@ type crossAnn struct {
 
 var ownAnnotations = map[string]bool{"http": true, "throws": true, "display": true, "doc": true, "lint": true, "ws": true, "touch": true, "see": true, "proto": true, "jsonrpc": true, "sparrow": true, "retired": true, "server": true}
 
+// routeNames reports whether a route names a parameter, as /notes/:id
+// names id.
+func routeNames(route, name string) bool {
+	for _, seg := range strings.Split(route, "/") {
+		if strings.TrimPrefix(seg, ":") == name && strings.HasPrefix(seg, ":") {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Site) readOp(op *resolve.Node) *opInfo {
 	o := &opInfo{node: op, api: op.Parent}
 	o.method, o.path = httpRoute(s, op)
-	if o.api != nil {
-		o.base = basePath(s, o.api)
-		o.ws = wsRoute(o.api)
-		if a := annotation(s, o.api, "server"); a != nil {
-			o.server, _ = argString(a.Args(), 0, "url")
+	he := httpEntry(s, op)
+	o.base = basePath(s, op)
+	o.ws = wsRoute(s, op)
+	if he != nil {
+		if us := he.Binding.Servers(); len(us) > 0 {
+			o.server = us[0]
 		}
-	}
-	if w := wsRoute(op); w != "" {
-		o.ws = w
+	} else if o.api != nil {
+		if us := servers(s, o.api); len(us) > 0 {
+			o.server = us[0]
+		}
 	}
 	if op.Decl.N != nil && op.Decl.N.Kind == syntax.Declare {
 		d := ast.Declare{N: op.Decl.N}
@@ -89,15 +102,22 @@ func (s *Site) readOp(op *resolve.Node) *opInfo {
 			if doc := p.Doc(); doc.N != nil {
 				pp.doc = doc.N
 			}
-			for _, a := range p.Annotations() {
-				switch n := annName(a); n {
-				case "path", "query", "body":
-					pp.loc = n
-				case "header":
-					pp.loc = "header"
-					pp.header, _ = argString(a.Args(), 0, "name")
-					if pp.header == "" {
-						pp.header = pp.name
+			if he != nil {
+				// The HTTP binding's default: a parameter the route names
+				// as :name is a path parameter.
+				if he.Place[pp.name] == nil && routeNames(o.path, pp.name) {
+					pp.loc = "path"
+				}
+				if pl := he.Place[pp.name]; pl != nil {
+					switch pl.Kind {
+					case "path", "query", "body":
+						pp.loc = pl.Kind
+					case "header":
+						pp.loc = "header"
+						pp.header = pl.Args.String(0, "name")
+						if pp.header == "" {
+							pp.header = pp.name
+						}
 					}
 				}
 			}
@@ -543,7 +563,7 @@ func renderAPI(c *Ctx) error {
 	if b := basePath(s, n); b != "" {
 		httpFacts = append(httpFacts, `<dt>`+esc(label("docs.label.base_path"))+`</dt><dd><code>`+esc(b)+`</code></dd>`)
 	}
-	if w := wsRoute(n); w != "" {
+	if w := wsRoute(s, n); w != "" {
 		httpFacts = append(httpFacts, `<dt>`+esc(label("docs.label.socket"))+`</dt><dd><code>`+esc(w)+`</code></dd>`)
 	}
 	httpFacts = append(httpFacts, `<dt>`+esc(label("docs.label.wire"))+`</dt><dd>`+esc(label("docs.label.wire_json"))+`</dd>`)
@@ -613,7 +633,7 @@ func (c *Ctx) httpIndex(n *resolve.Node) {
 		}
 		_, p := httpRoute(s, op)
 		if p == "" {
-			p = wsRoute(op)
+			p = wsRoute(s, op)
 		}
 		res := resource(p)
 		if _, ok := groups[res]; !ok {
@@ -626,7 +646,7 @@ func (c *Ctx) httpIndex(n *resolve.Node) {
 	route := func(op *resolve.Node) (string, string) {
 		m, p := httpRoute(s, op)
 		if m == "" {
-			if w := wsRoute(op); w != "" {
+			if w := wsRoute(s, op); w != "" {
 				m, p = "WS", w
 			}
 		}

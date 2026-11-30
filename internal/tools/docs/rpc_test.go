@@ -222,17 +222,24 @@ func TestMessageTypePage(t *testing.T) {
 // an RPC service's never share a group.
 func TestTypesByAPI(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@1", "std/http@1", "std/jsonrpc@1")
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@2", "std/apis@2", "std/http@2", "std/jsonrpc@2")
 
-@http(base_path = "/api")
-web: api {
-  @http<get>("/a")
-  a(): op(A)
+cbor_codec: apis.encoding(media = "application/cbor")
+
+web: service {
+  a(): call(A)
 }
 
-@jsonrpc(framing = length_prefixed, encoding = cbor)
-wire: api {
-  call(@params p: P): op(R)
+web_http: http.binding(web, base_path = "/api") {
+  a = get("/a")
+}
+
+wire: service {
+  call(p: P): call(R)
+}
+
+wire_rpc: jsonrpc.binding<all_calls>(wire, framing = length_prefixed, encoding = cbor_codec) {
+  call = method(p = params())
 }
 
 A: type { x: String }
@@ -344,20 +351,22 @@ func TestRPCGenerators(t *testing.T) {
 // camel case, in the docs and in the OpenRPC document.
 func TestJSONRPCNames(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@1", "std/jsonrpc@1", "std/json@1")
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@2", "std/jsonrpc@2", "std/json@1")
 
-@jsonrpc(framing = content_length)
 @keys(camel)
-ls: api {
-  @jsonrpc("textDocument/hover")
-  hover(@params p: HoverParams): op(Hover) {
+ls: service {
+  hover(p: HoverParams): call(Hover) {
     over_a_name: example {
       p = HoverParams(text_document = "file:///a.heron", line_number = 3)
       returns = Hover(contents = "A name")
     }
   }
-  @jsonrpc("textDocument/didClose")
-  did_close(text_document: String): op
+  did_close(text_document: String): notification
+}
+
+ls_rpc: jsonrpc.binding<all_calls>(ls, framing = content_length) {
+  hover = method("textDocument/hover", p = params())
+  did_close = notification("textDocument/didClose")
 }
 
 HoverParams: type {
@@ -387,26 +396,32 @@ Hover: type { contents: String }
 // first, and apis with equal counts as declared.
 func TestAPIsBySize(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@1", "std/http@1")
+	os.WriteFile(filepath.Join(dir, "index.heron"), []byte(`import("std/types@2", "std/http@2")
 
-@http(base_path = "/small")
-small: api {
-  @http<get>("/a")
-  a(): op(String)
+small: service {
+  a(): call(String)
 }
 
-@http(base_path = "/big")
-big: api {
-  @http<get>("/b")
-  b(): op(String)
-  @http<get>("/c")
-  c(): op(String)
+small_http: http.binding(small, base_path = "/small") {
+  a = get("/a")
 }
 
-@http(base_path = "/also")
-also: api {
-  @http<get>("/d")
-  d(): op(String)
+big: service {
+  b(): call(String)
+  c(): call(String)
+}
+
+big_http: http.binding(big, base_path = "/big") {
+  b = get("/b")
+  c = get("/c")
+}
+
+also: service {
+  d(): call(String)
+}
+
+also_http: http.binding(also, base_path = "/also") {
+  d = get("/d")
 }
 `), 0o644)
 	_, f := lensFiles(t, filepath.Join(dir, "index.heron"))

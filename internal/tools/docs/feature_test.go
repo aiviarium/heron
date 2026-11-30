@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const featureTree = `import("std/doc@1", "std/types@1", "std/http@1", "std/proto@1")
+const featureTree = `import("std/doc@1", "std/types@2", "std/http@2", "std/proto@2")
 
 sell: goal {{ Customers buy what they want. }}
 
@@ -64,11 +64,16 @@ refunds: feature(sell, buyer) {
   ): command("shop refund", late) {{ Refunds a payment. }}
 }
 
-@proto("shop.v1")
-payments: api {
-  @http<post>("/refunds")
+payments: service {
   @throws(refunds.gone)
-  create_refund(payment: String): op(String, refunds.late)
+  create_refund(payment: String): call(String, refunds.late)
+}
+
+payments_http: http.binding(payments) {
+  create_refund = post("/refunds")
+}
+
+payments_grpc: proto.service<all_calls>(payments, "shop.v1") {
 }
 `
 
