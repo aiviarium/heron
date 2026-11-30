@@ -236,8 +236,20 @@ func IsBinding(c *types.Checker, n *resolve.Node) bool {
 // IsFacet reports whether a node holds bindings in its body, as a Sparrow
 // facet holds its service blocks.
 func IsFacet(c *types.Checker, n *resolve.Node) bool {
-	if n.Name == "" || IsBinding(c, n) || c.KindOf(n) == nil {
+	if n.Name == "" || IsBinding(c, n) {
 		return false
+	}
+	k := c.KindOf(n)
+	if k == nil {
+		return false
+	}
+	// A kind whose body takes a binding kind, as a Sparrow facet takes
+	// service blocks, holds bindings even while it has none, as a facet
+	// that takes every service of the interface it implements.
+	for _, a := range c.AcceptEntries(k) {
+		if a.Kind != nil && c.EntriesFrom(a.Kind) != "" {
+			return true
+		}
 	}
 	for _, ch := range n.Children {
 		if ch.Shape == resolve.ShapeAnon && IsBinding(c, ch) {
@@ -508,6 +520,10 @@ func readPlacement(e ast.Expr, site resolve.Site) *Placement {
 	}
 	return p
 }
+
+// ReadStmt reads an anonymous node of a binding's body as a statement, or
+// nil when it isn't one.
+func ReadStmt(c *types.Checker, n *resolve.Node) *Stmt { return readStmt(c, n) }
 
 func readStmt(c *types.Checker, n *resolve.Node) *Stmt {
 	if n.Decl.N == nil || n.Decl.N.Kind != syntax.Invoke {

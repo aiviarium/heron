@@ -119,6 +119,11 @@ func (c *Checker) metaOf(n *resolve.Node) *meta {
 			if f, ok := c.Field(n.Parent, n.Name); ok && f.Type.decl != nil {
 				m.t = f.Type
 				m.decl = f.Type.decl
+			} else if ok && f.Entry && n.Body != nil {
+				// An entry with a body is an instance of its value's kind.
+				if k := c.EntryValueKind(n); k != nil {
+					m.decl, m.t = k, ty{decl: k}
+				}
 			}
 		}
 	}
@@ -944,7 +949,7 @@ func (c *Checker) EntryKinds(k *resolve.Node) [][2]*resolve.Node {
 // kind's instance binds, of a kind its `accept(binding = …)` lists.
 func (c *Checker) entryField(n, k *resolve.Node, name string) (Field, bool) {
 	if c.EntriesFrom(k) == "" {
-		return Field{}, false
+		return c.scopeEntry(n, k, name)
 	}
 	t := c.EntryTarget(n)
 	if t == nil {
@@ -961,6 +966,67 @@ func (c *Checker) entryField(n, k *resolve.Node, name string) (Field, bool) {
 		}
 	}
 	return Field{}, false
+}
+
+// scopeEntry finds an entry of a kind without `entries_from` whose
+// `accept(binding = …)` lines name kinds of nodes in scope: the entry is
+// named after such a node, looked up where the instance is declared, as
+// `Note = struct { … }` in a Sparrow facet names the type Note. A binding
+// of `Any` takes any type, an alias such as `Problems = List(Problem)`
+// included.
+func (c *Checker) scopeEntry(n, k *resolve.Node, name string) (Field, bool) {
+	list := c.acceptList(k)
+	some := false
+	for _, a := range list {
+		if a.bindingText != "" {
+			some = true
+		}
+	}
+	if !some || n.Decl.Scope == nil {
+		return Field{}, false
+	}
+	m := c.lookupPath(n.Decl.Scope, n.Decl.File, -1, []string{name}, nil)
+	if m == nil {
+		return Field{}, false
+	}
+	for _, a := range list {
+		switch {
+		case a.binding != nil:
+			if mk := c.KindOf(m); mk != nil && c.Fits(mk, []*resolve.Node{a.binding}) {
+				return Field{Name: name, Entry: true, Decl: m, Value: a.kind}, true
+			}
+		case a.bindingText == "Any":
+			if c.IsType(m) || c.aliasOf(m) != nil {
+				return Field{Name: name, Entry: true, Decl: m, Value: a.kind}, true
+			}
+		}
+	}
+	return Field{}, false
+}
+
+// EntryValueKind is the kind of an entry's value, as struct for `Note =
+// struct { … }`, or nil; an entry with a body is an instance of it, and its
+// body is checked as one.
+func (c *Checker) EntryValueKind(n *resolve.Node) *resolve.Node {
+	if n.Shape != resolve.ShapeSet || n.Value == nil || n.Parent == nil {
+		return nil
+	}
+	f, ok := c.Field(n.Parent, n.Name)
+	if !ok || !f.Entry {
+		return nil
+	}
+	want := func(x *resolve.Node) bool {
+		return c.IsKind(x) && (f.Value == nil || c.Fits(x, []*resolve.Node{f.Value}) || c.IsKindOrExtends(x, f.Value))
+	}
+	var home *resolve.Node
+	if f.Value != nil {
+		home = f.Value.Parent
+	}
+	d, _, _, _ := c.kindCallee(n.Value, want, home, n.ValueSite.Scope, n.ValueSite.File)
+	if d != nil && want(d) {
+		return d
+	}
+	return nil
 }
 
 // entryMember is a member of a bound node by name, its own or one it takes

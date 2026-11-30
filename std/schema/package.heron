@@ -124,6 +124,10 @@ schema: package(version = "1.1") {
   /// Text taken exactly as written, as in a code block.
   Verbatim: type
 
+  /// A bare name taken as written and never looked up, as the name of a
+  /// member that was removed and no longer exists.
+  Name: type
+
   /// A kind with several signatures; a call takes the first that fits.
   overload: flag(on = [kind])
 

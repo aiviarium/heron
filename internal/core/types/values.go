@@ -100,6 +100,21 @@ func (c *Checker) value(e ast.Expr, want ty, sc *resolve.Scope, file *resolve.Fi
 	if a := c.aliasOf(d); a != nil {
 		d = a
 	}
+	if IsStd(d, "schema", "schema.Name") {
+		// A name taken as written, never looked up, as the name of
+		// something removed.
+		switch x := e.(type) {
+		case ast.PathExpr:
+			if len(resolve.PathSegs(x.Path().N)) == 1 {
+				return
+			}
+		case ast.StringLit:
+			return
+		default:
+		}
+		c.errorf(file, e.Syntax(), "type", "expected a name, as removed_field")
+		return
+	}
 	if want.optional {
 		if pe, ok := e.(ast.PathExpr); ok && resolve.PathText(pe.Path().N) == "null" {
 			return
