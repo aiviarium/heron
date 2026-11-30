@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/aiviarium/heron/internal/core/ast"
+	"github.com/aiviarium/heron/internal/core/bind"
 	"github.com/aiviarium/heron/internal/core/project"
 	"github.com/aiviarium/heron/internal/core/resolve"
 	"github.com/aiviarium/heron/internal/core/syntax"
@@ -27,6 +28,11 @@ type opInfo struct {
 	crossCutting     []crossAnn
 	streamIn, stream bool
 	server           string // the first server of its HTTP binding
+	// route is the call's route in its first HTTP binding, and group the
+	// negotiated route it's one entry of, or nil when no other entry
+	// shares its method and route.
+	route *bind.Route
+	group *bind.NegotiatedRoute
 }
 
 type opParam struct {
@@ -85,6 +91,10 @@ func (s *Site) readOp(op *resolve.Node) *opInfo {
 		if us := he.Binding.Servers(); len(us) > 0 {
 			o.server = us[0]
 		}
+		o.route = bind.HTTPRoute(s.Checker, he)
+		if g := bind.NegotiatedRouteOf(s.Checker, he); g != nil && g.Negotiated() {
+			o.group = g
+		}
 	} else if o.api != nil {
 		if us := servers(s, o.api); len(us) > 0 {
 			o.server = us[0]
@@ -102,22 +112,14 @@ func (s *Site) readOp(op *resolve.Node) *opInfo {
 			if doc := p.Doc(); doc.N != nil {
 				pp.doc = doc.N
 			}
-			if he != nil {
-				// The HTTP binding's default: a parameter the route names
-				// as :name is a path parameter.
-				if he.Place[pp.name] == nil && routeNames(o.path, pp.name) {
-					pp.loc = "path"
-				}
-				if pl := he.Place[pp.name]; pl != nil {
-					switch pl.Kind {
-					case "path", "query", "body":
-						pp.loc = pl.Kind
-					case "header":
-						pp.loc = "header"
-						pp.header = pl.Args.String(0, "name")
-						if pp.header == "" {
-							pp.header = pp.name
-						}
+			if o.route != nil {
+				// Placed by the entry, or by the binding's default: a
+				// parameter the route names as :name is a path parameter,
+				// and the one record left is the body.
+				if rp := o.route.Param(pp.name); rp != nil {
+					switch rp.In {
+					case "path", "query", "body", "header":
+						pp.loc, pp.header = rp.In, rp.Header
 					}
 				}
 			}
@@ -165,6 +167,16 @@ func (s *Site) readOp(op *resolve.Node) *opInfo {
 	}
 	for _, t := range thrown {
 		addErr(t)
+	}
+	// A negotiated route answers 406 when nothing it produces is
+	// acceptable, and 415 when nothing takes the request's Content-Type.
+	if o.group != nil {
+		for _, t := range negotiationErrors(o.group) {
+			if !seen[t] {
+				seen[t] = true
+				o.errors = append(o.errors, opError{typ: t, code: s.Checker.ErrorID(t), status: s.Checker.ErrorStatus(t)})
+			}
+		}
 	}
 	for _, t := range project.HardTargets(s.Checker, op) {
 		if s.kindPath(t) == "spec.transition" {
@@ -415,6 +427,7 @@ type request struct {
 	headers           [][2]string
 	body              any
 	hasBody           bool
+	raw               bool // the body isn't JSON: a string is sent as it is
 }
 
 func (o *opInfo) request(ex *opExample) request {
@@ -460,10 +473,50 @@ func (o *opInfo) request(ex *opExample) request {
 		path += "?" + strings.Join(query, "&")
 	}
 	r.url = path
-	if r.hasBody {
-		r.headers = append(r.headers, [2]string{"Content-Type", "application/json"})
+	if o.route == nil {
+		if r.hasBody {
+			r.headers = append(r.headers, [2]string{"Content-Type", "application/json"})
+		}
+		return r
+	}
+	// The entry's own media types: Accept names its produces on a
+	// negotiated route, and Content-Type its first accepts, unless the
+	// call passes one.
+	ct, accept := o.route.NegotiationHeaders(func(p string) bool {
+		if ex == nil {
+			return false
+		}
+		_, ok := ex.values[p]
+		return ok
+	})
+	if accept != "" {
+		r.headers = append(r.headers, [2]string{"Accept", accept})
+	}
+	if r.hasBody && ct != "" {
+		r.headers = append(r.headers, [2]string{"Content-Type", ct})
+		r.raw = !jsonType(ct)
 	}
 	return r
+}
+
+// jsonType reports whether a media type is JSON, as application/json or
+// application/problem+json.
+func jsonType(media string) bool {
+	m, _, _ := strings.Cut(strings.ToLower(media), ";")
+	m = strings.TrimSpace(m)
+	return m == "application/json" || strings.HasSuffix(m, "+json")
+}
+
+// bodyText is the request body as sent: JSON, or a string as it is for a
+// body of another media type, as text/csv.
+func (r request) bodyText(indent bool) string {
+	if str, ok := r.body.(string); ok && r.raw {
+		return str
+	}
+	if indent {
+		return pretty(r.body)
+	}
+	return compact(r.body)
 }
 
 func (r request) curl() string {
@@ -473,7 +526,7 @@ func (r request) curl() string {
 		fmt.Fprintf(&b, " \\\n  -H \"%s: %s\"", h[0], h[1])
 	}
 	if r.hasBody {
-		fmt.Fprintf(&b, " \\\n  -d '%s'", compact(r.body))
+		fmt.Fprintf(&b, " \\\n  -d '%s'", r.bodyText(false))
 	}
 	return b.String()
 }
@@ -485,7 +538,7 @@ func (r request) http() string {
 		fmt.Fprintf(&b, "%s: %s\n", h[0], h[1])
 	}
 	if r.hasBody {
-		b.WriteString("\n" + pretty(r.body))
+		b.WriteString("\n" + r.bodyText(true))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -532,6 +585,15 @@ func tsValue(v any, indent string) string {
 	return compact(v)
 }
 
+// successStatus is the status a call answers with when it succeeds: its
+// route's, as 201 or 204, or 200.
+func (o *opInfo) successStatus() string {
+	if o.route != nil && o.route.Status != 0 {
+		return strconv.Itoa(o.route.Status)
+	}
+	return "200"
+}
+
 // response is the status and body an example answers with.
 func (o *opInfo) response(ex *opExample) (status string, body any, ok bool) {
 	switch {
@@ -546,7 +608,7 @@ func (o *opInfo) response(ex *opExample) (status string, body any, ok bool) {
 		}
 		return st, ex.thrown, true
 	case ex.hasRet:
-		return "200", ex.returns, true
+		return o.successStatus(), ex.returns, true
 	}
 	return "", nil, false
 }
@@ -671,6 +733,7 @@ func (c *Ctx) httpIndex(n *resolve.Node) {
 		cols++
 	}
 	c.W(`<col></colgroup><tbody>`)
+	negotiated := map[string]bool{}
 	for _, res := range order {
 		if res != "" && len(order) > 1 {
 			id := Anchor(n) + "." + res
@@ -679,6 +742,24 @@ func (c *Ctx) httpIndex(n *resolve.Node) {
 		}
 		for _, op := range groups[res] {
 			m, p := route(op)
+			if g := s.opGroup(op); g != nil {
+				// A negotiated route once, its calls as its grid's cells.
+				if negotiated[g.Key] {
+					continue
+				}
+				negotiated[g.Key] = true
+				c.W(`<tr class="negotiated">`)
+				if hasMethod {
+					c.W(`<td class="method-col">`, methodHTML(m), `</td>`)
+				}
+				if hasPath {
+					c.W(`<td><code class="path">`, esc(p), `</code></td>`)
+				}
+				c.W(`<td class="op-cell">`)
+				c.negotiationGrid(g, nil)
+				c.W(`</td></tr>`)
+				continue
+			}
 			c.W(`<tr>`)
 			if hasMethod {
 				c.W(`<td class="method-col">`, methodHTML(m), `</td>`)
@@ -921,21 +1002,45 @@ func (c *Ctx) httpBody(o *opInfo) {
 		c.W(`</tbody></table></div>`)
 	}
 
+	// A negotiated route: which call answers which pair of media types.
+	if o.group != nil {
+		c.Heading(c.Level+1, Anchor(n)+".negotiation", label("docs.heading.negotiation"), "")
+		c.negotiationGrid(o.group, n)
+	}
+
 	// Responses by outcome: the success type, then each error.
 	c.Heading(c.Level+1, Anchor(n)+".responses", label("docs.heading.responses"), "")
 	c.W(`<div class="responses">`)
 	if o.returns.text != "" {
 		st := ""
 		if o.method != "" {
-			st = "200"
+			st = o.successStatus()
 		}
 		c.W(`<div class="response"><div class="response-head">`)
 		if st != "" {
 			c.W(`<code class="status ok">`, st, `</code>`)
 		}
-		c.W(`<code class="t">`, o.returns.html, `</code></div>`)
+		c.W(`<code class="t">`, o.returns.html, `</code>`)
+		if o.route != nil && o.route.OwnProduces && len(o.route.Produces) > 0 {
+			c.W(` <code class="media">`, esc(o.route.Produces[0]), `</code>`)
+		}
+		c.W(`</div>`)
+		if o.route != nil && len(o.route.Returns) > 0 {
+			var hs []string
+			for _, x := range o.route.Returns {
+				if x.In == "header" {
+					hs = append(hs, `<code>`+esc(x.Header)+`</code> `+esc(label("docs.label.from_member", "member", x.Member)))
+				}
+			}
+			if len(hs) > 0 {
+				c.W(`<p class="err-fields"><span class="label">`, esc(label("docs.heading.header_params")), `</span> `, strings.Join(hs, ", "), `</p>`)
+			}
+		}
 		c.schemaTree(o.returns, nil, 0)
 		c.W(`</div>`)
+	} else if o.route != nil && o.method != "" {
+		// A call without a result answers 204, a notification 202.
+		c.W(`<div class="response"><div class="response-head"><code class="status ok">`, o.successStatus(), `</code></div></div>`)
 	}
 	for _, e := range o.errors {
 		c.W(`<div class="response" id="`, attr(Anchor(n)+".error."+e.typ.Name), `"><div class="response-head">`)
@@ -1231,6 +1336,15 @@ func (c *Ctx) opAside(o *opInfo, bs []string) {
 		params = append(params, map[string]any{"name": p.name, "in": p.loc, "header": p.header, "required": !p.optional})
 	}
 	data["params"] = params
+	if o.route != nil {
+		ct, accept := o.route.NegotiationHeaders(nil)
+		if ct != "" && !jsonType(ct) {
+			data["contentType"] = ct
+		}
+		if accept != "" {
+			data["accept"] = accept
+		}
+	}
 	var exData []any
 	for _, ex := range list {
 		if ex == nil || ex.node == nil {

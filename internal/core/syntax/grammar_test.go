@@ -155,6 +155,9 @@ func TestCode(t *testing.T) {
 		{"x = -f(a).b", "File(Set(Path UnaryExpr(FieldExpr(CallExpr(PathExpr(Path) Args(PositionalArg(PathExpr(Path))))))))", nil},
 		// postfix_binds_tightest
 		{"x = f(a).b", "File(Set(Path FieldExpr(CallExpr(PathExpr(Path) Args(PositionalArg(PathExpr(Path)))))))", nil},
+		// entry_block
+		{"x = f(a) {\n  r(b = c())\n}", "File(Set(Path CallExpr(PathExpr(Path) Args(PositionalArg(PathExpr(Path)))) StructBody(Invoke(Path Args(NamedArg(CallExpr(PathExpr(Path) Args)))))))", nil},
+		{"x = a {", "File(Set(Path PathExpr(Path)) ErrorNode)", []string{"expected the end of the line"}},
 		{"x = f (a)", "File(Set(Path PathExpr(Path)) ErrorNode)", []string{"expected the end of the line"}},
 		// operator_continues_line
 		{"x = a +\n  b", "File(Set(Path BinaryExpr(PathExpr(Path) PathExpr(Path))))", nil},

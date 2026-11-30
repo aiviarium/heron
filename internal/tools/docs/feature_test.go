@@ -70,7 +70,7 @@ payments: service {
 }
 
 payments_http: http.binding(payments) {
-  create_refund = post("/refunds")
+  create_refund = post("/refunds", payment = query())
 }
 
 payments_grpc: proto.service<all_calls>(payments, "shop.v1") {

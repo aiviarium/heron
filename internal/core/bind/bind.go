@@ -88,6 +88,9 @@ type Entry struct {
 	Site resolve.Site
 	// Implicit marks an entry all_calls binds.
 	Implicit bool
+	// Stmts are the statements of the entry's block, as returns(…) in
+	// `create = post("/notes") { returns(…) }`.
+	Stmts []*Stmt
 	// Binding is the binding the entry belongs to.
 	Binding *Binding
 }
@@ -449,7 +452,25 @@ func readEntry(c *types.Checker, b *Binding, n *resolve.Node) *Entry {
 		e.Args = Args{Named: map[string]ast.Expr{}, Site: site}
 	default:
 	}
+	for _, ch := range n.Children {
+		if ch.Shape == resolve.ShapeAnon {
+			if s := readStmt(c, ch); s != nil {
+				e.Stmts = append(e.Stmts, s)
+			}
+		}
+	}
 	return e
+}
+
+// exprList reads a list of expressions, or one.
+func exprList(e ast.Expr) []ast.Expr {
+	if a, ok := e.(ast.ArrayExpr); ok {
+		return a.Exprs()
+	}
+	if e == nil {
+		return nil
+	}
+	return []ast.Expr{e}
 }
 
 func contains(xs []string, s string) bool {

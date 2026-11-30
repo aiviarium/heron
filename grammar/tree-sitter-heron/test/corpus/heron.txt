@@ -656,3 +656,38 @@ get_$name(@path id: Int): op(${name.pascal})
                 (path
                   (identifier)
                   (identifier))))))))))
+
+==================
+A binding entry with a block
+==================
+
+create = post("/notes", status = 201) {
+  returns(location = header("Location"))
+}
+
+---
+
+(source_file
+  (set
+    (path
+      (identifier))
+    (call
+      (path
+        (identifier))
+      (arguments
+        (string)
+        (named_argument
+          (identifier)
+          (number))))
+    (struct_body
+      (invoke
+        (path
+          (identifier))
+        (arguments
+          (named_argument
+            (identifier)
+            (call
+              (path
+                (identifier))
+              (arguments
+                (string)))))))))

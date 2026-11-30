@@ -117,7 +117,8 @@
       "notifications": "Notifications",
       "input": "Input",
       "output": "Output",
-      "sites": "Sites"
+      "sites": "Sites",
+      "negotiation": "Content negotiation"
     },
     "label": {
       "base_path": "Base path",
@@ -248,7 +249,10 @@
       "for_actors": "For",
       "extends": "Extends",
       "id": "Id",
-      "message": "Message"
+      "message": "Message",
+      "negotiation_corner": "Content-Type, then Accept",
+      "no_body": "No body",
+      "from_member": "from {member}"
     },
     "lang": {
       "curl": "cURL",

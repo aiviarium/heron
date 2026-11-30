@@ -306,7 +306,7 @@ func (c *Checker) bodyContent(n *resolve.Node) {
 		}
 		return
 	}
-	k := c.KindOf(n)
+	k := c.bodyKind(n)
 	if k == nil || c.IsPackage(n) || n.Decl.File == nil {
 		return
 	}
@@ -1017,6 +1017,9 @@ func (c *Checker) anon(n *resolve.Node) {
 		c.LocalUses[b.Local]++
 		c.args(args, nil, segs[0], sc, file, false)
 		return
+	}
+	if b.Node == nil && len(segs) == 1 {
+		b.Node = c.acceptedNamed(n.Parent, segs[0])
 	}
 	if b.Node == nil {
 		if c.methodCall(n, segs, p, args, sc, file) {
