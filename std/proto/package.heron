@@ -1,0 +1,99 @@
+// std/proto: binds services to gRPC services, served over gRPC, gRPC-Web
+// and Connect, and the types their calls reach to protobuf messages, from
+// the Data and APIs tabs.
+import("std/schema@1", "std/types@2", "std/apis@2")
+
+proto: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
+  /// A wire protocol a service is served with.
+  Protocol: enum {
+    /// gRPC over HTTP/2.
+    grpc: Self
+    /// gRPC-Web, for browsers.
+    grpc_web: Self
+    /// The Connect protocol: unary calls as plain HTTP with JSON bodies.
+    connect: Self
+  }
+
+  /// How safe a method is to retry.
+  Idempotency: enum {
+    /// It changes nothing: Connect serves it with GET too.
+    no_side_effects: Self
+    /// Calling it twice is calling it once.
+    idempotent: Self
+  }
+
+  /// gRPC's canonical status codes, but OK.
+  Code: enum {
+    CANCELLED: Self
+    UNKNOWN: Self
+    INVALID_ARGUMENT: Self
+    DEADLINE_EXCEEDED: Self
+    NOT_FOUND: Self
+    ALREADY_EXISTS: Self
+    PERMISSION_DENIED: Self
+    RESOURCE_EXHAUSTED: Self
+    FAILED_PRECONDITION: Self
+    ABORTED: Self
+    OUT_OF_RANGE: Self
+    UNIMPLEMENTED: Self
+    INTERNAL: Self
+    UNAVAILABLE: Self
+    DATA_LOSS: Self
+    UNAUTHENTICATED: Self
+  }
+
+  /// Binds a service's calls to the methods of one gRPC service of a
+  /// protobuf package, served over the protocols it lists, gRPC alone
+  /// where it lists none. `name` is the gRPC service's name, the service's
+  /// in upper camel case followed by `Service` where it's left out. Each
+  /// entry is named after a call, as `get_parcel = method()`; with
+  /// `<all_calls>` every call it doesn't list is a method too.
+  @icon("network")
+  service(
+    service: Ref(types.service),
+    package: String,
+    protocols?: List(Protocol),
+    name?: String,
+  ): kind(entries_from = service) {
+    accept(binding = types.call, kind = method)
+    accept(kind = apis.server)
+    accept(kind = code)
+    accept(kind = field)
+    accept(kind = reserved)
+  }
+
+  /// Binds every call of the service that the binding doesn't list, with
+  /// the defaults a method has.
+  all_calls: flag(on = [service])
+
+  /// A gRPC method: its name, the call's in upper camel case where it's
+  /// left out, its idempotency level and its default time limit. Its named
+  /// arguments that name the call's parameters place them, with
+  /// `metadata(name)` or `field(n)`.
+  method(name?: String, idempotency?: Idempotency, timeout?: Duration): kind
+
+  /// A parameter that travels as gRPC metadata, by its own name or this one.
+  metadata(name?: String): kind
+
+  /// The gRPC status code an error is answered with, where the one derived
+  /// from its status doesn't fit.
+  code(error: Ref(types.error), code: Code): kind
+
+  /// A member's or enum value's field number in the messages of the
+  /// binding's package, as `field(Parcel.id, 1)`.
+  field<overload>(member: Ref(Any), number: Int): kind
+
+  /// In a method's arguments, a parameter's number in the request message,
+  /// as `id = field(1)`.
+  field<overload>(number: Int): kind
+
+  /// An integer field encoded as sint32 or sint64.
+  sint: flag(group = "encoding", on = [field])
+
+  /// An integer field encoded as fixed32, fixed64, sfixed32 or sfixed64.
+  fixed: flag(group = "encoding", on = [field])
+
+  /// Field numbers of a type's message, or an enum's values, that are never
+  /// reused.
+  reserved(type: Ref(Any), numbers<variadic>: Int): kind
+}

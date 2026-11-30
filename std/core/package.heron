@@ -3,7 +3,7 @@
 // `@icon` and `@throws` as the core annotations; funcs, macros and tasks are the code kinds of the
 // Core format and Scripting tabs, which use them without importing anything.
 // The primitive types, such as String and List, are built into the binary.
-import("std/schema@1", "std/types@1")
+import("std/schema@1", "std/types@2")
 
 core: package(version = "1.0") {
   /// A parameter that takes any number of positional arguments or one list.
@@ -26,8 +26,8 @@ core: package(version = "1.0") {
   /// every node of the kind shows unless it names its own.
   icon(name: String): annotation
 
-  /// The errors a node may raise: an op, every op of an api, a command, a
-  /// func or a task.
+  /// The errors a node may raise: a call, every call of a service, a
+  /// command, a func or a task.
   throws(errors<variadic>: Ref(Any)): annotation<repeatable>
 
   /// Lints that don't report on this node or anything inside it.

@@ -1,0 +1,105 @@
+// std/sparrow: binds services to the services of a Sparrow facet, their
+// calls and notifications to its methods, and the types they reach to the
+// facet's type definitions, from the APIs and Data tabs. Sparrow is a CBOR
+// protocol whose payloads are read by numbers alone, so a facet is mostly
+// about numbers that stay put: a field's tag, a type's and a method's id, a
+// sigil's id.
+import("std/schema@1", "std/types@2", "std/apis@2")
+
+sparrow: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
+  /// Sparrow's core status codes an error can be answered with, as its
+  /// spec names them: gRPC's codes, but ok. The protocol's own codes, from
+  /// protocol_error up, are the transport's to send, never an op's.
+  Code: enum {
+    cancelled: Self
+    unknown: Self
+    invalid_argument: Self
+    deadline_exceeded: Self
+    not_found: Self
+    already_exists: Self
+    permission_denied: Self
+    resource_exhausted: Self
+    failed_precondition: Self
+    aborted: Self
+    out_of_range: Self
+    unimplemented: Self
+    internal: Self
+    unavailable: Self
+    data_loss: Self
+    unauthenticated: Self
+  }
+
+  /// A Sparrow facet: its name, its version, `1.0.0` where it's left out,
+  /// and its id, the lowest free one from 16 where it's left out. Its
+  /// `service(…)` blocks bind contract services to the facet's services,
+  /// and its statements number what the order would otherwise number.
+  @icon("radio")
+  facet(name: String, version?: String, id?: Int): kind {
+    accept(kind = service)
+    accept(kind = apis.server)
+    accept(kind = code)
+    accept(kind = sigil)
+    accept(kind = tag)
+    accept(kind = type_id)
+    accept(kind = reserved)
+    accept(kind = sparse)
+    accept(kind = retired)
+  }
+
+  /// One of a facet's services, binding a contract service: its name, the
+  /// service's in upper camel case where it's left out, and its id, the
+  /// lowest free one from 0 where it's left out. Each entry is named after
+  /// a call, as `get_parcel = method<idempotent>(0)`, or a notification, as
+  /// `log_scan = notification()`.
+  service(service: Ref(types.service), name?: String, id?: Int): kind(entries_from = service) {
+    accept(binding = types.call, kind = method)
+    accept(binding = types.notification, kind = notification)
+  }
+
+  /// A method: its id, the lowest free one from 0 where it's left out, and
+  /// its name, the call's in lower camel case where it's left out. Its
+  /// named arguments that name the call's parameters tag them in its input
+  /// struct, as `id = tag(0)`.
+  method(id?: Int, name?: String): kind
+
+  /// The hint that a method is safe to retry: flag 0x1.
+  idempotent: flag(on = [method])
+
+  /// The hint that a method's result may be shared between callers: flag
+  /// 0x4.
+  shared: flag(on = [method])
+
+  /// A notification: a method flagged 0x2, sent with call id 0 and never
+  /// answered.
+  notification(id?: Int, name?: String): kind
+
+  /// The core status code an error is answered with, where the one derived
+  /// from its status doesn't fit.
+  code(error: Ref(types.error), code: Code): kind
+
+  /// The sigil of an enum value, or of an error answered with a sigil of
+  /// its own rather than a core code: its id in the facet, 64 and up, or
+  /// the lowest free one where it's left out.
+  sigil(target: Ref(Any), id?: Int): kind
+
+  /// A member's or union variant's tag: its slot in the struct's array, or
+  /// its variant tag. Tags start at 0.
+  tag<overload>(member: Ref(Any), n: Int): kind
+
+  /// In a method's arguments, a parameter's tag in its input struct, as
+  /// `id = tag(0)`.
+  tag<overload>(n: Int): kind
+
+  /// A record's, enum's or union's TypeId in the facet, 64 and up.
+  type_id(type: Ref(Any), id: Int): kind
+
+  /// Tags of a type's fields that were removed and are never reused.
+  reserved(type: Ref(Any), tags<variadic>: Int): kind
+
+  /// A record encoded as a map from tag to value, absent fields left out,
+  /// for types with many optional fields that are usually empty.
+  sparse(type: Ref(Any)): kind
+
+  /// Ids that the facet once defined and never defines again, by space.
+  retired(types?: List(Int), services?: List(Int), methods?: List(Int), sigils?: List(Int)): kind
+}

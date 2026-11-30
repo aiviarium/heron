@@ -1,0 +1,32 @@
+// std/apis: what a service's bindings share, from the APIs tab: the
+// interface transports implement, where a binding is served, and the
+// encodings its bodies are written in. A transport is declared in a package
+// beside the binding kinds it carries, and implemented in heron.
+import("std/schema@1", "std/types@2")
+
+apis: package(version = "2.0", requires = ["std/types@2"]) {
+  /// A protocol that carries a service's calls and notifications through
+  /// the bindings its package declares.
+  Transport: interface {
+    /// Sends one request of a call or notification through a binding and
+    /// returns its response.
+    send(binding: Ref(Any), call: Ref(Any), request: Any): func(Response)
+  }
+
+  /// What a transport returns for one request.
+  Response: type<open>
+
+  /// Where a binding is served, a statement in its body; more than one for
+  /// more than one server. Each binding has its own, so each transport has
+  /// its own servers.
+  server(url: String): kind
+
+  /// A transport that carries the calls its package's bindings bind,
+  /// implemented in heron, as in `carrier: transport`.
+  transport: kind
+
+  /// A way of writing values as bytes, declared in the package whose
+  /// statements shape it, as `codec: encoding(media = "application/json")`
+  /// in std/json.
+  encoding(media: String): kind
+}

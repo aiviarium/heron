@@ -1,7 +1,7 @@
 // std/doc: sections and the components documentation needs, from the
 // Markup tab. Markdown's forms in prose become these nodes, so the tree is
 // the same whichever form is written.
-import("std/schema@1", "std/types@1")
+import("std/schema@1", "std/types@2")
 
 doc: package(version = "1.0") {
   /// Kinds that stand on lines of their own, or as children in structure.

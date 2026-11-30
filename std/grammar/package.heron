@@ -1,7 +1,7 @@
 // std/grammar: a language's grammar as a surface of the contract layer: its
 // productions and tokens, in a notation whose operators are `|`, `?`, `*`,
 // `+` and grouping. A spec that describes a language imports it.
-import("std/schema@1", "std/types@1", "std/doc@1")
+import("std/schema@1", "std/types@2", "std/doc@1")
 
 grammar: package(version = "1.0", requires = ["std/doc@1"]) {
   /// A language's grammar: its productions and tokens; `source` names the

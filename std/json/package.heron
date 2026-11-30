@@ -1,7 +1,11 @@
 // std/json: JSON encoding, from the Data and Scripting tabs.
-import("std/schema@1", "std/types@1")
+import("std/schema@1", "std/types@2", "std/apis@2")
 
-json: package(version = "1.0", requires = ["std/types@1"]) {
+json: package(version = "1.1", requires = ["std/types@2", "std/apis@2"]) {
+  /// JSON (RFC 8259) as an encoding, what a binding's bodies are written in
+  /// where it names none.
+  codec: apis.encoding(media = "application/json")
+
   /// JSON text, as an embedded language.
   json: language(grammar = "source.json")
 
@@ -28,9 +32,9 @@ json: package(version = "1.0", requires = ["std/types@1"]) {
   /// A member's or a parameter's name in JSON.
   key(name: String): annotation(on = [types.member, types.param])
 
-  /// The case of a type's field names in JSON; on an api, of its ops'
+  /// The case of a type's field names in JSON; on a service, of its calls'
   /// parameters and of every type they reach that sets none.
-  keys(case: Case): annotation(on = [types.type, types.error, types.api])
+  keys(case: Case): annotation(on = [types.type, types.error, types.service])
 
   /// Reads JSON text as a value of a type.
   @throws(DecodeError)

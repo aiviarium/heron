@@ -1,5 +1,5 @@
 // std/site: the site generator's configuration, page kinds and lenses. A tree enters it as `site { … }`.
-import("std/schema@1", "std/types@1", "std/doc@1", "std/grammar@1")
+import("std/schema@1", "std/types@2", "std/doc@1", "std/grammar@1")
 
 site: package(version = "1.0", requires = ["std/doc@1"]) {
   /// The site generator's configuration.
@@ -378,6 +378,7 @@ site: package(version = "1.0", requires = ["std/doc@1"]) {
     rss: svg_icon { file = "./icons/rss.svg" }
     scale: svg_icon { file = "./icons/scale.svg" }
     search: svg_icon { file = "./icons/search.svg" }
+    send: svg_icon { file = "./icons/send.svg" }
     server: svg_icon { file = "./icons/server.svg" }
     settings: svg_icon { file = "./icons/settings.svg" }
     shield: svg_icon { file = "./icons/shield.svg" }

@@ -1,0 +1,65 @@
+// std/jsonrpc: binds services to JSON-RPC 2.0 methods and notifications,
+// from the APIs tab.
+import("std/schema@1", "std/types@2", "std/apis@2")
+
+jsonrpc: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
+  /// How a method's params hold the call's parameters.
+  ParamStructure: enum {
+    /// An object of the parameters by name.
+    by_name: Self
+    /// An array of the parameters in the order written.
+    by_position: Self
+  }
+
+  /// How a binding's messages travel.
+  Framing: enum {
+    /// Each request POSTed to the server, answered in the response.
+    http: Self
+    /// A Content-Length header and a blank line before each message, as the
+    /// language server protocol frames them.
+    content_length: Self
+    /// A 4-byte big-endian length before each message.
+    length_prefixed: Self
+    /// One message per WebSocket frame.
+    websocket: Self
+  }
+
+  /// Binds a service's calls to JSON-RPC methods and its notifications to
+  /// JSON-RPC notifications, framed as `framing` says, `http` where it's
+  /// left out, and written in `encoding`, JSON where it's left out. Each
+  /// entry is named after a call or notification, as `get_parcel =
+  /// method("parcels.get")`; with the `all_calls` flag every call and
+  /// notification it doesn't list is bound too, by its own name.
+  @icon("braces")
+  binding(
+    service: Ref(types.service),
+    framing?: Framing,
+    encoding?: Ref(apis.encoding),
+    params?: ParamStructure,
+    batch?: Bool,
+  ): kind(entries_from = service) {
+    accept(binding = types.call, kind = method)
+    accept(binding = types.notification, kind = notification)
+    accept(kind = apis.server)
+    accept(kind = code)
+  }
+
+  /// Binds every call and notification of the service that the binding
+  /// doesn't list, by its own name.
+  all_calls: flag(on = [binding])
+
+  /// A JSON-RPC method, named on the wire by `name` or by the call's name,
+  /// its params by name or by position. `p = params()` makes the parameter
+  /// p the whole of params.
+  method(name?: String, params?: ParamStructure): kind
+
+  /// A JSON-RPC notification, sent without an id and never answered.
+  notification(name?: String, params?: ParamStructure): kind
+
+  /// The parameter whose value is the whole of params.
+  params: kind
+
+  /// The JSON-RPC error code an error is answered with, where the one
+  /// derived from its status doesn't fit.
+  code(error: Ref(types.error), code: Int): kind
+}

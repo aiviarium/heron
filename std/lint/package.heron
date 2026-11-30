@@ -2,9 +2,9 @@
 // lints, from the Development tools tab. Importing the package turns the
 // prose lints on; Go implements them as a prose provider named Spec, so a
 // finding is coded Spec.<Rule> and `@lint(allow = ["Spec"])` silences them.
-import("std/schema@1", "std/types@1")
+import("std/schema@1", "std/types@2")
 
-lint: package(version = "1.0", requires = ["std/types@1"]) {
+lint: package(version = "1.0", requires = ["std/types@2"]) {
   /// How Vale lints the prose view of the tree.
   Vale: type {
     /// The Vale configuration, relative to the file that sets it. Without
@@ -40,7 +40,7 @@ lint: package(version = "1.0", requires = ["std/types@1"]) {
     /// A vague word, such as "fast" or "appropriate", in a rule that has
     /// no metric.
     VagueWord: Self
-    /// Prose that names a node or op without linking it.
+    /// Prose that names a node or call without linking it.
     UnlinkedNode: Self
     /// A link to a file that doesn't exist.
     DeadLink: Self

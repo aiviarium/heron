@@ -1,0 +1,72 @@
+// std/http: binds services to HTTP, with server-sent events for streamed
+// results, from the APIs tab, and sends requests from code, from the
+// Scripting tab.
+import("std/schema@1", "std/types@2", "std/apis@2")
+
+http: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
+  /// Binds a service's calls to routes, and its notifications to routes
+  /// answered `202 Accepted`, under a base path. Each entry is named after
+  /// a call or notification and says its method and route, as
+  /// `get_note = get("/notes/:id")`. `encodings` are what bodies are
+  /// written in, `[json.codec]` where it's left out.
+  @icon("globe")
+  binding(
+    service: Ref(types.service),
+    base_path?: String,
+    encodings?: List(Ref(apis.encoding)),
+  ): kind(entries_from = service) {
+    accept(binding = types.call, kind = route)
+    accept(binding = types.notification, kind = route)
+    accept(kind = apis.server)
+  }
+
+  /// A method and route, with path parameters written `:name`. Its named
+  /// arguments that name the call's parameters place them: a parameter the
+  /// route names is a path parameter and the one remaining record parameter
+  /// is the body, and anything else is placed with `path()`, `query()`,
+  /// `header(name)` or `body()`.
+  route(path: String): kind
+
+  get: kind(extends = route)
+  post: kind(extends = route)
+  put: kind(extends = route)
+  patch: kind(extends = route)
+  delete: kind(extends = route)
+
+  /// A parameter sent in the path, where the route writes `:name`.
+  path: kind
+
+  /// A parameter sent in the query string.
+  query: kind
+
+  /// A parameter sent in the header `name`, or the parameter's own name.
+  header(name?: String): kind
+
+  /// A parameter sent as the request body.
+  body: kind
+
+  /// The answer to a request.
+  Response: type {
+    status: Int
+    /// Each header by its name in lower case, its values joined with ", ".
+    headers: Map(String, String)
+    body: String
+  }
+
+  /// A request that couldn't be sent, or was answered with a status of 400
+  /// or more; `status` is 0 when there was no answer.
+  HttpError: error(502) {
+    title = "{message}"
+    message: String
+    status: Int
+  }
+
+  /// Sends a request to an http or https URL and waits for its answer.
+  @throws(HttpError)
+  request(
+    url: String,
+    method: String = "GET",
+    headers?: Map(String, Any),
+    body?: Any,
+  ): func(Response)
+}
