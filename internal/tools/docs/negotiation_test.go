@@ -9,7 +9,7 @@ import (
 
 // negotiationSrc has a route negotiated by Accept, one by Content-Type,
 // a result split into a header and the body, and calls without a result.
-const negotiationSrc = `import("std/types@2", "std/http@2", "std/json@1")
+const negotiationSrc = `import("std/types@2", "std/http@2", "std/json@1", "std/cbor@1")
 
 @throws(ReportNotFound)
 reports: service {
@@ -61,7 +61,7 @@ TemplateFailed: error(500) {
   reason: String
 }
 
-reports_http: http.binding(reports, base_path = "/v1") {
+reports_http: http.binding(reports, base_path = "/v1", encodings = [json.codec, cbor.codec]) {
   server("https://reports.example.com")
 
   get_report             = get("/reports/:id")
@@ -100,6 +100,7 @@ func TestNegotiatedRoutes(t *testing.T) {
 		"reports.html": {
 			`<table class="negotiation">`,
 			`<th scope="col"><code>text/markdown</code></th>`,
+			`<th scope="col"><code>application/cbor</code></th>`,
 			`<th scope="row"><code>text/csv</code></th>`,
 			`<code class="status err">406</code> <code class="t">NotAcceptable</code>`,
 			`<code class="status err">415</code> <code class="t">UnsupportedMediaType</code>`,
