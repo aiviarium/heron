@@ -788,7 +788,13 @@ func (c *Ctx) apiTypesList(n *resolve.Node) {
 		c.Heading(c.Level+1, Anchor(n)+".types", label("docs.label.types"), "")
 		c.W(`<ul class="refs api-types">`)
 		for _, t := range named {
-			c.W(`<li>`, s.linkHTML(t, `<code class="t">`+esc(displayName(s, t))+`</code>`, ""))
+			// Each by its code name, an error's as a type's, as the
+			// Reference's navigation lists them.
+			name := displayName(s, t)
+			if s.kindPath(t) == "types.error" && t.Name != "" {
+				name = t.Name
+			}
+			c.W(`<li>`, s.linkHTML(t, `<code class="t">`+esc(name)+`</code>`, ""))
 			if d := firstSentence(inlineParagraph(s.proseHTML(t))); d != "" {
 				c.W(`<span class="op-line">`, d, `</span>`)
 			}
