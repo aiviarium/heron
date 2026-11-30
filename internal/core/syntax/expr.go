@@ -36,15 +36,21 @@ func (p *parser) binopAt() (binop, bool) {
 	case '>':
 		return binop{Gt, 1, 3}, true
 	case '+':
-		return binop{Plus, 1, 4}, true
+		return binop{Plus, 1, 5}, true
 	case '-':
-		return binop{Minus, 1, 4}, true
+		return binop{Minus, 1, 5}, true
 	case '*':
-		return binop{Star, 1, 5}, true
+		return binop{Star, 1, 6}, true
 	case '/':
-		return binop{Slash, 1, 5}, true
+		return binop{Slash, 1, 6}, true
 	case '%':
-		return binop{Percent, 1, 5}, true
+		return binop{Percent, 1, 6}, true
+	case '|':
+		// A union of types, as the key type of Map(u64 | String, Any);
+		// a `|` that starts a line is prose, which ws never reaches.
+		if p.peek(1) == ' ' {
+			return binop{Bar, 1, 4}, true
+		}
 	}
 	switch {
 	case p.word("or"):

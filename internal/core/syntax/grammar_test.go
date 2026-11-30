@@ -270,7 +270,8 @@ func TestRecovery(t *testing.T) {
 	runGrammarCases(t, []grammarCase{
 		// rest_of_line, union_not_prose
 		{"a = 1 b\nc = 2", "File(Set(Path Literal) ErrorNode Set(Path Literal))", []string{"expected the end of the line"}},
-		{"x = a | b", "File(Set(Path PathExpr(Path)) ErrorNode)", []string{"expected the end of the line"}},
+		{"x = a |b", "File(Set(Path PathExpr(Path)) ErrorNode)", []string{"expected the end of the line"}},
+		{"x = a | b", "File(Set(Path BinaryExpr(PathExpr(Path) PathExpr(Path))))", nil},
 		// no_member
 		{"= 1\na = 2", "File(ErrorNode(ErrorNode) Set(Path Literal))", []string{"expected a member"}},
 		{"}", "File(ErrorNode(ErrorNode))", []string{"expected a member"}},
