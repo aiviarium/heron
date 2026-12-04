@@ -20,6 +20,7 @@ import (
 	"github.com/aiviarium/heron/internal/core/diag"
 	"github.com/aiviarium/heron/internal/core/gen"
 	"github.com/aiviarium/heron/internal/core/lens"
+	"github.com/aiviarium/heron/internal/core/lint"
 	"github.com/aiviarium/heron/internal/core/registry"
 	"github.com/aiviarium/heron/internal/core/resolve"
 	"github.com/aiviarium/heron/internal/core/types"
@@ -142,6 +143,22 @@ func Register(r *registry.Registry) {
 	registerAgents(r)
 	registerDev(r)
 	registerChanges(r)
+	r.MustAddLint(registry.Lint{
+		Name:    siteAreaLint,
+		Summary: "a top-level section left in the catch-all Docs area when the site declares areas",
+		Run: func(in any) {
+			li := in.(*lint.Input)
+			siteNode := siteNodeWithAreas(li.Tree, li.Checker)
+			if siteNode == nil {
+				return
+			}
+			ls := NewLenses(li.Tree, li.Checker, Options{Registry: r, noTheme: true})
+			at := siteBlockPos(siteNode)
+			for _, w := range ls.Warnings() {
+				li.Report(siteNode, at, w.Severity, w.Message)
+			}
+		},
+	})
 	if err := r.SetGenerator(registry.Generator{Path: "site.config", Target: "docs", Generate: func(ctx context.Context, in any) ([]registry.GeneratedFile, error) {
 		gi := in.(*gen.Input)
 		files, _, err := buildSite(ctx, r, gi.Tree, gi.Checker, gi.Dir, filepath.Join(gi.Dir, OutDir), "", 0)
@@ -163,6 +180,35 @@ func Register(r *registry.Registry) {
 	}
 }
 
+func siteNodeWithAreas(t *resolve.Tree, c *types.Checker) *resolve.Node {
+	d := t.Root.Child("site")
+	if d == nil {
+		return nil
+	}
+	if k := c.KindOf(d); k == nil || k.Path() != "site.config" {
+		return nil
+	}
+	kind := func(n *resolve.Node) string {
+		if k := c.KindOf(n); k != nil {
+			return k.Path()
+		}
+		return ""
+	}
+	for _, ch := range d.Children {
+		switch kind(ch) {
+		case "site.area":
+			return d
+		case "site.group":
+			for _, gch := range ch.Children {
+				if kind(gch) == "site.area" {
+					return d
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // buildSite renders a checked tree's site, its mounted sites in their
 // folders, its agent export and llms.txt, at paths from the site's root.
 // out is the folder it's written to, whose released builds the version
@@ -180,6 +226,9 @@ func buildSite(ctx context.Context, r *registry.Registry, t *resolve.Tree, c *ty
 		versions = loaded.Versions
 	}
 	ls := NewLenses(t, c, Options{Registry: r, Versions: versions, Releases: loaded.Releases, URL: url})
+	for _, w := range ls.Warnings() {
+		fmt.Fprintln(os.Stderr, "heron generate: "+w.Message)
+	}
 	if in, ok := ctx.Value(inputsKey{}).(*inputs); ok {
 		in.add(t, ls)
 	}

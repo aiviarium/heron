@@ -1,9 +1,11 @@
 package docs
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 
+	"github.com/aiviarium/heron/internal/core/diag"
 	"github.com/aiviarium/heron/internal/core/resolve"
 )
 
@@ -66,6 +68,13 @@ func (s *Site) arrangeAreas(docs, ref *Area) {
 		}
 	}
 	docs.Pages = rest
+	if len(s.Config.Areas) > 0 {
+		for _, p := range docs.Pages {
+			if p.Node != nil {
+				s.unclaimed = append(s.unclaimed, p.Node)
+			}
+		}
+	}
 
 	// The lens's entry pages come first in their area, out of their place.
 	if l := s.Opts.Lens; l != nil {
@@ -101,6 +110,53 @@ func (s *Site) arrangeAreas(docs, ref *Area) {
 	s.Home.Area = home
 	for _, p := range s.sitePages {
 		p.Area = home
+	}
+}
+
+const siteAreaLint = "site-area"
+
+// Warnings returns site-configuration warnings for the site, such as
+// top-level sections left in the catch-all Docs area when the site
+// declares areas.
+func (s *Site) Warnings() diag.List {
+	if s.Config.Node == nil || len(s.unclaimed) == 0 {
+		return nil
+	}
+	var out diag.List
+	for _, n := range s.unclaimed {
+		out.Add(s.unclaimedDiag(n))
+	}
+	return out
+}
+
+func siteBlockPos(n *resolve.Node) resolve.Site {
+	for _, st := range n.Sites {
+		if st.File != nil && !st.File.ID.IsStd() {
+			return st
+		}
+	}
+	return n.Decl
+}
+
+func (s *Site) unclaimedDiag(n *resolve.Node) diag.Diagnostic {
+	at := siteBlockPos(s.Config.Node)
+	file := ""
+	if at.File != nil {
+		file = string(at.File.ID)
+	}
+	start, end := at.Span()
+	kind := "section"
+	if k := s.Checker.KindOf(n); k != nil && k.Path() != "doc.section" {
+		kind = k.Name
+	}
+	msg := fmt.Sprintf("%s %s is in no area of the site; add it to an area(...) or a group(...) so it doesn't land in the catch-all Docs tab", kind, n.Path())
+	return diag.Diagnostic{
+		File:     file,
+		Start:    start,
+		End:      end,
+		Severity: diag.Warning,
+		Code:     siteAreaLint,
+		Message:  msg,
 	}
 }
 

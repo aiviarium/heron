@@ -57,6 +57,7 @@ type Options struct {
 	// spec_server.agent_export, when `heron serve` serves the site; their pages
 	// offer Try it against the page's own origin.
 	ServedOps map[string]bool
+	noTheme   bool
 }
 
 // ServerAPI is the name of the API `heron serve` publishes.
@@ -218,6 +219,9 @@ type Site struct {
 	commandThrows map[*resolve.Node]bool
 	// schema is the schema reference, when the tree imports std/schema.
 	schema *schemaRef
+	// unclaimed are top-level sections left in the catch-all Docs area
+	// when the site block declares areas.
+	unclaimed []*resolve.Node
 }
 
 // New prepares a site for a checked tree.
@@ -241,7 +245,7 @@ func New(t *resolve.Tree, c *types.Checker, opts Options) *Site {
 	}
 	s.readConfig()
 	s.importedAreas()
-	if s.Config.Theme != "" {
+	if s.Config.Theme != "" && !s.Opts.noTheme {
 		s.Theme, s.ThemeErr = LoadTheme(s.Config.Theme, s.Config.ThemeDir)
 	}
 	s.classify()
