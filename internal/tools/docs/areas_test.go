@@ -1,11 +1,18 @@
 package docs
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/aiviarium/heron/internal/core/check"
+	"github.com/aiviarium/heron/internal/core/diag"
+	"github.com/aiviarium/heron/internal/core/lint"
+	"github.com/aiviarium/heron/internal/core/registry"
+	"github.com/aiviarium/heron/internal/core/resolve"
 )
 
 const suiteEntry = "../../../examples/suite/index.heron"
@@ -312,4 +319,152 @@ func TestSiteGroups(t *testing.T) {
 	lang := tabsRe.FindString(f["language.html"])
 	mustHave(t, "language tabs", lang, `<a href="language.html" aria-current="true"><span class="tab-menu-title">`)
 	mustNotHave(t, "learn tabs", tabsRe.FindString(f["learn.html"]), `data-current`)
+}
+
+// A site declaring areas warns when a top-level section with a page is
+// left in the catch-all Docs area, and doesn't warn when every section
+// is claimed or when no areas are declared.
+func TestSiteUnclaimedSections(t *testing.T) {
+	checkWarnings := func(t *testing.T, files map[string]string) (diag.List, diag.List) {
+		t.Helper()
+		dir := writeFiles(t, files)
+		id, err := resolve.Canonical(filepath.Join(dir, "index.heron"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := check.NewSession().Check(id)
+		if res.Diags.HasErrors() {
+			t.Fatalf("check: %v", res.Diags)
+		}
+		r := registry.New()
+		Register(r)
+		ls := NewLenses(res.Tree, res.Checker, Options{Registry: r})
+		return ls.Warnings(), lint.Run(r, res)
+	}
+
+	t.Run("unclaimed section warns", func(t *testing.T) {
+		unclaimed := strings.Replace(groupTree, "  group(\"Docs\") {\n    area(guide)\n  }\n", "", 1)
+		ws, lds := checkWarnings(t, map[string]string{"index.heron": unclaimed})
+		if len(ws) != 1 {
+			t.Fatalf("want 1 site warning, got %d: %+v", len(ws), ws)
+		}
+		if ws[0].Severity != diag.Warning || ws[0].Code != siteAreaLint || !strings.Contains(ws[0].Message, "section guide is in no area") || !strings.Contains(ws[0].Message, "area(...)") || !strings.Contains(ws[0].Message, "group(...)") {
+			t.Errorf("unexpected site warning: %+v", ws[0])
+		}
+		if len(lds) != 1 || lds[0].Severity != diag.Warning || lds[0].Code != siteAreaLint || lds[0].Message != ws[0].Message || !strings.HasSuffix(lds[0].File, "index.heron") {
+			t.Errorf("unexpected lint diagnostics: %+v", lds)
+		}
+
+		// Also verify buildSite prints the warning to stderr without failing.
+		dir := writeFiles(t, map[string]string{"index.heron": unclaimed})
+		id, _ := resolve.Canonical(filepath.Join(dir, "index.heron"))
+		res := check.NewSession().Check(id)
+		r := registry.New()
+		Register(r)
+		origStderr := os.Stderr
+		pr, pw, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Stderr = pw
+		_, _, buildErr := buildSite(context.Background(), r, res.Tree, res.Checker, dir, filepath.Join(dir, OutDir), "", 0)
+		pw.Close()
+		os.Stderr = origStderr
+		buf := make([]byte, 4096)
+		n, _ := pr.Read(buf)
+		pr.Close()
+		if buildErr != nil {
+			t.Fatalf("buildSite failed: %v", buildErr)
+		}
+		if !strings.Contains(string(buf[:n]), "heron generate: section guide is in no area") {
+			t.Errorf("buildSite stderr lacks warning: %q", string(buf[:n]))
+		}
+	})
+
+	t.Run("unclaimed subject section hidden in default lens warns once", func(t *testing.T) {
+		spec := `import("std/schema@1", "std/doc@1", "std/site@1")
+
+acme: package(version = "1.0.0", sealed = true) {
+  | Acme spec.
+
+  alice: actor {{ Someone. }}
+
+  core: section {
+    | Core.
+  }
+
+  guide: section {
+    | Authoring rules.
+    r: rule(alice) {
+      must {{ write clearly }}
+    }
+  }
+}
+`
+		docsIdx := `import("std/schema@1", "std/doc@1", "std/site@1", "../spec/")
+
+acme_docs: package(version = "1.0.0") {
+  learn: section {
+    | Start here.
+  }
+}
+
+site {
+  subject = acme
+  lenses = [user, contributor, explore]
+  area(acme_docs.learn)
+  area(acme.core)
+}
+`
+		dir := t.TempDir()
+		for p, src := range map[string]string{"spec/index.heron": spec, "docs/index.heron": docsIdx} {
+			fp := filepath.Join(dir, p)
+			if err := os.MkdirAll(filepath.Dir(fp), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(fp, []byte(src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		id, err := resolve.Canonical(filepath.Join(dir, "docs/index.heron"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := check.NewSession().Check(id)
+		if res.Diags.HasErrors() {
+			t.Fatalf("check: %v", res.Diags)
+		}
+		r := registry.New()
+		Register(r)
+		ls := NewLenses(res.Tree, res.Checker, Options{Registry: r})
+		ws := ls.Warnings()
+		if len(ws) != 1 || !strings.Contains(ws[0].Message, "section acme.guide is in no area") {
+			t.Fatalf("want 1 warning for acme.guide, got %+v", ws)
+		}
+		lds := lint.Run(r, res)
+		if len(lds) != 1 || lds[0].Code != siteAreaLint || lds[0].Message != ws[0].Message {
+			t.Fatalf("want 1 lint for acme.guide, got %+v", lds)
+		}
+	})
+
+	t.Run("all sections claimed does not warn", func(t *testing.T) {
+		ws, lds := checkWarnings(t, map[string]string{"index.heron": groupTree})
+		if len(ws) != 0 {
+			t.Errorf("want no site warnings, got %+v", ws)
+		}
+		if len(lds) != 0 {
+			t.Errorf("want no lint diagnostics, got %+v", lds)
+		}
+	})
+
+	t.Run("no areas declared does not warn", func(t *testing.T) {
+		noAreas := strings.Split(groupTree, "\nsite {")[0] + "\nsite {}\n"
+		ws, lds := checkWarnings(t, map[string]string{"index.heron": noAreas})
+		if len(ws) != 0 {
+			t.Errorf("want no site warnings, got %+v", ws)
+		}
+		if len(lds) != 0 {
+			t.Errorf("want no lint diagnostics, got %+v", lds)
+		}
+	})
 }

@@ -3,10 +3,10 @@ package docs
 import (
 	"strings"
 
-	"github.com/aiviarium/heron/internal/core/types"
-
+	"github.com/aiviarium/heron/internal/core/diag"
 	"github.com/aiviarium/heron/internal/core/lens"
 	"github.com/aiviarium/heron/internal/core/resolve"
+	"github.com/aiviarium/heron/internal/core/types"
 )
 
 // A site renders one lens of the tree: what the lens hides has no page,
@@ -211,6 +211,23 @@ func (l *Lenses) Sites() []*Site { return l.sites }
 
 // Default returns the site of the default lens.
 func (l *Lenses) Default() *Site { return l.sites[0] }
+
+// Warnings returns site-configuration warnings across the site's lenses,
+// once per unclaimed section.
+func (l *Lenses) Warnings() diag.List {
+	var out diag.List
+	seen := map[*resolve.Node]bool{}
+	for _, s := range l.sites {
+		for _, n := range s.unclaimed {
+			if seen[n] || s.Config.Node == nil {
+				continue
+			}
+			seen[n] = true
+			out.Add(s.unclaimedDiag(n))
+		}
+	}
+	return out
+}
 
 // NewLenses prepares a site per lens the tree's docs block chooses, the
 // default one first; without a choice, explore alone.
