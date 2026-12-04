@@ -115,20 +115,6 @@ func (s *Site) arrangeAreas(docs, ref *Area) {
 
 const siteAreaLint = "site-area"
 
-// Warnings returns site-configuration warnings for the site, such as
-// top-level sections left in the catch-all Docs area when the site
-// declares areas.
-func (s *Site) Warnings() diag.List {
-	if s.Config.Node == nil || len(s.unclaimed) == 0 {
-		return nil
-	}
-	var out diag.List
-	for _, n := range s.unclaimed {
-		out.Add(s.unclaimedDiag(n))
-	}
-	return out
-}
-
 func siteBlockPos(n *resolve.Node) resolve.Site {
 	for _, st := range n.Sites {
 		if st.File != nil && !st.File.ID.IsStd() {
