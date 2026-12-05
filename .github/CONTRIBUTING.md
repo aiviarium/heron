@@ -22,6 +22,9 @@ behaviour or the scope. When building needs a behaviour the spec doesn't state, 
 finding for the spec's authors, as the spec's guide says. The change waits for a spec
 version that states it, so **a change to what Heron does is made in aiviarium/specs first**.
 
+Plans don't go in this repository. What a plan decides goes into the spec, and open work
+into an issue. `scripts/ci.sh` fails on files such as `PLAN.md` or `STATUS.md`.
+
 After every change, `heron check`, `heron lint` and `heron fmt --check` pass on the
 repository's tree, and so does `scripts/ci.sh`.
 
@@ -139,8 +142,6 @@ shows a lane's log when it fails. With `--serial` it runs them one after another
 GitHub Actions runs the same script on every push and pull request to `main`
 (`.github/workflows/ci.yml`), each lane as a job, with aiviarium/specs checked out at the
 commit `heron.lock` pins. The `ci` job passes when every lane did, and `main` requires it.
-`docs/PLAN.md` describes how the build was carried out and `docs/STATUS.md` where it
-stands.
 
 A pull request is ready when:
 
