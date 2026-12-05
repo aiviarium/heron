@@ -527,8 +527,8 @@ func (w *writer) iface(i *schema.Interface, ranges []idRange, includes []string)
 	}
 	type entry struct {
 		name, kind, flags, wire string
-		id                uint64
-		anns              []string
+		id                      uint64
+		anns                    []string
 	}
 	type block struct {
 		api, name string
