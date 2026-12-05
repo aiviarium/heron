@@ -30,6 +30,9 @@ import (
 
 const docKey = "doc"
 
+// reserved are the words a call can't be named by.
+var reserved = map[string]bool{"import": true, "include": true, "let": true, "do": true, "fn": true, "if": true, "else": true, "for": true, "match": true, "return": true, "true": true, "false": true, "null": true}
+
 func main() {
 	out := flag.String("out", "", "the folder to write the trees into")
 	lib := flag.String("lib", "64-127,512-", "the type ids of the shared libraries, as ranges")
@@ -523,9 +526,9 @@ func (w *writer) iface(i *schema.Interface, ranges []idRange, includes []string)
 		fmt.Fprintf(&buf, "include(%s)\n", strconv.Quote("../"+f))
 	}
 	type entry struct {
-		name, kind, flags string
-		id                uint64
-		anns              []string
+		name, kind, flags, wire string
+		id                      uint64
+		anns                    []string
 	}
 	type block struct {
 		api, name string
@@ -564,6 +567,12 @@ func (w *writer) iface(i *schema.Interface, ranges []idRange, includes []string)
 			n, err := snake(m.Name)
 			if err != nil {
 				return nil, fmt.Errorf("method %s: %v", m.Name, err)
+			}
+			wire := ""
+			if reserved[n] {
+				// A call can't be named by a reserved word: the entry names
+				// the method instead.
+				n, wire = n+"_op", m.Name
 			}
 			var flags []string
 			if m.Flags&schema.MethodIdempotent != 0 {
@@ -635,7 +644,7 @@ func (w *writer) iface(i *schema.Interface, ranges []idRange, includes []string)
 				kind = "notification"
 			}
 			fmt.Fprintf(&buf, "  %s(%s): %s\n", n, param, kind)
-			e := entry{name: n, kind: "method", id: m.ID}
+			e := entry{name: n, kind: "method", id: m.ID, wire: wire}
 			if m.Flags&schema.MethodNotification != 0 {
 				e.kind = "notification"
 			}
@@ -714,11 +723,15 @@ func (w *writer) iface(i *schema.Interface, ranges []idRange, includes []string)
 			fmt.Fprintf(&buf, "    %s\n", a)
 		}
 		for _, e := range bl.entries {
+			args := strconv.FormatUint(e.id, 10)
+			if e.wire != "" {
+				args += ", name = " + strconv.Quote(e.wire)
+			}
 			if len(e.anns) == 0 {
-				fmt.Fprintf(&buf, "    %s = %s%s(%d)\n", e.name, e.kind, e.flags, e.id)
+				fmt.Fprintf(&buf, "    %s = %s%s(%s)\n", e.name, e.kind, e.flags, args)
 				continue
 			}
-			fmt.Fprintf(&buf, "    %s = %s%s(%d) {\n", e.name, e.kind, e.flags, e.id)
+			fmt.Fprintf(&buf, "    %s = %s%s(%s) {\n", e.name, e.kind, e.flags, args)
 			for _, a := range e.anns {
 				fmt.Fprintf(&buf, "      %s\n", a)
 			}

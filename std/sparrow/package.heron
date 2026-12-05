@@ -110,8 +110,10 @@ sparrow: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
     accept(kind = annotation)
   }
 
-  /// A method, and in an interface only its id.
-  method(id?: Int): kind {
+  /// A method, and in an interface only its id. `name` names it on the
+  /// wire where the call's own name can't, as `import_values = method(name
+  /// = "import")`.
+  method(id?: Int, name?: String): kind {
     accept(kind = annotation)
   }
 
@@ -132,7 +134,7 @@ sparrow: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
 
   /// A notification: a method flagged 0x2, sent with call id 0 and never
   /// answered; in an interface only, its id.
-  notification(id?: Int): kind {
+  notification(id?: Int, name?: String): kind {
     accept(kind = annotation)
   }
 
