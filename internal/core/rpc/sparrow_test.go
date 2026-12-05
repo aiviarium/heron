@@ -56,7 +56,12 @@ func sparrowField(t *testing.T, x *rpc.SparrowType, name string) *rpc.SparrowFie
 // document of sparrow.hub.admin v1 and the facet that implements it.
 func adminHashes(t *testing.T) (iface, facet string) {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("sparrowschema", "testdata", "sparrow-6b3e747", "admin.json"))
+	return adminHashesAt(t, "sparrow-6b3e747")
+}
+
+func adminHashesAt(t *testing.T, vectors string) (iface, facet string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("sparrowschema", "testdata", vectors, "admin.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

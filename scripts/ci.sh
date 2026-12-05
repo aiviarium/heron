@@ -177,9 +177,14 @@ lane_lint() {
   # gotest lane are already unit 1's alone.
   if go list -test -deps ./internal/core/... ./std/... | grep -q '/internal/tools'; then echo "unit 1 imports unit 2"; return 1; fi
 
+  step "no plan files: plans go into the spec or an issue"
+  local plans
+  plans=$(git ls-files | grep -iE '(^|/)(plans|roadmap)/|(^|/)(plan|roadmap)[^/]*\.md$|(^|/)status\.md$' || true)
+  if [ -n "$plans" ]; then echo "$plans"; return 1; fi
+
   step "Vale: the repository's Markdown, with the organisation's rules (_vale.ini)"
-  # docs/PLAN.md, docs/STATUS.md and the extension's README predate the rules
-  # and aren't checked yet. Any warning fails, as the pull request template asks.
+  # The extension's README predates the rules and isn't checked yet.
+  # Any warning fails, as the pull request template asks.
   local prose
   prose=$(vale --output=line README.md docs/RELEASING.md .github/*.md)
   if [ -n "$prose" ]; then echo "$prose"; return 1; fi
