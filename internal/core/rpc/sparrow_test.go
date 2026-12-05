@@ -666,3 +666,61 @@ func TestSparrowCodes(t *testing.T) {
 		}
 	}
 }
+
+// With doc_key, each doc comment is the element's annotation under that
+// key, as plain text with its escapes resolved; a tombstone keeps its doc,
+// and a sparrow.ByteStream field is a byte stream.
+func TestSparrowDocKey(t *testing.T) {
+	m, res := build(t, map[string]string{"index.heron": `import("std/types@2", "std/sparrow@2")
+
+/// Files.
+files: service {
+  /// Uploads one, as user:\<sub>.
+  put(request: Upload): call
+}
+
+/// An upload.
+Upload: type {
+  /// Its name.
+  name: String
+  data: sparrow.ByteStream
+}
+
+files_v1: sparrow.interface("acme.files", version = "1.0.0", case = camel, doc_key = "doc") {
+  service(files, id = 0, name = "Files") {
+    put = method<unwrap>(0)
+  }
+  Upload = struct(64) {
+    /// What it was.
+    removed(kind?: String, after = name)
+  }
+}
+`})
+	if res.Diags.HasErrors() {
+		t.Fatalf("%s", diags(res))
+	}
+	in := m.SparrowInterfaceByName("acme.files")
+	if in == nil || in.IfaceDef == nil {
+		t.Fatal("no interface")
+	}
+	d := in.IfaceDef
+	if got := d.Services[0].Annotations["doc"]; got != "Files." {
+		t.Errorf("service doc %v", got)
+	}
+	if got := d.Services[0].Methods[0].Annotations["doc"]; got != "Uploads one, as user:<sub>." {
+		t.Errorf("method doc %v", got)
+	}
+	up := d.Type(64)
+	if up == nil || up.Annotations["doc"] != "An upload." || len(up.Fields) != 3 {
+		t.Fatalf("type %+v", up)
+	}
+	if got := up.Fields[0].Annotations["doc"]; got != "Its name." {
+		t.Errorf("field doc %v", got)
+	}
+	if got := up.Fields[1]; !got.Removed() || got.Annotations["doc"] != "What it was." {
+		t.Errorf("tombstone %+v", got)
+	}
+	if _, ok := up.Fields[2].Annotations["doc"]; ok || up.Fields[2].Type.Kind != schema.RefByteStream {
+		t.Errorf("byte stream field %+v", up.Fields[2])
+	}
+}
