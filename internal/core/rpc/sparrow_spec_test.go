@@ -15,7 +15,7 @@ import (
 
 // The ported Sparrow spec, sparrow/spec beside heron/spec in the specs
 // checkout $HERON_SPECS_DIR names: its hub-admin interface hashes to the
-// pinned vector's hash, its sparrow.web interface is facet 1 as
+// hash of Sparrow's vectors at the version it ports (sparrow-d5c3f07), its sparrow.web interface is facet 1 as
 // sparrowschema defines it, and its StatusCode enum is the table
 // sparrowschema and std/sparrow carry.
 func TestSparrowSpecPort(t *testing.T) {
@@ -37,7 +37,7 @@ func TestSparrowSpecPort(t *testing.T) {
 	}
 	m := rpc.Build(res.Tree, res.Checker)
 
-	wantIface, _ := adminHashes(t)
+	wantIface, _ := adminHashesAt(t, "sparrow-d5c3f07")
 	admin := m.SparrowInterfaceByName("sparrow.hub.admin")
 	if admin == nil || admin.HashHex() != wantIface {
 		t.Errorf("the hub-admin interface: %v, want hash %s", admin, wantIface)
