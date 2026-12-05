@@ -826,6 +826,9 @@ func (m *Model) sparrowMethod(f *SparrowFacet, svc *SparrowService, e *bind.Entr
 	r := m.r
 	op := e.Call
 	meth := &SparrowMethod{Op: op, Service: svc, Name: f.name(op.Name), Kind: StreamKind(r.c, op), entry: e, Annotations: schema.Annotations{}}
+	if n := bind.Text(entryArg(e, -1, "name")); n != "" {
+		meth.Name = n
+	}
 	flag := func(name string) bool {
 		return bind.Has(e.Flags, name) || bind.Text(entryArg(e, -1, name)) == "true"
 	}

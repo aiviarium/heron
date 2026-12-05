@@ -12,12 +12,19 @@ import (
 	"github.com/aiviarium/heron/internal/core/rpc"
 )
 
-// Rookery's interface documents, as its Go builder wrote them, come back
-// byte for byte from the Heron the import writes: docs, enums, unions,
-// tombstones, notifications, byte-stream fields and the libraries they
-// share, one of them named like an interface's own type.
+// Interface documents as Rookery's and Magpie's Go builders wrote them
+// come back byte for byte from the Heron the import writes: docs, enums,
+// unions, tombstones, notifications, byte-stream fields, a method named by
+// a reserved word, and the libraries they share, one of them named like an
+// interface's own type.
 func TestImportGivesBackTheDocuments(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("testdata", "*.sparrow"))
+	for _, repo := range []string{"rookery", "magpie"} {
+		t.Run(repo, func(t *testing.T) { importGivesBack(t, filepath.Join("testdata", repo)) })
+	}
+}
+
+func importGivesBack(t *testing.T, dir string) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.sparrow"))
 	if err != nil || len(files) == 0 {
 		t.Fatal("no testdata", err)
 	}
@@ -25,7 +32,7 @@ func TestImportGivesBackTheDocuments(t *testing.T) {
 	if err := run(out, "64-127,512-", files); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(out, "lib", "invite.heron")); err != nil {
+	if _, err := os.Stat(filepath.Join(out, "lib", "invite.heron")); filepath.Base(dir) == "rookery" && err != nil {
 		t.Error("mesh's Invite, named like an interface's own, isn't in a file of its own:", err)
 	}
 	for _, f := range files {
