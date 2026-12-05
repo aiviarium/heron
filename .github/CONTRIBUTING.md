@@ -142,6 +142,8 @@ shows a lane's log when it fails. With `--serial` it runs them one after another
 GitHub Actions runs the same script on every push and pull request to `main`
 (`.github/workflows/ci.yml`), each lane as a job, with aiviarium/specs checked out at the
 commit `heron.lock` pins. The `ci` job passes when every lane did, and `main` requires it.
+A pull request's run finishes within 5 minutes of the push: a new lane, or one that grows,
+keeps to that budget.
 
 A pull request is ready when:
 
