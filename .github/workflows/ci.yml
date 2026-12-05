@@ -11,9 +11,16 @@
 # read: it moves at releases. Run it by hand with spec = install to take the
 # lock-based path instead (`heron run setup` fetches the pinned tag from git).
 #
-# Caches: each lane keeps its own Go build cache, saved when a commit
-# changes Go code (the key hashes go.sum and every .go file) and otherwise
-# reused as it is; a new key starts from the lane's latest. The pnpm store is
+# Budget: a pull request's check finishes within 5 minutes of the push, and
+# a lane keeps to that. A change that touches nothing the check reads (the
+# changes job: the repository's meta files) runs no lane.
+#
+# Caches: each lane keeps its own Go module and build cache, keyed on go.sum,
+# the ISO week and every .go file. A run restores the lane's newest cache of
+# the same go.sum and week, never an older week's, so each starts afresh
+# once a week. Pushes to main save theirs, trimmed to the entries the run
+# used, and the caches job then deletes the lane's older ones; pull requests
+# only restore. The pnpm store is
 # keyed on pnpm-lock.yaml (setup-node), the grammar's node_modules on its
 # package-lock.json, the VS Code extension's npm cache and the VS Code its
 # test downloads on its package-lock.json and test runner, Vale and
@@ -59,8 +66,38 @@ env:
   SUMTYPE_VERSION: v0.3.1
 
 jobs:
+  # Whether the change touches anything the check reads. Plan files are the
+  # lint lane's to fail on.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      check: ${{ github.event_name != 'pull_request' || steps.f.outputs.check == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+      - uses: dorny/paths-filter@v3
+        if: github.event_name == 'pull_request'
+        id: f
+        with:
+          predicate-quantifier: every
+          filters: |
+            check:
+              - '**'
+              - '!.github/ISSUE_TEMPLATE/**'
+              - '!.github/*.md'
+              - '!.github/dependabot.yml'
+              - '!.github/pages/**'
+              - '!.github/workflows/pages.yml'
+              - '!LICENSE-*'
+
   lane:
     name: ${{ matrix.lane }}
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -105,15 +142,27 @@ jobs:
         with:
           go-version-file: heron/go.mod
           cache: false
-      - uses: actions/cache@v5
+      - name: The Go cache's key
+        id: gokey
+        run: |
+          prefix="go-$LANE-${{ hashFiles('heron/go.sum') }}-$(date -u +%G-%V)"
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          echo "key=$prefix-${{ hashFiles('heron/**/*.go') }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v5
+        id: gocache
         with:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
-          key: go-${{ matrix.lane }}-${{ hashFiles('heron/go.sum') }}-${{ hashFiles('heron/**/*.go') }}
-          restore-keys: |
-            go-${{ matrix.lane }}-${{ hashFiles('heron/go.sum') }}-
-            go-${{ matrix.lane }}-
+          key: ${{ steps.gokey.outputs.key }}
+          restore-keys: ${{ steps.gokey.outputs.prefix }}-
+      # Go moves an entry's modification time to now when it uses one more
+      # than an hour old, so with every restored entry two hours back, the
+      # save below can tell the entries this run used from the rest.
+      - name: Mark the restored build cache unused
+        run: |
+          [ -d ~/.cache/go-build ] && find ~/.cache/go-build -mindepth 2 -type f -exec touch -m -d '-2 hours' {} +
+          touch "$RUNNER_TEMP/go-cache-start"
 
       # pnpm at the version web/package.json's packageManager names (10.x).
       - uses: pnpm/action-setup@v6
@@ -207,6 +256,20 @@ jobs:
           HERON_SPECS_DIR: ${{ inputs.spec != 'install' && format('{0}/specs/heron/spec', github.workspace) || '' }}
         run: scripts/ci.sh "$LANE"
 
+      - name: Trim the build cache to what this run used
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.gocache.outputs.cache-hit != 'true'
+        run: |
+          echo "before: $(du -sm ~/.cache/go-build | cut -f1) MB"
+          find ~/.cache/go-build -mindepth 2 -type f ! -newer "$RUNNER_TEMP/go-cache-start" -delete
+          echo "after: $(du -sm ~/.cache/go-build | cut -f1) MB"
+      - uses: actions/cache/save@v5
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.gocache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.gokey.outputs.key }}
+
       # The extension the vscode lane packaged, to install from the .vsix;
       # nothing is published to a marketplace.
       - uses: actions/upload-artifact@v5
@@ -217,13 +280,42 @@ jobs:
           if-no-files-found: error
 
   # The one status for the whole check: it passes only when every lane did.
+  # It passes too when the changes job found nothing for the lanes to check.
   ci:
     if: always()
-    needs: lane
+    needs: [changes, lane]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Every lane passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          LANES: ${{ needs.lane.result }}
+          CHECK: ${{ needs.changes.outputs.check }}
         run: |
-          echo "lanes: ${{ needs.lane.result }}"
-          [ "${{ needs.lane.result }}" = success ]
+          echo "changes: $CHANGES, lanes: $LANES"
+          [ "$CHANGES" = success ] || exit 1
+          [ "$LANES" = success ] || { [ "$CHECK" != true ] && [ "$LANES" = skipped ]; }
+
+  # Each push to main saves a new Go cache for each lane that ran; this
+  # deletes the older ones on main, keeping the newest of each lane's, so
+  # the repository's caches stay far under GitHub's 10 GB.
+  caches:
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: lane
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Delete all but the newest Go cache of each lane on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$REPO/actions/caches?ref=refs/heads/main&key=go-&per_page=100" --jq '.actions_caches[]' |
+            jq -rs 'group_by(.key | sub("-[0-9a-f]{64}-.*$"; ""))[] | sort_by(.created_at) | .[:-1][] | "\(.id) \(.key)"' |
+            while read -r id key; do
+              echo "delete $key"
+              gh api -X DELETE "repos/$REPO/actions/caches/$id" --silent || true
+            done
