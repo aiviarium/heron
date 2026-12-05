@@ -54,6 +54,9 @@ type SparrowFacet struct {
 	// method_annotation(…) statements give every method.
 	Annotations       schema.Annotations
 	MethodAnnotations schema.Annotations
+	// DocKey is its doc_key: the annotation its doc comments are written
+	// under, or "" for none.
+	DocKey string
 	// Servers are its server(…) URLs and Gateway its gateway(…) path.
 	Servers []string
 	Gateway string
@@ -336,6 +339,7 @@ type tombstone struct {
 	typ      Type
 	optional bool
 	after    string
+	doc      string
 	site     resolve.Site
 }
 
@@ -482,6 +486,7 @@ func (m *Model) buildSparrow(fn *bind.Facet, iface bool) *SparrowFacet {
 		}
 	}
 	f.Camel = bind.Variant(fn.Args.Get(-1, "case")) == "camel"
+	f.DocKey = fn.Args.String(-1, "doc_key")
 	if !iface {
 		if e := fn.Args.Get(-1, "implements"); e != nil {
 			t := project.RefTarget(m.r.c, e.Syntax(), fn.Node.Decl)
@@ -709,7 +714,7 @@ func (m *Model) sparrowEntries(f *SparrowFacet) {
 
 // tombstone reads removed(name?: T, after = member) in a struct block.
 func (m *Model) tombstone(x *resolve.Node) (tombstone, bool) {
-	t := tombstone{site: x.Decl}
+	t := tombstone{site: x.Decl, doc: DocOf(x)}
 	var list *syntax.Node
 	for _, ch := range x.Decl.N.Children {
 		if n, ok := ch.(*syntax.Node); ok && (n.Kind == syntax.Params || n.Kind == syntax.Args) {
@@ -1064,6 +1069,8 @@ func (m *Model) sparrowRef(f *SparrowFacet, t Type) SparrowRef {
 			return builtinRef(schema.TypeUUID)
 		case t.Name == "Symbol" && t.Decl.Decl.File.ID.StdPackage() == "sparrow":
 			return builtinRef(schema.TypeSymbol)
+		case t.Name == "ByteStream" && t.Decl.Decl.File.ID.StdPackage() == "sparrow":
+			return SparrowRef{Kind: schema.RefByteStream}
 		}
 	}
 	if isScalar(t) {
@@ -1207,7 +1214,7 @@ func (m *Model) sparrowStruct(f *SparrowFacet, t Type) *SparrowType {
 			if ft.Optional && st.Kind == schema.KindStruct {
 				ft.Optional, opt = false, true
 			}
-			st.Fields = append(st.Fields, &SparrowField{Tag: uint64(len(st.Fields)), Name: f.name(tb.name), Type: m.sparrowRef(f, ft), Optional: opt, Removed: true})
+			st.Fields = append(st.Fields, &SparrowField{Tag: uint64(len(st.Fields)), Name: f.name(tb.name), Type: m.sparrowRef(f, ft), Optional: opt, Removed: true, Doc: tb.doc})
 		}
 	}
 	addTombs("")
@@ -1249,6 +1256,31 @@ func (m *Model) sparrowEnum(f *SparrowFacet, d *resolve.Node) *SparrowType {
 		st.Values = append(st.Values, &SparrowSigil{Name: d.Name + "." + f.name(v.Name), Kind: schema.SigilEnumValue, Node: v, id: -1})
 	}
 	return st
+}
+
+// doc writes a doc comment into annotations under the facet's doc_key,
+// when it sets one and the comment isn't empty.
+func (f *SparrowFacet) doc(a schema.Annotations, doc string) {
+	if f.DocKey != "" && doc != "" {
+		a[f.DocKey] = unescapeDoc(doc)
+	}
+}
+
+// unescapeDoc is a doc comment as plain text: each backslash escape, as
+// \< for a < the markup would read as a tag, written as the character it
+// escapes.
+func unescapeDoc(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var sb strings.Builder
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c == '\\' && i+1 < len(s) && strings.IndexByte("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", s[i+1]) >= 0 {
+			i++
+		}
+		sb.WriteByte(s[i])
+	}
+	return sb.String()
 }
 
 // declOrder is a type's place in the order the tree declares types: its
@@ -1363,6 +1395,9 @@ func (m *Model) assembleSparrow(f *SparrowFacet) {
 			for i, v := range t.Values {
 				if i < len(def.Values) {
 					v.ID = def.Values[i]
+					if v.Node != nil {
+						f.doc(b.SigilAnnotations(v.ID), DocOf(v.Node))
+					}
 				}
 			}
 		case f.Interface && id >= 0:
@@ -1373,6 +1408,7 @@ func (m *Model) assembleSparrow(f *SparrowFacet) {
 		if t.Sparse {
 			def.Flags |= schema.StructSparse
 		}
+		f.doc(def.Annotations, t.Doc)
 		for k, v := range t.Annotations {
 			def.Annotations[k] = v
 		}
@@ -1392,7 +1428,7 @@ func (m *Model) assembleSparrow(f *SparrowFacet) {
 				if x.Removed {
 					fl |= schema.FieldRemoved
 				}
-				t.def.AddFieldAt(x.Tag, x.Name, x.Type.Ref(), fl)
+				f.doc(t.def.AddFieldAt(x.Tag, x.Name, x.Type.Ref(), fl).Annotations, x.Doc)
 			}
 		case schema.KindAlias:
 			t.def.Target = t.Target.Ref()
@@ -1443,6 +1479,7 @@ func (m *Model) assembleSparrow(f *SparrowFacet) {
 			sb = b.Service(svc.Name)
 		}
 		svc.ID = sb.ID()
+		f.doc(sb.Annotations(), svc.Doc)
 		for k, v := range svc.Annotations {
 			sb.Annotate(k, v)
 		}
@@ -1470,6 +1507,7 @@ func (m *Model) assembleSparrow(f *SparrowFacet) {
 			}
 			me.ID = bm.ID
 			bm.Errors = me.ErrorSigils()
+			f.doc(bm.Annotations, DocOf(me.Op))
 			for k, v := range f.MethodAnnotations {
 				bm.Annotations[k] = v
 			}

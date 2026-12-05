@@ -207,6 +207,17 @@ func (b *Builder) Symbol(name string) *Sigil {
 	return b.addSigil(b.assign(SpaceSigil), name, SigilSymbol)
 }
 
+// SigilAnnotations are the annotations of the sigil with the id, or a
+// throwaway map when there's none.
+func (b *Builder) SigilAnnotations(id uint64) Annotations {
+	for _, s := range b.sigils {
+		if s.ID == id {
+			return s.Annotations
+		}
+	}
+	return Annotations{}
+}
+
 // SigilAt defines a sigil with a fixed id.
 func (b *Builder) SigilAt(id uint64, name string, kind SigilKind) *Sigil {
 	return b.addSigil(b.take(SpaceSigil, id), name, kind)
@@ -243,6 +254,9 @@ func (s *ServiceBuilder) ID() uint64 { return s.svc.ID }
 
 // Annotate sets a key of the service's annotations.
 func (s *ServiceBuilder) Annotate(key string, v any) { s.svc.Annotations[key] = v }
+
+// Annotations are the service's annotations.
+func (s *ServiceBuilder) Annotations() Annotations { return s.svc.Annotations }
 
 func (s *ServiceBuilder) add(id uint64, name string, in, out TypeRef, flags uint64) *Method {
 	m := &Method{ID: id, Name: name, Input: in, Output: out, Errors: []uint64{}, Flags: flags, Annotations: Annotations{}}

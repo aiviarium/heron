@@ -50,13 +50,18 @@ sparrow: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
   /// facet, which `symbol(…)` statements name.
   Symbol: type
 
+  /// A byte stream, Sparrow's `[4]`, as a field of a method's input or
+  /// output: its bytes travel as a byte token beside the message.
+  ByteStream: type
+
   /// A Sparrow facet: its name, its version, `1.0.0` where it's left out,
   /// the case its names are written in, and the interface it implements,
   /// whose definitions it takes with their fixed ids. The node or hub
   /// assigns the facet id; the facet's types, services, methods and sigils
-  /// take ids in the order written.
+  /// take ids in the order written. With `doc_key`, each doc comment is
+  /// written as an annotation under that key.
   @icon("radio")
-  facet(name: String, version?: String, case?: Case, implements?: Ref(interface)): kind(layer = Layer.CONTRACT) {
+  facet(name: String, version?: String, case?: Case, implements?: Ref(interface), doc_key?: String): kind(layer = Layer.CONTRACT) {
     accept(kind = service)
     accept(kind = apis.server)
     accept(kind = gateway)
@@ -77,9 +82,10 @@ sparrow: package(version = "2.0", requires = ["std/types@2", "std/apis@2"]) {
   /// A Sparrow interface: a contract several facets implement, checked by
   /// comparing wire shapes, with a hash a facet names in `implements`. It
   /// writes every id its interface hash depends on: each service's and
-  /// method's, and each type's as `Config = struct(64)`.
+  /// method's, and each type's as `Config = struct(64)`. With `doc_key`,
+  /// each doc comment is written as an annotation under that key.
   @icon("radio")
-  interface(name: String, version?: String, case?: Case): kind(layer = Layer.CONTRACT) {
+  interface(name: String, version?: String, case?: Case, doc_key?: String): kind(layer = Layer.CONTRACT) {
     accept(kind = service)
     accept(kind = code)
     accept(kind = sigil)
