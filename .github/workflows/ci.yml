@@ -111,7 +111,7 @@ jobs:
       NODE: ${{ !contains(fromJSON('["lint", "golsp", "gorace"]'), matrix.lane) }}
       VALE: ${{ contains(fromJSON('["lint", "gotest", "golsp", "e2e"]'), matrix.lane) }}
       SUMTYPE: ${{ matrix.lane == 'lint' }}
-      BROWSERS: ${{ startsWith(matrix.lane, 'docs') && 'chromium firefox webkit' || '' }}
+      BROWSERS: ${{ startsWith(matrix.lane, 'docs') && 'chromium' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:

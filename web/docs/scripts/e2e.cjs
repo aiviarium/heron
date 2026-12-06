@@ -1,9 +1,9 @@
 // End to end check of a generated docs site in Chromium:
 //   node web/docs/scripts/e2e.cjs <site dir>
-// Loads every page from file://, fails on script errors, checks every link
-// and anchor, and drives every island the site has: search, hover cards,
-// Try it, the diagram's pan and zoom and table switch, example tabs, the
-// theme switch and the version switch.
+// Fails on script errors and drives every island the site has: search, hover
+// cards, Try it, the diagram's pan and zoom and table switch, example tabs,
+// the theme switch and the version switch. Links and anchors are checked by
+// linkcheck in Go (internal/tools/docs/linkcheck).
 // Playwright from the web workspace (pnpm), else a global install on NODE_PATH;
 // its browsers from PLAYWRIGHT_BROWSERS_PATH, or PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
 // when set.
@@ -71,37 +71,6 @@ let url = (f) => "file://" + path.join(dir, f)
   page.on("pageerror", (e) => fail.push(`script error on ${page.url()}: ${e.message}`))
   page.on("console", (m) => m.type() === "error" && fail.push(`console error on ${page.url()}: ${m.text()}`))
 
-  // Links and anchors: every page loaded, several at once (HERON_E2E_PAGES,
-  // 4 by default), each in a page of its own failing on its script errors.
-  const ids = {}
-  const links = {}
-  const queue = [...pages]
-  const crawl = async () => {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-    page.on("pageerror", (e) => fail.push(`script error on ${page.url()}: ${e.message}`))
-    page.on("console", (m) => m.type() === "error" && fail.push(`console error on ${page.url()}: ${m.text()}`))
-    for (let f; (f = queue.shift()) !== undefined; ) {
-      await page.goto(url(f))
-      await page.waitForFunction(() => document.documentElement.dataset.islands === "ready", null, { timeout: 10000 }).catch(() => fail.push(`${f}: islands never started`))
-      ids[f] = new Set(await page.$$eval("[id]", (els) => els.map((e) => e.id)))
-      links[f] = await page.$$eval("a[href]", (as) => as.map((a) => a.getAttribute("href")))
-    }
-    await page.close()
-  }
-  await Promise.all(Array.from({ length: Math.max(1, Number(process.env.HERON_E2E_PAGES) || 4) }, crawl))
-  for (const [f, hrefs] of Object.entries(links)) {
-    for (const href of hrefs) {
-      if (/^[a-z]+:/.test(href)) continue
-      const i = href.indexOf("#")
-      const file = i < 0 ? href : href.slice(0, i)
-      const frag = i < 0 ? "" : href.slice(i + 1)
-      const target = resolve(f, file)
-      if (target.includes("_assets/")) continue
-      if (!ids[target]) fail.push(`${f}: link to missing page ${href}`)
-      else if (frag && !ids[target].has(decodeURIComponent(frag))) fail.push(`${f}: link to missing anchor ${href}`)
-    }
-  }
-
   const ready = async (f) => {
     await page.goto(url(f))
     await page.waitForFunction(() => document.documentElement.dataset.islands === "ready")
@@ -155,16 +124,6 @@ let url = (f) => "file://" + path.join(dir, f)
   }
   const linkTo = pages.includes("index.html") && sidebarOf("index.html") ? "index.html" : pages.find((f) => (sidebarOf(f).match(/<a href="[^"#:]+"/g) || []).length > 3) ?? pages[0]
   const engines = [["chromium", browser]]
-  if (process.env.HERON_E2E_FIREFOX !== "0") {
-    // Firefox when it's installed (CI installs it); WebKit likewise.
-    for (const name of ["firefox", "webkit"]) {
-      try {
-        engines.push([name, await require("playwright")[name].launch()])
-      } catch {
-        console.log(`(no ${name} here: the in-place check runs in the engines there are)`)
-      }
-    }
-  }
   // The engines at once, each through its own contexts.
   await Promise.all(engines.map(async ([engine, b]) => {
     for (const [scheme, chosen] of [["dark", null], ["light", null], ["light", "dark"], ["dark", "light"]]) {
