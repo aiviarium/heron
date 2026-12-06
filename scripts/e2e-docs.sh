@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # The docs end to end: `heron generate docs` builds a working site for the
-# sample repository and for the imported spec package, and every link and island works in
-# Chromium; moving between pages in place, without a flash, is checked in
-# Firefox and WebKit too where Playwright has them installed. With
-# --screenshots, also writes web/screenshots/docs-*.png.
+# sample repository and for the imported spec package; linkcheck reads every
+# site's links in Go, and every island and in-place page change runs in
+# Chromium. With --screenshots, also writes web/screenshots/docs-*.png.
 #
 #   scripts/e2e-docs.sh [--screenshots] [SITE...]   those sites (all by default)
 #   scripts/e2e-docs.sh --except SITE...            every site but those
@@ -40,6 +39,7 @@ tmp=$(mktemp -d)
 site=$(mktemp -d "$root/web/samples/.e2e-docs-site.XXXXXX")
 trap 'rm -rf "$tmp" "$site"' EXIT
 go build -o "$tmp/heron" ./cmd/heron
+go build -o "$tmp/linkcheck" ./internal/tools/docs/cmd/linkcheck
 checks=()
 
 # The petstore, generated in a copy so the checkout stays clean.
@@ -118,6 +118,18 @@ if want sample; then
   grep -q 'data-layout="landing"' "$d/guide.html"
   grep -q '<article class="entry" id="changes.v1_1">' "$d/changes.html"
   checks+=("e2e.cjs $d")
+fi
+
+# Links and anchors come from the generated HTML, so linkcheck reads every
+# site before a browser starts.
+linkdirs=()
+for c in "${checks[@]}"; do
+  read -r script d <<<"$c"
+  if [ "$script" = e2e.cjs ]; then linkdirs+=("$d"); fi
+done
+if [ ${#linkdirs[@]} -gt 0 ] && ! "$tmp/linkcheck" "${linkdirs[@]}"; then
+  echo "FAIL: linkcheck" >&2
+  exit 1
 fi
 
 export NODE_PATH="${NODE_PATH:-/opt/node-tools/node_modules}"
