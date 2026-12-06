@@ -150,7 +150,7 @@ lane_lint() {
   diff -q "$g/nodes_gen.go" internal/core/ast/nodes_gen.go
   go run ./internal/tools/server/apigen -go "$g/api_gen.go" -pkg api
   diff -q "$g/api_gen.go" internal/tools/server/api/api_gen.go
-  go test -count=1 -run "TestGeneratedFilesAreCurrent|TestContrast" ./web/tokens/
+  go test ${gocount[@]+"${gocount[@]}"} -run "TestGeneratedFilesAreCurrent|TestContrast" ./web/tokens/
 
   step "go vet"
   go vet ./...
@@ -225,14 +225,14 @@ lane_golsp() {
 
 lane_gorace() {
   step "race: checks sharing a package run at once"
-  go test -race -count=1 -run 'TestConcurrentChecksSharePackage' ./internal/core/check/
+  go test -race ${gocount[@]+"${gocount[@]}"} -run 'TestConcurrentChecksSharePackage' ./internal/core/check/
 
   step "fuzz the parser briefly"
   go test -run XXX -fuzz FuzzParse -fuzztime 10s ./internal/core/syntax/ >/dev/null
 
   step "fixtures: the spec package's examples parse, format to themselves and check clean, but the pending ones"
-  go test -count=1 -run 'TestFixturesAreTheSpecExamples' ./internal/core/fixtures/
-  go test -count=1 -run 'TestFixturesCheckClean' -v ./internal/core/check/ | grep 'check clean'
+  go test ${gocount[@]+"${gocount[@]}"} -run 'TestFixturesAreTheSpecExamples' ./internal/core/fixtures/
+  go test ${gocount[@]+"${gocount[@]}"} -run 'TestFixturesCheckClean' -v ./internal/core/check/ | grep 'check clean'
 }
 
 lane_treesitter() {
